@@ -35,14 +35,31 @@ class OverlayFrameCalculatorTest {
     }
 
     @Test
-    fun `ocupa aproximadamente 78 porcento da area util`() {
+    fun `em tela estreita a largura e o fator limitante`() {
         val frame = sut.calculate(
             screenWidthDp = 411f,
             screenHeightDp = 891f,
             insetTopDp = 0f,
             insetBottomDp = 0f,
         )
-        val safeHeight = 891f
-        assertThat(frame.heightDp / safeHeight).isWithin(0.15f).of(0.78f)
+
+        // Em proporcao 63:88 a altura desejada (78% da tela) exigiria mais largura
+        // do que a tela oferece, entao a largura passa a limitar a moldura.
+        assertThat(frame.widthDp).isWithin(0.5f).of(411f * 0.94f)
+        assertThat(frame.widthDp / frame.heightDp).isWithin(0.001f).of(63f / 88f)
+        assertThat(frame.heightDp).isLessThan(891f * 0.78f)
+    }
+
+    @Test
+    fun `em tela larga a altura ocupa 78 porcento da area util`() {
+        val frame = sut.calculate(
+            screenWidthDp = 900f,
+            screenHeightDp = 800f,
+            insetTopDp = 0f,
+            insetBottomDp = 0f,
+        )
+
+        assertThat(frame.heightDp / 800f).isWithin(0.01f).of(0.78f)
+        assertThat(frame.widthDp / frame.heightDp).isWithin(0.001f).of(63f / 88f)
     }
 }

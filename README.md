@@ -4,12 +4,14 @@ Aplicativo Android nativo (Kotlin + Jetpack Compose) para captura e gestão de i
 
 ## Situação atual
 
+**Momento atual (01/12/2026):** Fases 0, 1 e 2 entregues. Build e testes validados com output real do Gradle. Próximo passo: Fase 3 (reconhecimento real), mediante aprovação.
+
 O projeto está sendo executado em **4 fases incrementais**.
 
 - ✅ **Fase 0 — Planejamento e arquitetura**: concluída
 - ✅ **Fase 1 — Core de dados, catálogo e CSV**: concluída
-- 🚧 **Fase 2 — Captura e fila em lote**: em andamento (implementação principal já adicionada, com validações finais de build/testes pendentes)
-- ⏳ **Fase 3 — Reconhecimento real**: pendente
+- ✅ **Fase 2 — Captura e fila em lote**: concluída e verificada (37 testes unitários passando em 8 módulos, `app:assembleDebug` gerando o APK, sem warnings de índice do Room)
+- ⏳ **Fase 3 — Reconhecimento real**: próxima etapa, aguardando aprovação para iniciar
 - ⏳ **Fase 4 — Revisão final e configurações**: pendente
 
 ## Roadmap por fase
@@ -26,7 +28,7 @@ O projeto está sendo executado em **4 fases incrementais**.
 - Exportação CSV
 - Testes unitários e Robolectric da base
 
-### Fase 2 — Captura e fila em lote (em andamento)
+### Fase 2 — Captura e fila em lote (concluída)
 - Módulo `feature-capture` com fluxo de captura
 - Overlay de enquadramento (proporção 63:88)
 - Debounce de burst e detector de estabilidade de luminância
@@ -34,6 +36,8 @@ O projeto está sendo executado em **4 fases incrementais**.
 - Fila de processamento em lote no domínio/dados
 - WorkManager + Worker para processamento em background
 - Pausa/retomada por lote e progresso
+- Correções finais: imports de `WindowInsets.safeDrawing`, `room-runtime` exposto como `api`, teste do overlay dividido em telas estreitas e largas
+- Reconhecimento ainda é um estágio *no-op* (retorna UNIDENTIFIED), a ser substituído na Fase 3
 
 ### Fase 3 — Reconhecimento real (pendente)
 - Pipeline de visão computacional (OCR + matching + confiança)

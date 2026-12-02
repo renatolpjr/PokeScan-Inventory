@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -211,7 +213,7 @@ private fun CameraPreview(
 @Composable
 private fun CaptureOverlay(modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val insets = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+    val insets = WindowInsets.safeDrawing
     val topInset = with(density) { insets.getTop(density).toDp().value }
     val bottomInset = with(density) { insets.getBottom(density).toDp().value }
     val calculator = remember { OverlayFrameCalculator() }
