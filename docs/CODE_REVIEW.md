@@ -91,7 +91,7 @@ Cada item tem um ID (C = Crítico, I = Importante, M = Melhoria) e a etapa do pl
 | Data | Itens | Commit | Observações |
 |---|---|---|---|
 | 02/12/2026 | E2, E3, C1–C9, I1–I6, I17, I18, M1, M4, M8 | `60c525c` | 71 testes passando; C9 encontrado durante a execução |
-| 02/12/2026 | E1, I7–I16, I19–I21, M2, M3, M5–M7 | _(este commit)_ | 73 testes passando, `assembleDebug` OK; I19 parcial (release não executado) |
+| 02/12/2026 | E1, I7–I16, I19–I21, M2, M3, M5–M7 | `ffa3fc1` | 73 testes passando, `assembleDebug` OK; I19 parcial (release não executado) |
 
 ## Pendências fora deste review
 - Executar `./gradlew :app:assembleRelease` numa máquina com mais memória e testar o APK minificado (MediaPipe/OpenCV são os pontos de risco do R8).
