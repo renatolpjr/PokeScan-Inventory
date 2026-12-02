@@ -77,12 +77,9 @@ interface ScannedCardItemDao {
             :tcgdexImageUrl, :language, :languageCode, :condition, :cardVersion, :stock, :price, :costPrice,
             :localPhotoUri, :confidenceScore, :reviewStatus, :createdAt, :updatedAt
         )
-        ON CONFLICT(batchId, sku) DO UPDATE SET
-            stock = stock + excluded.stock,
-            updatedAt = excluded.updatedAt
         """,
     )
-    suspend fun upsertSummingStock(
+    suspend fun insertItem(
         id: String,
         batchId: String,
         tcgdexId: String,
@@ -106,6 +103,9 @@ interface ScannedCardItemDao {
         createdAt: Long,
         updatedAt: Long,
     )
+
+    @Query("UPDATE scanned_card_items SET stock = stock + :delta, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun incrementStock(id: String, delta: Int, updatedAt: Long)
 
     @Query("SELECT id FROM scanned_card_items WHERE batchId = :batchId AND sku = :sku LIMIT 1")
     suspend fun getIdByBatchAndSku(batchId: String, sku: String): String?
@@ -307,4 +307,50 @@ interface ScanQueueDao {
         """,
     )
     fun observeStats(batchId: String): Flow<QueueStatsRow>
+}
+
+/**
+ * Insere o item ou, se já existir um com o mesmo `(batchId, sku)`, soma o estoque.
+ *
+ * Não usa `INSERT ... ON CONFLICT DO UPDATE` (UPSERT), que exige SQLite 3.24+:
+ * Android 8–10 (API 26–29, dentro do minSdk) trazem SQLite 3.18–3.22.
+ * Chame dentro de uma transação (`withTransaction`) para ser atômico.
+ */
+suspend fun ScannedCardItemDao.upsertSummingStock(
+    id: String,
+    batchId: String,
+    tcgdexId: String,
+    sku: String,
+    skuManuallyEdited: Int,
+    name: String,
+    expansion: String?,
+    cardNumber: String?,
+    rarity: String?,
+    tcgdexImageUrl: String?,
+    language: String,
+    languageCode: String,
+    condition: String,
+    cardVersion: String,
+    stock: Int,
+    price: Double?,
+    costPrice: Double?,
+    localPhotoUri: String?,
+    confidenceScore: Int,
+    reviewStatus: String,
+    createdAt: Long,
+    updatedAt: Long,
+) {
+    val existingId = getIdByBatchAndSku(batchId, sku)
+    if (existingId != null) {
+        incrementStock(existingId, stock, updatedAt)
+        return
+    }
+    insertItem(
+        id = id, batchId = batchId, tcgdexId = tcgdexId, sku = sku, skuManuallyEdited = skuManuallyEdited,
+        name = name, expansion = expansion, cardNumber = cardNumber, rarity = rarity,
+        tcgdexImageUrl = tcgdexImageUrl, language = language, languageCode = languageCode,
+        condition = condition, cardVersion = cardVersion, stock = stock, price = price, costPrice = costPrice,
+        localPhotoUri = localPhotoUri, confidenceScore = confidenceScore, reviewStatus = reviewStatus,
+        createdAt = createdAt, updatedAt = updatedAt,
+    )
 }

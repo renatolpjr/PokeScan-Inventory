@@ -30,6 +30,30 @@ class UpdateRecognitionSettingsUseCase @Inject constructor(
     }
 }
 
+/**
+ * Gerencia a API key opcional do fallback generativo.
+ * A chave nunca é exposta de volta para a UI: apenas se existe ou não.
+ */
+interface FallbackApiKeyRepository {
+    fun observeHasKey(): Flow<Boolean>
+    suspend fun saveKey(apiKey: String)
+    suspend fun clearKey()
+}
+
+class ManageFallbackApiKeyUseCase @Inject constructor(
+    private val repository: FallbackApiKeyRepository,
+) {
+    fun observeHasKey(): Flow<Boolean> = repository.observeHasKey()
+
+    suspend fun save(apiKey: String): Result<Unit> {
+        val normalized = apiKey.trim()
+        if (normalized.isBlank()) return Result.failure(IllegalArgumentException("API key vazia"))
+        return runCatching { repository.saveKey(normalized) }
+    }
+
+    suspend fun clear(): Result<Unit> = runCatching { repository.clearKey() }
+}
+
 class ExportInventoryCsvUseCase @Inject constructor(
     private val repository: SettingsRepository,
 ) {

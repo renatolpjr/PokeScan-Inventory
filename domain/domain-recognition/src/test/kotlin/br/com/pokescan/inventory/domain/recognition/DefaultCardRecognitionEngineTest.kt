@@ -73,6 +73,23 @@ class DefaultCardRecognitionEngineTest {
         assertThat(result.confidenceScore).isLessThan(85)
     }
 
+    @Test
+    fun `codigo impresso lido pelo OCR casa com set id resolvido`() = runTest {
+        val engine = buildEngine(
+            ocrFields = OcrFields(setCode = "SVI", cardNumber = "125", cardName = "Pikachu"),
+            catalogCandidates = listOf(
+                CatalogCardCandidate("sv01-125", "Pikachu", "125", "sv01", null, null),
+            ),
+            visualScores = mapOf("sv01-125" to 0.98f),
+            printedCodeMap = mapOf("SVI" to "sv01"),
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b4"))
+
+        assertThat(result.reviewStatus).isEqualTo(ReviewStatus.AUTO_APPROVED)
+        assertThat(result.confidenceScore).isAtLeast(85)
+    }
+
     private fun buildEngine(
         ocrFields: OcrFields,
         catalogCandidates: List<CatalogCardCandidate>,
@@ -81,6 +98,7 @@ class DefaultCardRecognitionEngineTest {
         consent: Boolean = true,
         fallbackProvider: RecordingFallbackProvider = RecordingFallbackProvider(),
         fallbackConfigured: Boolean = false,
+        printedCodeMap: Map<String, String> = emptyMap(),
     ): DefaultCardRecognitionEngine {
         val provider = object : VisionFallbackProvider {
             override val id: String = "test"
@@ -108,6 +126,8 @@ class DefaultCardRecognitionEngineTest {
             catalog = object : CandidateCatalog {
                 override suspend fun findCandidates(fields: OcrFields, language: String): List<CatalogCardCandidate> =
                     catalogCandidates
+
+                override suspend fun resolveSetId(printedCode: String?): String? = printedCodeMap[printedCode]
             },
             visualEmbedder = object : VisualEmbedder {
                 override suspend fun embed(imageBytes: ByteArray): FloatArray {

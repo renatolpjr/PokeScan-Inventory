@@ -102,24 +102,41 @@ class CardDetailViewModel @Inject constructor(
     fun salvarEdicao() {
         val original = itemOriginal ?: return
         viewModelScope.launch {
-            val quantidade = _uiState.value.quantidade.toIntOrNull()?.coerceAtLeast(1) ?: 1
-            val preco = _uiState.value.preco.replace(',', '.').toDoubleOrNull()
+            val estado = _uiState.value
+            val quantidade = estado.quantidade.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val preco = parsePreco(estado.preco)
+            if (estado.preco.isNotBlank() && preco == null) {
+                _eventos.emit("Preço inválido: use o formato 12,50 ou 1.234,56")
+                return@launch
+            }
+            val skuEditado = original.skuManuallyEdited || estado.sku.trim() != original.sku
 
             val atualizado = original.copy(
-                name = _uiState.value.nome,
-                expansion = _uiState.value.colecao.ifBlank { null },
-                cardNumber = _uiState.value.numero.ifBlank { null },
-                rarity = _uiState.value.raridade.ifBlank { null },
-                language = _uiState.value.idioma,
-                condition = runCatching { Condition.valueOf(_uiState.value.condicao) }.getOrDefault(Condition.NM),
+                name = estado.nome,
+                expansion = estado.colecao.ifBlank { null },
+                cardNumber = estado.numero.ifBlank { null },
+                rarity = estado.raridade.ifBlank { null },
+                language = estado.idioma,
+                condition = runCatching { Condition.valueOf(estado.condicao) }.getOrDefault(Condition.NM),
                 stock = quantidade,
-                sku = _uiState.value.sku,
+                sku = estado.sku.trim(),
+                skuManuallyEdited = skuEditado,
                 price = preco,
             )
-            updateInventoryItemUseCase.execute(atualizado)
-            itemOriginal = atualizado
-            _uiState.update { it.copy(podeSalvar = false) }
-            _eventos.emit("Alterações salvas com sucesso")
+            val resultado = runCatching { updateInventoryItemUseCase.execute(atualizado) }
+            resultado.onSuccess { idFinal ->
+                if (idFinal != original.id) {
+                    // SKU igual a outro item do lote: o estoque foi somado nele e este item deixou de existir.
+                    _eventos.emit(MENSAGEM_MESCLADA)
+                    return@launch
+                }
+                itemOriginal = atualizado
+                _uiState.update { it.copy(podeSalvar = false) }
+                _eventos.emit("Alterações salvas com sucesso")
+            }.onFailure { erro ->
+                if (erro is kotlinx.coroutines.CancellationException) throw erro
+                _eventos.emit("Não foi possível salvar: ${erro.message ?: "erro desconhecido"}")
+            }
         }
     }
 
@@ -134,7 +151,7 @@ class CardDetailViewModel @Inject constructor(
     fun excluirCarta() {
         viewModelScope.launch {
             deleteInventoryItemUseCase.execute(itemId)
-            _eventos.emit("Carta excluída")
+            _eventos.emit(MENSAGEM_EXCLUIDA)
         }
     }
 
@@ -185,89 +202,89 @@ class QuickReviewViewModel @Inject constructor(
     private val _eventos = MutableSharedFlow<String>()
     val eventos = _eventos.asSharedFlow()
 
+    /** Fila atual de pendentes ainda não tratados nesta sessão (sempre refiltrada). */
     private var pendentes: List<ScannedCardItem> = emptyList()
     private val itensProcessados = mutableSetOf<String>()
     private var totalSessao: Int = 0
 
+    /**
+     * O item em revisão é rastreado pelo id, não pelo índice: a lista de pendentes muda a
+     * cada emissão do Flow (itens confirmados saem dela), e um índice deslocado pulava cartas.
+     */
+    private var itemAtualId: String? = null
+
     init {
         viewModelScope.launch {
             observePendingReviewItemsUseCase.execute().collect { items ->
-                val pendentesFiltrados = items.filterNot { itensProcessados.contains(it.id) }
-                pendentes = pendentesFiltrados
-                if (totalSessao == 0) {
-                    totalSessao = items.size
-                } else {
-                    totalSessao = maxOf(totalSessao, itensProcessados.size + pendentesFiltrados.size)
+                pendentes = items.filterNot { itensProcessados.contains(it.id) }
+                totalSessao = maxOf(totalSessao, itensProcessados.size + pendentes.size)
+                val atualAindaPendente = pendentes.any { it.id == itemAtualId }
+                if (!atualAindaPendente) {
+                    itemAtualId = pendentes.firstOrNull()?.id
                 }
-
-                val idx = _uiState.value.indiceAtual.coerceAtMost((pendentesFiltrados.size - 1).coerceAtLeast(0))
-                _uiState.update {
-                    it.copy(
-                        carregando = false,
-                        indiceAtual = idx,
-                        total = totalSessao,
-                        finalizado = pendentesFiltrados.isEmpty(),
-                    )
-                }
+                _uiState.update { it.copy(carregando = false, total = totalSessao) }
                 carregarItemAtual()
             }
         }
     }
 
     fun confirmarCandidato(candidato: CandidatoRapidoUi) {
-        val item = pendentes.getOrNull(_uiState.value.indiceAtual) ?: return
+        val item = itemAtual() ?: return
         viewModelScope.launch {
-            confirmItemWithCandidateUseCase.execute(
-                item = item,
-                candidate = ReviewCandidateOption(
-                    tcgdexId = candidato.tcgdexId,
-                    nome = candidato.nome,
-                    numero = candidato.numeroColecao.ifBlank { null },
-                    colecao = null,
-                    raridade = candidato.raridade,
-                    imagemUrl = candidato.imagemUrl,
-                ),
-            )
-            itensProcessados += item.id
+            val resultado = runCatching {
+                confirmItemWithCandidateUseCase.execute(
+                    item = item,
+                    candidate = ReviewCandidateOption(
+                        tcgdexId = candidato.tcgdexId,
+                        nome = candidato.nome,
+                        numero = candidato.numeroColecao.ifBlank { null },
+                        colecao = candidato.colecao,
+                        raridade = candidato.raridade,
+                        imagemUrl = candidato.imagemUrl,
+                    ),
+                )
+            }
+            resultado.onFailure { erro ->
+                if (erro is kotlinx.coroutines.CancellationException) throw erro
+                _eventos.emit("Não foi possível confirmar: ${erro.message ?: "erro desconhecido"}")
+                return@launch
+            }
             _uiState.update { it.copy(confirmados = it.confirmados + 1) }
-            avancar()
+            avancar(item.id)
         }
     }
 
     fun rejeitarTodosEEditarManual() {
-        val item = pendentes.getOrNull(_uiState.value.indiceAtual) ?: return
+        val item = itemAtual() ?: return
         viewModelScope.launch {
             updateInventoryItemUseCase.execute(item.copy(reviewStatus = ReviewStatus.NEEDS_REVIEW))
-            itensProcessados += item.id
             _uiState.update { it.copy(pulados = it.pulados + 1) }
             _eventos.emit("Rejeitado. Edite manualmente no detalhe da carta.")
-            avancar()
+            avancar(item.id)
         }
     }
 
     fun pular() {
-        val item = pendentes.getOrNull(_uiState.value.indiceAtual)
-        if (item != null) {
-            itensProcessados += item.id
-        }
+        val item = itemAtual() ?: return
         _uiState.update { it.copy(pulados = it.pulados + 1) }
-        avancar()
+        avancar(item.id)
     }
 
-    private fun avancar() {
-        val proximo = _uiState.value.indiceAtual + 1
-        if (proximo >= pendentes.size) {
-            _uiState.update { it.copy(finalizado = true, itemAtual = null, candidatos = emptyList()) }
-        } else {
-            _uiState.update { it.copy(indiceAtual = proximo) }
-            carregarItemAtual()
-        }
+    private fun itemAtual(): ScannedCardItem? = pendentes.firstOrNull { it.id == itemAtualId }
+
+    private fun avancar(processadoId: String) {
+        itensProcessados += processadoId
+        pendentes = pendentes.filterNot { it.id == processadoId }
+        itemAtualId = pendentes.firstOrNull()?.id
+        carregarItemAtual()
     }
 
     private fun carregarItemAtual() {
-        val item = pendentes.getOrNull(_uiState.value.indiceAtual)
+        val item = itemAtual()
         if (item == null) {
-            _uiState.update { it.copy(itemAtual = null, candidatos = emptyList(), finalizado = true) }
+            _uiState.update {
+                it.copy(itemAtual = null, candidatos = emptyList(), finalizado = true, total = totalSessao)
+            }
             return
         }
 
@@ -277,15 +294,19 @@ class QuickReviewViewModel @Inject constructor(
                     tcgdexId = it.tcgdexId,
                     nome = it.nome,
                     numeroColecao = it.numero.orEmpty(),
+                    colecao = it.colecao,
                     raridade = it.raridade,
                     imagemUrl = it.imagemUrl,
                 )
             }
+            // Ignora resultado atrasado se o usuário já avançou para outro item.
+            if (itemAtualId != item.id) return@launch
 
             _uiState.update {
                 it.copy(
                     itemAtual = item.toListItem(),
                     candidatos = candidatos,
+                    indiceAtual = itensProcessados.size,
                     finalizado = false,
                     total = totalSessao,
                 )
@@ -312,4 +333,19 @@ private fun ScannedCardItem.toListItem(): InventoryCardListItem {
         indicador = indicador,
         reviewStatus = reviewStatus,
     )
+}
+
+internal const val MENSAGEM_EXCLUIDA = "Carta excluída"
+internal const val MENSAGEM_MESCLADA = "SKU já existia no lote: a quantidade foi somada ao item existente"
+
+/** Aceita "12,50", "12.50" e "1.234,56". Retorna null se não for um número. */
+internal fun parsePreco(texto: String): Double? {
+    val limpo = texto.trim().replace("R$", "").trim()
+    if (limpo.isBlank()) return null
+    val normalizado = if (limpo.contains(',') && limpo.contains('.')) {
+        limpo.replace(".", "").replace(',', '.')
+    } else {
+        limpo.replace(',', '.')
+    }
+    return normalizado.toDoubleOrNull()?.takeIf { it >= 0 }
 }

@@ -29,6 +29,19 @@ interface InventoryRepository {
 
     suspend fun listItemsSnapshot(): List<ScannedCardItem>
     suspend fun listReviewCandidates(itemId: String, language: String = "pt-br"): List<ReviewCandidateOption>
+
+    /** Dados oficiais da carta no cache local do catálogo (null se ainda não sincronizado). */
+    suspend fun findCatalogCard(tcgdexId: String, language: String): ReviewCandidateOption? = null
+
+    /**
+     * Atualiza o item. Se o novo SKU já existir em outro item do mesmo lote, os dois são
+     * mesclados (estoque somado) em vez de violar o índice único `(batchId, sku)`.
+     * Retorna o id do item que permanece.
+     */
+    suspend fun updateItemMergingDuplicates(item: ScannedCardItem): String {
+        updateItem(item)
+        return item.id
+    }
 }
 
 class UpsertScannedCardUseCase @Inject constructor(
@@ -41,4 +54,7 @@ class UpsertScannedCardUseCase @Inject constructor(
     suspend fun saveCandidates(batchId: String, sku: String, candidateIds: List<String>) {
         repository.saveRecognitionCandidates(batchId, sku, candidateIds)
     }
+
+    suspend fun findCatalogCard(tcgdexId: String, language: String): ReviewCandidateOption? =
+        repository.findCatalogCard(tcgdexId, language)
 }

@@ -6,6 +6,7 @@ import br.com.pokescan.inventory.core.database.dao.BatchDao
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.database.dao.RecognitionCandidateDao
 import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
+import br.com.pokescan.inventory.core.database.dao.upsertSummingStock
 import br.com.pokescan.inventory.core.database.entity.RecognitionCandidateEntity
 import br.com.pokescan.inventory.core.database.entity.ScannedCardItemEntity
 import br.com.pokescan.inventory.core.model.BatchStatus
@@ -171,6 +172,39 @@ class RoomInventoryRepository @Inject constructor(
                 imagemUrl = card.imageBase?.let { "$it/low.webp" },
             )
         }
+    }
+
+    override suspend fun findCatalogCard(tcgdexId: String, language: String): ReviewCandidateOption? =
+        catalogDao.findCardsByIds(listOf(tcgdexId), language).firstOrNull()?.let { card ->
+            ReviewCandidateOption(
+                tcgdexId = card.id,
+                nome = card.name,
+                numero = card.localId,
+                colecao = card.setName,
+                raridade = card.rarity,
+                imagemUrl = card.imageBase?.let { "$it/low.webp" },
+            )
+        }
+
+    override suspend fun updateItemMergingDuplicates(item: ScannedCardItem): String = database.withTransaction {
+        val existingId = itemDao.getIdByBatchAndSku(item.batchId, item.sku)
+        val existing = existingId?.takeIf { it != item.id }?.let { itemDao.getById(it)?.toDomain() }
+        if (existing == null) {
+            updateItem(item)
+            return@withTransaction item.id
+        }
+        // Mesmo SKU no mesmo lote: soma o estoque no item existente e remove o atual.
+        val merged = existing.copy(
+            stock = existing.stock + item.stock,
+            price = existing.price ?: item.price,
+            costPrice = existing.costPrice ?: item.costPrice,
+            reviewStatus = if (item.reviewStatus == ReviewStatus.CONFIRMED) ReviewStatus.CONFIRMED else existing.reviewStatus,
+            updatedAt = item.updatedAt,
+        )
+        candidateDao.deleteByItemId(item.id)
+        itemDao.deleteById(item.id)
+        updateItem(merged)
+        existing.id
     }
 
     private suspend fun refreshBatchCounters(batchId: String) {

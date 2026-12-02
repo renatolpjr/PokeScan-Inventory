@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -18,12 +20,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.pokescan.inventory.domain.inventory.ExportInventoryCsvUseCase
+import br.com.pokescan.inventory.domain.inventory.ManageFallbackApiKeyUseCase
 import br.com.pokescan.inventory.domain.inventory.ObserveRecognitionSettingsUseCase
 import br.com.pokescan.inventory.domain.inventory.UpdateRecognitionSettingsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -39,6 +45,7 @@ data class SettingsUiState(
     val fallbackAtivo: Boolean = false,
     val consentimentoAtivo: Boolean = false,
     val exportando: Boolean = false,
+    val apiKeyConfigurada: Boolean = false,
 )
 
 @HiltViewModel
@@ -46,6 +53,7 @@ class SettingsViewModel @Inject constructor(
     private val observeRecognitionSettingsUseCase: ObserveRecognitionSettingsUseCase,
     private val updateRecognitionSettingsUseCase: UpdateRecognitionSettingsUseCase,
     private val exportInventoryCsvUseCase: ExportInventoryCsvUseCase,
+    private val manageFallbackApiKeyUseCase: ManageFallbackApiKeyUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -56,6 +64,11 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            manageFallbackApiKeyUseCase.observeHasKey().collect { hasKey ->
+                _uiState.update { it.copy(apiKeyConfigurada = hasKey) }
+            }
+        }
+        viewModelScope.launch {
             observeRecognitionSettingsUseCase.execute().collect { settings ->
                 _uiState.update {
                     it.copy(
@@ -64,6 +77,22 @@ class SettingsViewModel @Inject constructor(
                     )
                 }
             }
+        }
+    }
+
+    fun salvarApiKey(apiKey: String) {
+        viewModelScope.launch {
+            manageFallbackApiKeyUseCase.save(apiKey)
+                .onSuccess { _eventos.emit("API key salva com criptografia no aparelho.") }
+                .onFailure { _eventos.emit("Não foi possível salvar a API key: ${it.message ?: "erro desconhecido"}") }
+        }
+    }
+
+    fun removerApiKey() {
+        viewModelScope.launch {
+            manageFallbackApiKeyUseCase.clear()
+                .onSuccess { _eventos.emit("API key removida.") }
+                .onFailure { _eventos.emit("Falha ao remover API key.") }
         }
     }
 
@@ -145,6 +174,14 @@ fun SettingsRoute(
             }
 
             Card(modifier = Modifier.fillMaxWidth()) {
+                ApiKeySection(
+                    configurada = state.apiKeyConfigurada,
+                    onSalvar = viewModel::salvarApiKey,
+                    onRemover = viewModel::removerApiKey,
+                )
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Exportação CSV UPSERT (36 colunas)", style = MaterialTheme.typography.titleMedium)
                     Button(
@@ -155,6 +192,48 @@ fun SettingsRoute(
                         Text(if (state.exportando) "Exportando..." else "Exportar CSV")
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApiKeySection(
+    configurada: Boolean,
+    onSalvar: (String) -> Unit,
+    onRemover: () -> Unit,
+) {
+    // remember (não rememberSaveable): a API key não deve ir para o estado salvo da Activity.
+    var chave by remember { mutableStateOf("") }
+    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("API key do Gemini (opcional)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (configurada) {
+                "Chave configurada e armazenada com criptografia (Android Keystore)."
+            } else {
+                "Nenhuma chave configurada. O fallback generativo só funciona com uma chave."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedTextField(
+            value = chave,
+            onValueChange = { chave = it },
+            label = { Text("Colar API key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = {
+                onSalvar(chave)
+                chave = ""
+            },
+            enabled = chave.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Salvar chave") }
+        if (configurada) {
+            OutlinedButton(onClick = onRemover, modifier = Modifier.fillMaxWidth()) {
+                Text("Remover chave")
             }
         }
     }

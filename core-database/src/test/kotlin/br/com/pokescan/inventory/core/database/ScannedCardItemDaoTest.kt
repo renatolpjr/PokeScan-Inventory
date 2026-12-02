@@ -1,5 +1,6 @@
 package br.com.pokescan.inventory.core.database
 
+import br.com.pokescan.inventory.core.database.dao.upsertSummingStock
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider

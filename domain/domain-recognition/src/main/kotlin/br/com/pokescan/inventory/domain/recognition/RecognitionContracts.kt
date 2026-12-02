@@ -17,6 +17,9 @@ interface OcrExtractor {
 
 interface CandidateCatalog {
     suspend fun findCandidates(fields: OcrFields, language: String): List<CatalogCardCandidate>
+
+    /** Traduz o código impresso (ex.: `SVI`) para o `set.id` da TCGdex (ex.: `sv01`). */
+    suspend fun resolveSetId(printedCode: String?): String? = null
 }
 
 interface VisualEmbedder {

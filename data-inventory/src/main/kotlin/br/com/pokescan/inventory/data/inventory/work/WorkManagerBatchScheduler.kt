@@ -25,11 +25,17 @@ class WorkManagerBatchScheduler @Inject constructor(
 
     private val workManager: WorkManager by lazy { WorkManager.getInstance(context) }
 
+    /**
+     * APPEND_OR_REPLACE: se o worker do lote já estiver rodando, uma nova execução é
+     * encadeada depois dele e processa as entradas que chegaram no fim da execução atual
+     * (com KEEP elas ficariam órfãs até a próxima captura). Se a anterior falhou ou foi
+     * cancelada, ela é substituída.
+     */
     override suspend fun enqueueBatch(batchId: String) {
         val request = buildRequest(batchId)
         workManager.enqueueUniqueWork(
             uniqueWorkName(batchId),
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
     }
@@ -49,7 +55,10 @@ class WorkManagerBatchScheduler @Inject constructor(
 
     override fun observeBatchWork(batchId: String): Flow<BatchWorkState> {
         return workManager.getWorkInfosForUniqueWorkFlow(uniqueWorkName(batchId)).map { infos ->
-            val info = infos.firstOrNull()
+            // Com APPEND há várias execuções na cadeia: mostra a que está rodando ou a próxima.
+            val info = infos.firstOrNull { it.state == WorkInfo.State.RUNNING }
+                ?: infos.firstOrNull { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+                ?: infos.lastOrNull()
             val progress = info?.progress
             BatchWorkState(
                 stateName = info?.state?.name ?: WorkInfo.State.ENQUEUED.name,

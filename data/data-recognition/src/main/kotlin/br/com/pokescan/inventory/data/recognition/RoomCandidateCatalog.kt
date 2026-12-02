@@ -13,6 +13,8 @@ class RoomCandidateCatalog @Inject constructor(
     private val printedCodeResolver: PrintedCodeResolver,
 ) : CandidateCatalog {
 
+    override suspend fun resolveSetId(printedCode: String?): String? = printedCodeResolver.resolve(printedCode)
+
     override suspend fun findCandidates(fields: OcrFields, language: String): List<CatalogCardCandidate> {
         val resolvedSetId = printedCodeResolver.resolve(fields.setCode)
         val bySetAndNumber = resolvedSetId

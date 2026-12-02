@@ -68,7 +68,7 @@ internal class MediaPipeByteArrayEmbeddingEngine(
         val bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size) ?: return null
         val mpImage = BitmapImageBuilder(bitmap).build()
         val result = runCatching { embedderInstance.embed(mpImage) }.getOrNull() ?: return null
-        val vector = result.embeddings().firstOrNull()?.floatEmbedding() ?: return null
+        val vector = result.embeddingResult().embeddings().firstOrNull()?.floatEmbedding() ?: return null
         return EmbeddingMath.normalizeL2(vector)
     }
 }

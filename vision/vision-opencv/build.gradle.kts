@@ -11,6 +11,7 @@ android {
 dependencies {
     implementation(project(":domain-recognition"))
     implementation(libs.opencv)
+    implementation(libs.androidx.exifinterface)
     implementation(libs.hilt.android)
     implementation(libs.kotlinx.coroutines.core)
 

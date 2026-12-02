@@ -14,6 +14,7 @@ data class InventoryCardListItem(
     val imagemUri: String?,
     val nome: String,
     val numeroColecao: String,
+    val colecao: String? = null,
     val quantidade: Int,
     val confianca: Int,
     val indicador: IndicadorConfianca,
@@ -68,6 +69,7 @@ data class CandidatoRapidoUi(
     val tcgdexId: String,
     val nome: String,
     val numeroColecao: String,
+    val colecao: String? = null,
     val raridade: String?,
     val imagemUrl: String?,
 )

@@ -1,9 +1,9 @@
 package br.com.pokescan.inventory.feature.capture.ui
 
 import android.Manifest
-import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.DocumentsContract
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,23 +15,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,16 +43,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.pokescan.inventory.feature.capture.burst.BurstCaptureDebouncer
 import br.com.pokescan.inventory.feature.capture.camera.CameraCaptureController
 import br.com.pokescan.inventory.feature.capture.camera.LuminanceStabilityDetector
 import br.com.pokescan.inventory.feature.capture.overlay.OverlayFrameCalculator
-import br.com.pokescan.inventory.feature.capture.saf.DocumentTreeImageCollector
 import kotlinx.coroutines.launch
 
 @Composable
@@ -65,12 +67,39 @@ fun CaptureRoute(
 
     val detector = remember { LuminanceStabilityDetector() }
     val debouncer = remember(state.burstIntervalMs) { BurstCaptureDebouncer(state.burstIntervalMs) }
-    val cameraController = remember { CameraCaptureController(context, lifecycleOwner) }
+    val cameraController = remember { CameraCaptureController(context) }
+    val previewView = remember { PreviewView(context) }
+    // O callback de luminância vive enquanto a câmera estiver ligada: lê o estado mais recente.
+    val burstEnabled by rememberUpdatedState(state.burstEnabled)
+
+    DisposableEffect(cameraController) {
+        onDispose { cameraController.release() }
+    }
+
+    fun captureOnce() {
+        scope.launch {
+            val batchId = viewModel.obtainOrCreateCameraBatchId()
+            cameraController.capture(batchId)
+                .onSuccess { uri -> viewModel.onCapturedFromCamera(batchId, uri) }
+                .onFailure(viewModel::onCaptureFailed)
+        }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         viewModel.onCameraPermissionResult(granted)
+        // Android 13+: pedida depois da câmera (dois pedidos simultâneos se anulam).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     val multiPickerLauncher = rememberLauncherForActivityResult(
@@ -88,21 +117,33 @@ fun CaptureRoute(
     val folderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
-        if (uri != null) {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            context.contentResolver.takePersistableUriPermission(uri, flags)
-            val collector = DocumentTreeImageCollector(context)
-            scope.launch {
-                val files = collector.collect(uri) { current, total ->
-                    viewModel.onFolderScanProgress(current, total)
-                }
-                viewModel.onFolderSelected(files)
-            }
-        }
+        if (uri != null) viewModel.onFolderPicked(uri)
     }
 
     LaunchedEffect(Unit) {
-        permissionLauncher.launch(Manifest.permission.CAMERA)
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            viewModel.onCameraPermissionResult(true)
+        } else {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    // Bind único por (permissão, lifecycle) — não a cada recomposição.
+    LaunchedEffect(state.cameraPermissionGranted, lifecycleOwner) {
+        if (!state.cameraPermissionGranted) return@LaunchedEffect
+        runCatching {
+            cameraController.bind(lifecycleOwner, previewView) { luma ->
+                val stable = detector.update(luma)
+                if (burstEnabled && debouncer.shouldCapture(System.currentTimeMillis(), stable)) {
+                    captureOnce()
+                }
+            }
+        }.onFailure { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            viewModel.onCaptureFailed(error)
+        }
     }
 
     Column(
@@ -117,20 +158,9 @@ fun CaptureRoute(
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            CameraPreview(
-                enabled = state.cameraPermissionGranted,
-                controller = cameraController,
-                onLuminance = { luma ->
-                    val stable = detector.update(luma)
-                    if (state.burstEnabled && debouncer.shouldCapture(System.currentTimeMillis(), stable)) {
-                        scope.launch {
-                            val batchId = viewModel.obtainOrCreateCameraBatchId()
-                            val uri = cameraController.capture(batchId)
-                            if (uri.isNotBlank()) viewModel.onCapturedFromCamera(batchId, uri)
-                        }
-                    }
-                },
-            )
+            if (state.cameraPermissionGranted) {
+                AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
+            }
             CaptureOverlay(Modifier.fillMaxSize())
         }
 
@@ -141,13 +171,7 @@ fun CaptureRoute(
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
-                onClick = {
-                    scope.launch {
-                        val batchId = viewModel.obtainOrCreateCameraBatchId()
-                        val uri = cameraController.capture(batchId)
-                        if (uri.isNotBlank()) viewModel.onCapturedFromCamera(batchId, uri)
-                    }
-                },
+                onClick = ::captureOnce,
                 enabled = state.cameraPermissionGranted,
                 modifier = Modifier.weight(1f),
             ) { Text("Capturar") }
@@ -188,26 +212,6 @@ fun CaptureRoute(
             )
         }
     }
-}
-
-@Composable
-private fun CameraPreview(
-    enabled: Boolean,
-    controller: CameraCaptureController,
-    onLuminance: (Double) -> Unit,
-) {
-    val context = LocalContext.current
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = {
-            PreviewView(context).also {
-                if (enabled) controller.bind(it, onLuminance)
-            }
-        },
-        update = {
-            if (enabled) controller.bind(it, onLuminance)
-        },
-    )
 }
 
 @Composable

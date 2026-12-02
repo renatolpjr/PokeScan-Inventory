@@ -3,6 +3,7 @@ plugins {
     id("pokescan.compose")
     id("pokescan.hilt")
     id("pokescan.ksp")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -12,6 +13,21 @@ android {
         applicationId = "br.com.pokescan.inventory"
         versionCode = 1
         versionName = "1.0"
+
+        // OpenCV e MediaPipe trazem .so para várias ABIs; empacotar só as de
+        // aparelhos reais (ARM) reduz bastante o APK. Para emulador x86_64,
+        // rode com -PincludeX86=true.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            if (project.findProperty("includeX86") == "true") {
+                abiFilters += "x86_64"
+            }
+        }
+    }
+
+    androidResources {
+        // MediaPipe faz memory-map do modelo: ele não pode ser comprimido no APK.
+        noCompress += "tflite"
     }
 
     buildTypes {
@@ -43,6 +59,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.hilt.android)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.hilt.work)

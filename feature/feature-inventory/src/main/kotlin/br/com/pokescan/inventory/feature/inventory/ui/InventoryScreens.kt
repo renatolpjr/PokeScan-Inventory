@@ -149,7 +149,7 @@ fun CardDetailRoute(
     LaunchedEffect(Unit) {
         viewModel.eventos.collect { mensagem ->
             snackbarHostState.showSnackbar(mensagem)
-            if (mensagem == "Carta excluída") {
+            if (mensagem == MENSAGEM_EXCLUIDA || mensagem == MENSAGEM_MESCLADA) {
                 onDeleted()
             }
         }

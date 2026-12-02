@@ -3,6 +3,8 @@ package br.com.pokescan.inventory.feature.settings.ui
 import br.com.pokescan.inventory.core.model.RecognitionSettings
 import br.com.pokescan.inventory.domain.inventory.SettingsRepository
 import br.com.pokescan.inventory.domain.inventory.ExportInventoryCsvUseCase
+import br.com.pokescan.inventory.domain.inventory.FallbackApiKeyRepository
+import br.com.pokescan.inventory.domain.inventory.ManageFallbackApiKeyUseCase
 import br.com.pokescan.inventory.domain.inventory.ObserveRecognitionSettingsUseCase
 import br.com.pokescan.inventory.domain.inventory.UpdateRecognitionSettingsUseCase
 import com.google.common.truth.Truth.assertThat
@@ -23,6 +25,7 @@ import org.junit.Test
 class SettingsViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
+    private val keyRepo = FakeApiKeyRepository()
 
     @Before
     fun setup() {
@@ -41,6 +44,7 @@ class SettingsViewModelTest {
             observeRecognitionSettingsUseCase = ObserveRecognitionSettingsUseCase(repo),
             updateRecognitionSettingsUseCase = UpdateRecognitionSettingsUseCase(repo),
             exportInventoryCsvUseCase = ExportInventoryCsvUseCase(repo),
+            manageFallbackApiKeyUseCase = ManageFallbackApiKeyUseCase(keyRepo),
         )
 
         val mensagens = mutableListOf<String>()
@@ -62,6 +66,7 @@ class SettingsViewModelTest {
             observeRecognitionSettingsUseCase = ObserveRecognitionSettingsUseCase(repo),
             updateRecognitionSettingsUseCase = UpdateRecognitionSettingsUseCase(repo),
             exportInventoryCsvUseCase = ExportInventoryCsvUseCase(repo),
+            manageFallbackApiKeyUseCase = ManageFallbackApiKeyUseCase(keyRepo),
         )
 
         val mensagens = mutableListOf<String>()
@@ -72,6 +77,51 @@ class SettingsViewModelTest {
 
         assertThat(mensagens.last()).contains("Falha ao exportar CSV")
         job.cancel()
+    }
+
+    @Test
+    fun `deve salvar e remover api key sem expor o valor`() = runTest {
+        val repo = FakeSettingsRepository()
+        val vm = SettingsViewModel(
+            observeRecognitionSettingsUseCase = ObserveRecognitionSettingsUseCase(repo),
+            updateRecognitionSettingsUseCase = UpdateRecognitionSettingsUseCase(repo),
+            exportInventoryCsvUseCase = ExportInventoryCsvUseCase(repo),
+            manageFallbackApiKeyUseCase = ManageFallbackApiKeyUseCase(keyRepo),
+        )
+
+        vm.salvarApiKey("  chave-teste  ")
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(keyRepo.saved).isEqualTo("chave-teste")
+        assertThat(vm.uiState.value.apiKeyConfigurada).isTrue()
+
+        vm.removerApiKey()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(keyRepo.saved).isNull()
+        assertThat(vm.uiState.value.apiKeyConfigurada).isFalse()
+    }
+
+    @Test
+    fun `nao salva api key vazia`() = runTest {
+        val result = ManageFallbackApiKeyUseCase(keyRepo).save("   ")
+        assertThat(result.isFailure).isTrue()
+        assertThat(keyRepo.saved).isNull()
+    }
+
+    private class FakeApiKeyRepository : FallbackApiKeyRepository {
+        val hasKey = MutableStateFlow(false)
+        var saved: String? = null
+
+        override fun observeHasKey(): Flow<Boolean> = hasKey
+
+        override suspend fun saveKey(apiKey: String) {
+            saved = apiKey
+            hasKey.value = true
+        }
+
+        override suspend fun clearKey() {
+            saved = null
+            hasKey.value = false
+        }
     }
 
     private class FakeSettingsRepository : SettingsRepository {

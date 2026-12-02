@@ -101,6 +101,35 @@ class QuickReviewViewModelTest {
         assertThat(vm.uiState.value.finalizado).isTrue()
     }
 
+    @Test
+    fun `confirmar o primeiro item mostra o segundo sem pular nenhum`() = runTest {
+        val repo = FakeInventoryRepository()
+        val itens = listOf(fakeItem("i1"), fakeItem("i2"), fakeItem("i3"))
+        repo.itemsFlow.value = itens
+        itens.forEach { item ->
+            repo.candidatesByItem[item.id] = listOf(
+                ReviewCandidateOption("xy1-${item.id}", "Carta ${item.id}", "1", "XY", null, null),
+            )
+        }
+
+        val vm = QuickReviewViewModel(
+            observePendingReviewItemsUseCase = ObservePendingReviewItemsUseCase(repo),
+            listReviewCandidatesUseCase = ListReviewCandidatesUseCase(repo),
+            confirmItemWithCandidateUseCase = ConfirmItemWithCandidateUseCase(repo, ClockProvider { 10L }),
+            markItemReviewedUseCase = MarkItemReviewedUseCase(repo, ClockProvider { 10L }),
+            updateInventoryItemUseCase = UpdateInventoryItemUseCase(repo, ClockProvider { 10L }),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(vm.uiState.value.itemAtual?.id).isEqualTo("i1")
+
+        vm.confirmarCandidato(vm.uiState.value.candidatos.first())
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(vm.uiState.value.itemAtual?.id).isEqualTo("i2")
+        assertThat(vm.uiState.value.indiceAtual).isEqualTo(1)
+        assertThat(vm.uiState.value.total).isEqualTo(3)
+    }
+
     private class FakeInventoryRepository : InventoryRepository {
         val itemsFlow = MutableStateFlow<List<ScannedCardItem>>(emptyList())
         val candidatesByItem = mutableMapOf<String, List<ReviewCandidateOption>>()

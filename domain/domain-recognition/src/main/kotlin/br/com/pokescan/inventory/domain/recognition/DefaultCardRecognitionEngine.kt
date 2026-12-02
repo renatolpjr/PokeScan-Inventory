@@ -59,9 +59,11 @@ class DefaultCardRecognitionEngine @Inject constructor(
         }
 
         val rankingStart = clockProvider.now()
+        val resolvedSetId = runCatching { catalog.resolveSetId(fields.setCode) }.getOrNull()
         val ranked = rankCandidates(
             candidates = rawCandidates,
             fields = fields,
+            resolvedSetId = resolvedSetId,
             croppedBytes = cropped.bytes,
             language = input.language,
         )
@@ -114,13 +116,14 @@ class DefaultCardRecognitionEngine @Inject constructor(
     private suspend fun rankCandidates(
         candidates: List<CatalogCardCandidate>,
         fields: br.com.pokescan.inventory.domain.recognition.model.OcrFields,
+        resolvedSetId: String?,
         croppedBytes: ByteArray,
         language: String,
     ): List<Candidate> {
         val queryEmbedding = runCatching { visualEmbedder.embed(croppedBytes) }.getOrNull()
 
         return candidates.map { candidate ->
-            val ocrScore = computeOcrScore(candidate, fields)
+            val ocrScore = computeOcrScore(candidate, fields, resolvedSetId)
             val visualScore = computeVisualScore(
                 queryEmbedding = queryEmbedding,
                 tcgdexId = candidate.tcgdexId,
@@ -156,6 +159,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
     private fun computeOcrScore(
         candidate: CatalogCardCandidate,
         fields: br.com.pokescan.inventory.domain.recognition.model.OcrFields,
+        resolvedSetId: String?,
     ): Double {
         val numberScore = when {
             fields.cardNumber.isNullOrBlank() -> 0.4
@@ -164,6 +168,8 @@ class DefaultCardRecognitionEngine @Inject constructor(
         }
         val setScore = when {
             fields.setCode.isNullOrBlank() -> 0.4
+            // O OCR lê o código impresso (SVI); o catálogo usa o set.id (sv01).
+            resolvedSetId != null && resolvedSetId.equals(candidate.setId, ignoreCase = true) -> 1.0
             fields.setCode.equals(candidate.setId, ignoreCase = true) -> 1.0
             else -> 0.0
         }
