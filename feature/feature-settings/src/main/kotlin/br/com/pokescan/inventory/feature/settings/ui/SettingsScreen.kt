@@ -1,0 +1,179 @@
+package br.com.pokescan.inventory.feature.settings.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.pokescan.inventory.domain.inventory.ExportInventoryCsvUseCase
+import br.com.pokescan.inventory.domain.inventory.ObserveRecognitionSettingsUseCase
+import br.com.pokescan.inventory.domain.inventory.UpdateRecognitionSettingsUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class SettingsUiState(
+    val fallbackAtivo: Boolean = false,
+    val consentimentoAtivo: Boolean = false,
+    val exportando: Boolean = false,
+)
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val observeRecognitionSettingsUseCase: ObserveRecognitionSettingsUseCase,
+    private val updateRecognitionSettingsUseCase: UpdateRecognitionSettingsUseCase,
+    private val exportInventoryCsvUseCase: ExportInventoryCsvUseCase,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(SettingsUiState())
+    val uiState = _uiState.asStateFlow()
+
+    private val _eventos = MutableSharedFlow<String>()
+    val eventos = _eventos.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            observeRecognitionSettingsUseCase.execute().collect { settings ->
+                _uiState.update {
+                    it.copy(
+                        fallbackAtivo = settings.lowConfidenceFallbackEnabled,
+                        consentimentoAtivo = settings.lowConfidenceFallbackConsent,
+                    )
+                }
+            }
+        }
+    }
+
+    fun alternarFallback(ativo: Boolean) {
+        viewModelScope.launch {
+            val consentimento = if (ativo) _uiState.value.consentimentoAtivo else false
+            updateRecognitionSettingsUseCase.execute(enableFallback = ativo, enableConsent = consentimento)
+            if (!ativo) _eventos.emit("Fallback desligado. Consentimento foi desativado automaticamente.")
+        }
+    }
+
+    fun alternarConsentimento(ativo: Boolean) {
+        if (!_uiState.value.fallbackAtivo && ativo) {
+            viewModelScope.launch { _eventos.emit("Ative o fallback antes de registrar consentimento LGPD.") }
+            return
+        }
+        viewModelScope.launch {
+            updateRecognitionSettingsUseCase.execute(
+                enableFallback = _uiState.value.fallbackAtivo,
+                enableConsent = ativo,
+            )
+        }
+    }
+
+    fun exportarCsv() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(exportando = true) }
+            val resultado = exportInventoryCsvUseCase.execute()
+            _uiState.update { it.copy(exportando = false) }
+            resultado.onSuccess { path ->
+                _eventos.emit("CSV exportado com sucesso em: $path")
+            }.onFailure {
+                _eventos.emit("Falha ao exportar CSV: ${it.message ?: "erro desconhecido"}")
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsRoute(
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(Unit) {
+        viewModel.eventos.collect { msg -> snackbar.showSnackbar(msg) }
+    }
+
+    Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Privacidade e LGPD", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Quando o fallback de baixa confiança está ligado e consentido, imagens de baixa confiança podem ser enviadas para serviço externo de visão generativa. " +
+                            "Sem esse consentimento, o reconhecimento permanece local no aparelho.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+
+                    LinhaSwitch(
+                        titulo = "Ativar fallback de visão generativa",
+                        ativo = state.fallbackAtivo,
+                        onToggle = viewModel::alternarFallback,
+                    )
+                    LinhaSwitch(
+                        titulo = "Registrar consentimento LGPD",
+                        ativo = state.consentimentoAtivo,
+                        onToggle = viewModel::alternarConsentimento,
+                    )
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Exportação CSV UPSERT (36 colunas)", style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        onClick = viewModel::exportarCsv,
+                        enabled = !state.exportando,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (state.exportando) "Exportando..." else "Exportar CSV")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinhaSwitch(
+    titulo: String,
+    ativo: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(titulo, modifier = Modifier.weight(1f))
+        Switch(
+            checked = ativo,
+            onCheckedChange = onToggle,
+        )
+    }
+}

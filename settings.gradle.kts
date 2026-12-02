@@ -36,6 +36,8 @@ include(
     ":vision-embedding",
     ":vision-fallback",
     ":feature-capture",
+    ":feature-inventory",
+    ":feature-settings",
 )
 
 project(":feature-capture").projectDir = file("feature/feature-capture")
@@ -45,3 +47,6 @@ project(":vision-opencv").projectDir = file("vision/vision-opencv")
 project(":vision-ocr").projectDir = file("vision/vision-ocr")
 project(":vision-embedding").projectDir = file("vision/vision-embedding")
 project(":vision-fallback").projectDir = file("vision/vision-fallback")
+
+project(":feature-inventory").projectDir = file("feature/feature-inventory")
+project(":feature-settings").projectDir = file("feature/feature-settings")

@@ -83,6 +83,9 @@ class BatchScanWorker @AssistedInject constructor(
                         updatedAt = clockProvider.now(),
                     ),
                 )
+                if (stage.topCandidateIds.isNotEmpty()) {
+                    upsertScannedCardUseCase.saveCandidates(batchId, sku, stage.topCandidateIds)
+                }
             }
 
             if (result.isSuccess) {
@@ -96,10 +99,9 @@ class BatchScanWorker @AssistedInject constructor(
                 processed += 1
             } else {
                 failed += 1
-                val shouldRetry = nextAttempts < MAX_ATTEMPTS
                 queueRepository.updateEntryStatus(
                     entryId = entry.id,
-                    status = if (shouldRetry) QueueStatus.FAILED else QueueStatus.SKIPPED,
+                    status = QueueStatus.FAILED,
                     attempts = nextAttempts,
                     lastError = result.exceptionOrNull()?.message,
                     updatedAt = clockProvider.now(),

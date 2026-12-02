@@ -1,22 +1,37 @@
 package br.com.pokescan.inventory.data.inventory.repository
 
+import androidx.room.withTransaction
 import br.com.pokescan.inventory.core.database.PokeScanDatabase
 import br.com.pokescan.inventory.core.database.dao.BatchDao
+import br.com.pokescan.inventory.core.database.dao.CatalogDao
+import br.com.pokescan.inventory.core.database.dao.RecognitionCandidateDao
 import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
+import br.com.pokescan.inventory.core.database.entity.RecognitionCandidateEntity
 import br.com.pokescan.inventory.core.database.entity.ScannedCardItemEntity
+import br.com.pokescan.inventory.core.model.BatchStatus
+import br.com.pokescan.inventory.core.model.CardVersion
+import br.com.pokescan.inventory.core.model.Condition
+import br.com.pokescan.inventory.core.model.InventoryBatch
+import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
+import br.com.pokescan.inventory.core.model.SourceType
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
-import androidx.room.withTransaction
+import br.com.pokescan.inventory.domain.inventory.ReviewCandidateOption
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.util.UUID
 import javax.inject.Inject
 
 class RoomInventoryRepository @Inject constructor(
     private val database: PokeScanDatabase,
     private val batchDao: BatchDao,
     private val itemDao: ScannedCardItemDao,
+    private val candidateDao: RecognitionCandidateDao,
+    private val catalogDao: CatalogDao,
 ) : InventoryRepository {
 
-    override suspend fun upsertScannedCardAndRefreshBatch(item: ScannedCardItem) {
-        database.withTransaction {
+    override suspend fun upsertScannedCardAndRefreshBatch(item: ScannedCardItem): String {
+        return database.withTransaction {
             itemDao.upsertSummingStock(
                 id = item.id,
                 batchId = item.batchId,
@@ -41,8 +56,154 @@ class RoomInventoryRepository @Inject constructor(
                 createdAt = item.createdAt,
                 updatedAt = item.updatedAt,
             )
-            val total = itemDao.sumStockByBatch(item.batchId)
-            batchDao.updateTotalItems(item.batchId, total)
+            refreshBatchCounters(item.batchId)
+            itemDao.getIdByBatchAndSku(item.batchId, item.sku) ?: item.id
         }
+    }
+
+    override suspend fun saveRecognitionCandidates(batchId: String, sku: String, candidateIds: List<String>) {
+        if (candidateIds.isEmpty()) return
+        database.withTransaction {
+            val itemId = itemDao.getIdByBatchAndSku(batchId, sku) ?: return@withTransaction
+            candidateDao.deleteByItemId(itemId)
+            val rows = candidateIds.distinct().mapIndexed { index, tcgdexId ->
+                RecognitionCandidateEntity(
+                    id = UUID.randomUUID().toString(),
+                    itemId = itemId,
+                    tcgdexId = tcgdexId,
+                    score = 1.0 - index * 0.01,
+                    ocrScore = 1.0 - index * 0.01,
+                    visualScore = null,
+                    rank = index + 1,
+                    source = "ENGINE_TOP",
+                )
+            }
+            candidateDao.upsert(rows)
+        }
+    }
+
+    override fun observeBatches(): Flow<List<InventoryBatch>> {
+        return batchDao.observeBatchesWithCount().map { rows ->
+            rows.map { row ->
+                InventoryBatch(
+                    id = row.id,
+                    name = row.name,
+                    status = BatchStatus.valueOf(row.status),
+                    sourceType = SourceType.CAMERA,
+                    totalItems = row.totalItems,
+                    reviewedItems = row.reviewedItems,
+                    notes = null,
+                    createdAt = row.createdAt,
+                    updatedAt = row.createdAt,
+                )
+            }
+        }
+    }
+
+    override fun observeAllItems(): Flow<List<ScannedCardItem>> =
+        itemDao.observeAllItems().map { items -> items.map { it.toDomain() } }
+
+    override fun observePendingReviewItems(): Flow<List<ScannedCardItem>> =
+        itemDao.observePendingReviewItems().map { items -> items.map { it.toDomain() } }
+
+    override suspend fun getItemById(itemId: String): ScannedCardItem? = itemDao.getById(itemId)?.toDomain()
+
+    override suspend fun updateItem(item: ScannedCardItem) {
+        database.withTransaction {
+            itemDao.updateById(
+                id = item.id,
+                tcgdexId = item.tcgdexId,
+                sku = item.sku,
+                skuManuallyEdited = if (item.skuManuallyEdited) 1 else 0,
+                name = item.name,
+                expansion = item.expansion,
+                cardNumber = item.cardNumber,
+                rarity = item.rarity,
+                tcgdexImageUrl = item.tcgdexImageUrl,
+                language = item.language,
+                languageCode = item.languageCode,
+                condition = item.condition.name,
+                cardVersion = item.cardVersion.name,
+                stock = item.stock,
+                price = item.price,
+                costPrice = item.costPrice,
+                localPhotoUri = item.localPhotoUri,
+                confidenceScore = item.confidenceScore,
+                reviewStatus = item.reviewStatus.name,
+                updatedAt = item.updatedAt,
+            )
+            refreshBatchCounters(item.batchId)
+        }
+    }
+
+    override suspend fun markItemAsReviewed(itemId: String, updatedAt: Long) {
+        database.withTransaction {
+            val item = itemDao.getById(itemId) ?: return@withTransaction
+            itemDao.markAsConfirmed(itemId, updatedAt)
+            refreshBatchCounters(item.batchId)
+        }
+    }
+
+    override suspend fun deleteItem(itemId: String) {
+        database.withTransaction {
+            val item = itemDao.getById(itemId) ?: return@withTransaction
+            candidateDao.deleteByItemId(itemId)
+            itemDao.deleteById(itemId)
+            refreshBatchCounters(item.batchId)
+        }
+    }
+
+    override suspend fun listItemsSnapshot(): List<ScannedCardItem> = itemDao.listAll().map { it.toDomain() }
+
+    override suspend fun listReviewCandidates(itemId: String, language: String): List<ReviewCandidateOption> {
+        val ranked = candidateDao.findByItemId(itemId)
+        if (ranked.isEmpty()) return emptyList()
+        val orderedIds = ranked.map { it.tcgdexId }
+        val byId = catalogDao.findCardsByIds(orderedIds, language).associateBy { it.id }
+        return orderedIds.mapNotNull { tcgdexId ->
+            val card = byId[tcgdexId] ?: return@mapNotNull null
+            ReviewCandidateOption(
+                tcgdexId = tcgdexId,
+                nome = card.name,
+                numero = card.localId,
+                colecao = card.setName,
+                raridade = card.rarity,
+                imagemUrl = card.imageBase?.let { "$it/low.webp" },
+            )
+        }
+    }
+
+    private suspend fun refreshBatchCounters(batchId: String) {
+        val total = itemDao.sumStockByBatch(batchId)
+        val reviewed = itemDao.countConfirmedByBatch(batchId)
+        batchDao.updateTotalItems(batchId, total)
+        batchDao.updateReviewedItems(batchId, reviewed)
+    }
+
+    private fun ScannedCardItemEntity.toDomain(): ScannedCardItem {
+        return ScannedCardItem(
+            id = id,
+            batchId = batchId,
+            tcgdexId = tcgdexId,
+            sku = sku,
+            skuManuallyEdited = skuManuallyEdited == 1,
+            name = name,
+            expansion = expansion,
+            cardNumber = cardNumber,
+            rarity = rarity,
+            tcgdexImageUrl = tcgdexImageUrl,
+            language = language,
+            languageCode = languageCode,
+            condition = Condition.valueOf(condition),
+            cardVersion = CardVersion.valueOf(cardVersion),
+            stock = stock,
+            price = price,
+            costPrice = costPrice,
+            localPhotoUri = localPhotoUri,
+            confidenceScore = confidenceScore,
+            reviewStatus = ReviewStatus.valueOf(reviewStatus),
+            createdAt = createdAt,
+            updatedAt = updatedAt,
+        )
     }
 }

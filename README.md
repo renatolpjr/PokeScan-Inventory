@@ -32,7 +32,7 @@ No final, o inventário pode ser exportado em **CSV de 36 colunas no formato UPS
 | Fase 1 — Fundação de dados e catálogo | Concluída | Base Room/Hilt/KSP, contratos de domínio, integração de catálogo e exportação CSV UPSERT. |
 | Fase 2 — Captura e fila em lote | Concluída | Fluxo de captura (câmera/galeria/pasta), fila com WorkManager, progresso por lote e deduplicação transacional. |
 | Fase 3 — Reconhecimento híbrido | Concluída | Engine OCR + visual com blend de score, gate de fallback por privacidade e integração com estágio de reconhecimento. |
-| Fase 4 — UI Compose e revisão rápida | Pendente | Finalização da experiência de revisão/edição, ajustes de UX e acabamento para operação contínua. |
+| Fase 4 — UI Compose e revisão rápida | Concluída | Entrega da UI Compose com inventário, detalhe, revisão rápida e configurações; navegação com barra inferior; suíte com 83 testes. |
 
 ## Arquitetura e módulos
 
@@ -79,9 +79,9 @@ No final, o inventário pode ser exportado em **CSV de 36 colunas no formato UPS
 ```
 
 Resultado atual validado no projeto:
-- **41 testes**
+- **83 testes**
 - **0 falhas**
-- **APK debug: 13,6 MB**
+- **APK debug: ~246 MB (235,12 MiB)**
 
 ## Limitações conhecidas
 
@@ -92,7 +92,11 @@ Resultado atual validado no projeto:
 
 ## Roadmap
 
-- **Fase 4**: finalizar UI Compose e fluxo de revisão rápida.
+- Implementar embedding visual real com MediaPipe (substituir o stub determinístico atual).
+- Integrar chamada real ao Gemini Vision no fallback, com observabilidade e controles de custo.
+- Completar correção de perspectiva com OpenCV (detecção de quadrilátero + warp completo).
+- Validar câmera e fluxo de captura em hardware físico (latência, foco e estabilidade em lote).
+- Ampliar testes instrumentados em dispositivo para navegação, edição manual e revisão rápida ponta a ponta.
 
 ## Licença
 

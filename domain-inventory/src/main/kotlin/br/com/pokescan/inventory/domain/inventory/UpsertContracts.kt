@@ -1,16 +1,44 @@
 package br.com.pokescan.inventory.domain.inventory
 
+import br.com.pokescan.inventory.core.model.InventoryBatch
 import br.com.pokescan.inventory.core.model.ScannedCardItem
+import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
+data class ReviewCandidateOption(
+    val tcgdexId: String,
+    val nome: String,
+    val numero: String?,
+    val colecao: String?,
+    val raridade: String?,
+    val imagemUrl: String?,
+)
+
 interface InventoryRepository {
-    suspend fun upsertScannedCardAndRefreshBatch(item: ScannedCardItem)
+    suspend fun upsertScannedCardAndRefreshBatch(item: ScannedCardItem): String
+    suspend fun saveRecognitionCandidates(batchId: String, sku: String, candidateIds: List<String>)
+
+    fun observeBatches(): Flow<List<InventoryBatch>>
+    fun observeAllItems(): Flow<List<ScannedCardItem>>
+    fun observePendingReviewItems(): Flow<List<ScannedCardItem>>
+
+    suspend fun getItemById(itemId: String): ScannedCardItem?
+    suspend fun updateItem(item: ScannedCardItem)
+    suspend fun markItemAsReviewed(itemId: String, updatedAt: Long)
+    suspend fun deleteItem(itemId: String)
+
+    suspend fun listItemsSnapshot(): List<ScannedCardItem>
+    suspend fun listReviewCandidates(itemId: String, language: String = "pt-br"): List<ReviewCandidateOption>
 }
 
 class UpsertScannedCardUseCase @Inject constructor(
     private val repository: InventoryRepository,
 ) {
-    suspend fun execute(item: ScannedCardItem) {
-        repository.upsertScannedCardAndRefreshBatch(item)
+    suspend fun execute(item: ScannedCardItem): String {
+        return repository.upsertScannedCardAndRefreshBatch(item)
+    }
+
+    suspend fun saveCandidates(batchId: String, sku: String, candidateIds: List<String>) {
+        repository.saveRecognitionCandidates(batchId, sku, candidateIds)
     }
 }
