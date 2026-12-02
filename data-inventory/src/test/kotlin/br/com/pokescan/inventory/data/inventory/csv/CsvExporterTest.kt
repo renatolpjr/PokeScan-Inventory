@@ -1,0 +1,149 @@
+package br.com.pokescan.inventory.data.inventory.csv
+
+import br.com.pokescan.inventory.core.model.CsvMode
+import br.com.pokescan.inventory.core.model.ExportSettings
+import br.com.pokescan.inventory.core.model.PriceFormat
+import br.com.pokescan.inventory.core.model.ProductStatus
+import com.google.common.truth.Truth.assertThat
+import java.nio.charset.StandardCharsets
+import org.junit.Test
+
+class CsvExporterTest {
+    private val exporter = CsvExporter()
+
+    @Test
+    fun `cabecalho tem 36 colunas na ordem exata`() {
+        assertThat(CsvExporter.HEADERS).hasSize(36)
+        assertThat(CsvExporter.HEADERS.first()).isEqualTo("id")
+        assertThat(CsvExporter.HEADERS.last()).isEqualTo("tcgdex_id")
+    }
+
+    @Test
+    fun `modo enxuto e completo preenchem campos corretos`() {
+        val row = sampleRow(name = "Pikachu", expansion = "Scarlet", cardNumber = "001", rarity = "Rare")
+
+        val enxuto = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.ENXUTO, csvIncludeBom = false)))
+        val completo = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.COMPLETO, csvIncludeBom = false)))
+
+        val enxutoCols = enxuto.lines()[1].let(::parseCsvLine)
+        val completoCols = completo.lines()[1].let(::parseCsvLine)
+
+        assertThat(enxutoCols[3]).isEmpty()
+        assertThat(enxutoCols[15]).isEmpty()
+        assertThat(completoCols[3]).isEqualTo("Pikachu")
+        assertThat(completoCols[15]).isEqualTo("Scarlet")
+        assertThat(completoCols[18]).isEqualTo("001")
+        assertThat(completoCols[16]).isEqualTo("Rare")
+    }
+
+    @Test
+    fun `escapa aspas virgula e quebra de linha`() {
+        val row = sampleRow(name = "Nome \"Raro\", edição\nLinha")
+        val csv = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.COMPLETO, csvIncludeBom = false)))
+        assertThat(csv).contains("\"Nome \"\"Raro\"\", edição\nLinha\"")
+    }
+
+    @Test
+    fun `inclui ou remove BOM conforme configuracao`() {
+        val withBom = exporter.export(listOf(sampleRow()), ExportSettings(csvIncludeBom = true))
+        val withoutBom = exporter.export(listOf(sampleRow()), ExportSettings(csvIncludeBom = false))
+
+        assertThat(withBom[0]).isEqualTo(0xEF.toByte())
+        assertThat(withBom[1]).isEqualTo(0xBB.toByte())
+        assertThat(withBom[2]).isEqualTo(0xBF.toByte())
+        assertThat(withoutBom[0]).isNotEqualTo(0xEF.toByte())
+    }
+
+    @Test
+    fun `formata preco em BR e US e mantem nulos vazios`() {
+        val row = sampleRow(price = 12.5, comparePrice = null, costPrice = 7.0)
+        val br = decode(exporter.export(listOf(row), ExportSettings(priceFormat = PriceFormat.BR, csvIncludeBom = false)))
+        val us = decode(exporter.export(listOf(row), ExportSettings(priceFormat = PriceFormat.US, csvIncludeBom = false)))
+
+        val brCols = br.lines()[1].let(::parseCsvLine)
+        val usCols = us.lines()[1].let(::parseCsvLine)
+
+        assertThat(brCols[8]).isEqualTo("12,50")
+        assertThat(usCols[8]).isEqualTo("12.50")
+        assertThat(brCols[9]).isEmpty()
+        assertThat(brCols[10]).isEqualTo("7,00")
+    }
+
+    @Test
+    fun `preserva utf8 e linha completa campo a campo`() {
+        val row = sampleRow(
+            sku = "sv01-001",
+            tcgdexId = "sv01-001",
+            name = "Pokémon Açúcar",
+            expansion = "Escarlate & Violeta",
+            cardNumber = "001",
+            rarity = "Comum",
+            language = "Português",
+        )
+        val csv = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.COMPLETO, csvIncludeBom = false)))
+        val cols = csv.lines()[1].let(::parseCsvLine)
+
+        assertThat(cols).hasSize(36)
+        assertThat(cols[1]).isEqualTo("SV01-001")
+        assertThat(cols[3]).isEqualTo("Pokémon Açúcar")
+        assertThat(cols[13]).isEqualTo("Português")
+        assertThat(cols[15]).isEqualTo("Escarlate & Violeta")
+        assertThat(cols[35]).isEqualTo("SV01-001")
+        assertThat(csv).contains("\r\n")
+    }
+
+    private fun sampleRow(
+        sku: String = "SVP-051",
+        tcgdexId: String = "SVP-051",
+        name: String? = "Carta",
+        expansion: String? = null,
+        cardNumber: String? = null,
+        rarity: String? = null,
+        language: String = "Português",
+        price: Double? = null,
+        comparePrice: Double? = null,
+        costPrice: Double? = null,
+    ) = CsvCardRowInput(
+        sku = sku,
+        tcgdexId = tcgdexId,
+        stock = 2,
+        language = language,
+        condition = "NM",
+        cardVersion = "NORMAL",
+        name = name,
+        expansion = expansion,
+        cardNumber = cardNumber,
+        rarity = rarity,
+        price = price,
+        comparePrice = comparePrice,
+        costPrice = costPrice,
+    )
+
+    private fun decode(bytes: ByteArray): String = bytes.toString(StandardCharsets.UTF_8)
+
+    private fun parseCsvLine(line: String): List<String> {
+        val values = mutableListOf<String>()
+        val current = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' && inQuotes && i + 1 < line.length && line[i + 1] == '"' -> {
+                    current.append('"')
+                    i++
+                }
+                c == '"' -> inQuotes = !inQuotes
+                c == ',' && !inQuotes -> {
+                    values += current.toString()
+                    current.setLength(0)
+                }
+                else -> current.append(c)
+            }
+            i++
+        }
+        values += current.toString()
+        return values
+    }
+
+}

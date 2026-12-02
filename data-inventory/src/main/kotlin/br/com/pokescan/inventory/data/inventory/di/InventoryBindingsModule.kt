@@ -1,0 +1,36 @@
+package br.com.pokescan.inventory.data.inventory.di
+
+import br.com.pokescan.inventory.data.inventory.queue.RoomBatchQueueRepository
+import br.com.pokescan.inventory.data.inventory.repository.RoomInventoryRepository
+import br.com.pokescan.inventory.data.inventory.work.WorkManagerBatchScheduler
+import br.com.pokescan.inventory.domain.inventory.BatchQueueRepository
+import br.com.pokescan.inventory.domain.inventory.BatchWorkScheduler
+import br.com.pokescan.inventory.domain.inventory.InventoryRepository
+import br.com.pokescan.inventory.domain.inventory.NoOpRecognitionStage
+import br.com.pokescan.inventory.domain.inventory.RecognitionStage
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class InventoryBindingsModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindInventoryRepository(impl: RoomInventoryRepository): InventoryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindBatchQueueRepository(impl: RoomBatchQueueRepository): BatchQueueRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindBatchWorkScheduler(impl: WorkManagerBatchScheduler): BatchWorkScheduler
+
+    @Binds
+    @Singleton
+    abstract fun bindRecognitionStage(impl: NoOpRecognitionStage): RecognitionStage
+}

@@ -1,0 +1,200 @@
+package br.com.pokescan.inventory.core.database.entity
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "inventory_batches",
+    indices = [Index(value = ["status", "createdAt"], name = "idx_batches_status_createdAt")],
+)
+data class InventoryBatchEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val status: String = "OPEN",
+    val sourceType: String,
+    val totalItems: Int = 0,
+    val reviewedItems: Int = 0,
+    val notes: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "scanned_card_items",
+    foreignKeys = [
+        ForeignKey(
+            entity = InventoryBatchEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["batchId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["batchId", "sku"], unique = true, name = "idx_items_batch_sku"),
+        Index(value = ["sku"], name = "idx_items_sku"),
+        Index(value = ["batchId", "reviewStatus"], name = "idx_items_review"),
+        Index(value = ["tcgdexId"], name = "idx_items_tcgdexId"),
+    ],
+)
+data class ScannedCardItemEntity(
+    @PrimaryKey val id: String,
+    val batchId: String,
+    val tcgdexId: String,
+    val sku: String,
+    val skuManuallyEdited: Int = 0,
+    val name: String,
+    val expansion: String? = null,
+    val cardNumber: String? = null,
+    val rarity: String? = null,
+    val tcgdexImageUrl: String? = null,
+    val language: String = "Português",
+    val languageCode: String = "pt",
+    val condition: String = "NM",
+    val cardVersion: String = "NORMAL",
+    val stock: Int = 1,
+    val price: Double? = null,
+    val costPrice: Double? = null,
+    val localPhotoUri: String? = null,
+    val confidenceScore: Int = 0,
+    val reviewStatus: String = "NEEDS_REVIEW",
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "catalog_sets",
+    primaryKeys = ["id", "lang"],
+    indices = [Index(value = ["lang", "printedCode"], name = "idx_sets_lang_printedCode")],
+)
+data class CatalogSetEntity(
+    val id: String,
+    val lang: String,
+    val name: String,
+    val serieId: String? = null,
+    val serieName: String? = null,
+    val printedTotal: Int? = null,
+    val total: Int? = null,
+    val releaseDate: String? = null,
+    val symbolUrl: String? = null,
+    val logoUrl: String? = null,
+    val printedCode: String? = null,
+    val syncedAt: Long,
+)
+
+@Entity(
+    tableName = "catalog_cards",
+    primaryKeys = ["id", "lang"],
+    foreignKeys = [
+        ForeignKey(
+            entity = CatalogSetEntity::class,
+            parentColumns = ["id", "lang"],
+            childColumns = ["setId", "lang"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["setId", "localId"], name = "idx_cards_set_localId"),
+        Index(value = ["lang", "name"], name = "idx_cards_name"),
+        Index(value = ["setId", "lang"], name = "idx_cards_set_lang"),
+    ],
+)
+data class CatalogCardEntity(
+    val id: String,
+    val lang: String,
+    val localId: String,
+    val name: String,
+    val setId: String,
+    val setName: String? = null,
+    val imageBase: String? = null,
+    val rarity: String? = null,
+    val category: String? = null,
+    val illustrator: String? = null,
+    val hp: Int? = null,
+    val types: List<String> = emptyList(),
+    val syncedAt: Long,
+)
+
+@Entity(
+    tableName = "printed_code_map",
+    primaryKeys = ["printedCode", "lang"],
+    indices = [
+        Index(value = ["setId", "lang"], name = "idx_printed_code_set_lang"),
+    ],
+    foreignKeys = [
+        ForeignKey(
+            entity = CatalogSetEntity::class,
+            parentColumns = ["id", "lang"],
+            childColumns = ["setId", "lang"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class PrintedCodeMapEntity(
+    val printedCode: String,
+    val lang: String,
+    val setId: String,
+    val confidence: Double = 1.0,
+    val source: String = "SEED",
+    val updatedAt: Long,
+)
+
+@Entity(
+    tableName = "recognition_candidates",
+    foreignKeys = [
+        ForeignKey(
+            entity = ScannedCardItemEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["itemId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["itemId", "rank"], unique = true, name = "idx_candidates_item_rank")],
+)
+data class RecognitionCandidateEntity(
+    @PrimaryKey val id: String,
+    val itemId: String,
+    val tcgdexId: String,
+    val score: Double,
+    val ocrScore: Double,
+    val visualScore: Double? = null,
+    val rank: Int,
+    val source: String,
+)
+
+@Entity(
+    tableName = "vision_embeddings",
+    primaryKeys = ["tcgdexId", "modelVersion"],
+)
+data class VisionEmbeddingEntity(
+    val tcgdexId: String,
+    val modelVersion: String,
+    val dim: Int,
+    val vector: ByteArray,
+    val createdAt: Long,
+)
+
+@Entity(
+    tableName = "scan_queue_entries",
+    foreignKeys = [
+        ForeignKey(
+            entity = InventoryBatchEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["batchId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["batchId", "status", "orderIndex"], name = "idx_queue_batch_status")],
+)
+data class ScanQueueEntryEntity(
+    @PrimaryKey val id: String,
+    val batchId: String,
+    val uri: String,
+    val orderIndex: Int,
+    val status: String = "PENDING",
+    val attempts: Int = 0,
+    val lastError: String? = null,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
