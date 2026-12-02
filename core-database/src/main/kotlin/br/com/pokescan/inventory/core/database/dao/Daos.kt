@@ -57,6 +57,9 @@ interface BatchDao {
     @Query("UPDATE inventory_batches SET totalItems = :totalItems, updatedAt = strftime('%s','now')*1000 WHERE id = :batchId")
     suspend fun updateTotalItems(batchId: String, totalItems: Int)
 
+    @Query("UPDATE inventory_batches SET reviewedItems = :reviewedItems, updatedAt = strftime('%s','now')*1000 WHERE id = :batchId")
+    suspend fun updateReviewedItems(batchId: String, reviewedItems: Int)
+
     @Query("DELETE FROM inventory_batches WHERE id = :batchId")
     suspend fun deleteById(batchId: String)
 }
@@ -104,11 +107,23 @@ interface ScannedCardItemDao {
         updatedAt: Long,
     )
 
+    @Query("SELECT id FROM scanned_card_items WHERE batchId = :batchId AND sku = :sku LIMIT 1")
+    suspend fun getIdByBatchAndSku(batchId: String, sku: String): String?
+
+    @Query("SELECT * FROM scanned_card_items ORDER BY createdAt DESC")
+    fun observeAllItems(): Flow<List<ScannedCardItemEntity>>
+
+    @Query("SELECT * FROM scanned_card_items WHERE reviewStatus IN ('NEEDS_REVIEW', 'UNIDENTIFIED') ORDER BY createdAt DESC")
+    fun observePendingReviewItems(): Flow<List<ScannedCardItemEntity>>
+
     @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId ORDER BY createdAt DESC")
     fun observeItemsByBatch(batchId: String): Flow<List<ScannedCardItemEntity>>
 
     @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId AND reviewStatus = :reviewStatus ORDER BY createdAt DESC")
     fun observeItemsByReviewStatus(batchId: String, reviewStatus: String): Flow<List<ScannedCardItemEntity>>
+
+    @Query("SELECT * FROM scanned_card_items WHERE id = :itemId LIMIT 1")
+    suspend fun getById(itemId: String): ScannedCardItemEntity?
 
     @Query("SELECT COUNT(*) FROM scanned_card_items WHERE batchId = :batchId AND sku = :sku")
     suspend fun countByBatchAndSku(batchId: String, sku: String): Int
@@ -116,8 +131,68 @@ interface ScannedCardItemDao {
     @Query("SELECT COALESCE(SUM(stock), 0) FROM scanned_card_items WHERE batchId = :batchId")
     suspend fun sumStockByBatch(batchId: String): Int
 
+    @Query("SELECT COUNT(*) FROM scanned_card_items WHERE batchId = :batchId AND reviewStatus = 'CONFIRMED'")
+    suspend fun countConfirmedByBatch(batchId: String): Int
+
+    @Query(
+        """
+        UPDATE scanned_card_items
+        SET tcgdexId = :tcgdexId,
+            sku = :sku,
+            skuManuallyEdited = :skuManuallyEdited,
+            name = :name,
+            expansion = :expansion,
+            cardNumber = :cardNumber,
+            rarity = :rarity,
+            tcgdexImageUrl = :tcgdexImageUrl,
+            language = :language,
+            languageCode = :languageCode,
+            condition = :condition,
+            cardVersion = :cardVersion,
+            stock = :stock,
+            price = :price,
+            costPrice = :costPrice,
+            localPhotoUri = :localPhotoUri,
+            confidenceScore = :confidenceScore,
+            reviewStatus = :reviewStatus,
+            updatedAt = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateById(
+        id: String,
+        tcgdexId: String,
+        sku: String,
+        skuManuallyEdited: Int,
+        name: String,
+        expansion: String?,
+        cardNumber: String?,
+        rarity: String?,
+        tcgdexImageUrl: String?,
+        language: String,
+        languageCode: String,
+        condition: String,
+        cardVersion: String,
+        stock: Int,
+        price: Double?,
+        costPrice: Double?,
+        localPhotoUri: String?,
+        confidenceScore: Int,
+        reviewStatus: String,
+        updatedAt: Long,
+    )
+
+    @Query("UPDATE scanned_card_items SET reviewStatus = 'CONFIRMED', updatedAt = :updatedAt WHERE id = :itemId")
+    suspend fun markAsConfirmed(itemId: String, updatedAt: Long)
+
+    @Query("DELETE FROM scanned_card_items WHERE id = :itemId")
+    suspend fun deleteById(itemId: String)
+
     @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId")
     suspend fun getByBatch(batchId: String): List<ScannedCardItemEntity>
+
+    @Query("SELECT * FROM scanned_card_items")
+    suspend fun listAll(): List<ScannedCardItemEntity>
 }
 
 @Dao
@@ -136,6 +211,9 @@ interface CatalogDao {
 
     @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND lang = :lang")
     suspend fun findCardsBySet(setId: String, lang: String): List<CatalogCardEntity>
+
+    @Query("SELECT * FROM catalog_cards WHERE id IN (:ids) AND lang = :lang")
+    suspend fun findCardsByIds(ids: List<String>, lang: String): List<CatalogCardEntity>
 }
 
 @Dao
@@ -154,6 +232,9 @@ interface PrintedCodeMapDao {
 interface RecognitionCandidateDao {
     @Upsert
     suspend fun upsert(candidates: List<RecognitionCandidateEntity>)
+
+    @Query("DELETE FROM recognition_candidates WHERE itemId = :itemId")
+    suspend fun deleteByItemId(itemId: String)
 
     @Query("SELECT * FROM recognition_candidates WHERE itemId = :itemId ORDER BY rank ASC")
     suspend fun findByItemId(itemId: String): List<RecognitionCandidateEntity>

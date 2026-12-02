@@ -14,6 +14,12 @@ internal fun CommonExtension<*, *, *, *, *, *>.configureAndroidCommon() {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        // Stubs do android.jar (Log, Base64, BitmapFactory...) retornam valores padrão
+        // em testes JVM em vez de lançar "Method ... not mocked".
+        unitTests.isReturnDefaultValues = true
+    }
+
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
     }

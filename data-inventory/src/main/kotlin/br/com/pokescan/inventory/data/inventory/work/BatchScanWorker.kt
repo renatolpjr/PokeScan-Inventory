@@ -8,7 +8,6 @@ import br.com.pokescan.inventory.core.common.ClockProvider
 import br.com.pokescan.inventory.core.model.CardVersion
 import br.com.pokescan.inventory.core.model.Condition
 import br.com.pokescan.inventory.core.model.QueueStatus
-import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.domain.inventory.BatchQueueRepository
 import br.com.pokescan.inventory.domain.inventory.BuildSkuUseCase
@@ -73,17 +72,20 @@ class BatchScanWorker @AssistedInject constructor(
                         batchId = batchId,
                         tcgdexId = tcgdexId,
                         sku = sku,
-                        name = "Carta não identificada",
+                        name = if (stage.tcgdexId == null) "Carta não identificada" else "Carta identificada",
                         cardVersion = CardVersion.NORMAL,
                         condition = Condition.NM,
                         stock = 1,
                         localPhotoUri = entry.uri,
                         confidenceScore = stage.confidenceScore,
-                        reviewStatus = ReviewStatus.UNIDENTIFIED,
+                        reviewStatus = stage.reviewStatus,
                         createdAt = clockProvider.now(),
                         updatedAt = clockProvider.now(),
                     ),
                 )
+                if (stage.topCandidateIds.isNotEmpty()) {
+                    upsertScannedCardUseCase.saveCandidates(batchId, sku, stage.topCandidateIds)
+                }
             }
 
             if (result.isSuccess) {
@@ -97,10 +99,9 @@ class BatchScanWorker @AssistedInject constructor(
                 processed += 1
             } else {
                 failed += 1
-                val shouldRetry = nextAttempts < MAX_ATTEMPTS
                 queueRepository.updateEntryStatus(
                     entryId = entry.id,
-                    status = if (shouldRetry) QueueStatus.FAILED else QueueStatus.SKIPPED,
+                    status = QueueStatus.FAILED,
                     attempts = nextAttempts,
                     lastError = result.exceptionOrNull()?.message,
                     updatedAt = clockProvider.now(),

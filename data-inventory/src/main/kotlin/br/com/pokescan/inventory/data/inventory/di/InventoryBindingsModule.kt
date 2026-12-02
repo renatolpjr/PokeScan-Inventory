@@ -1,13 +1,15 @@
 package br.com.pokescan.inventory.data.inventory.di
 
 import br.com.pokescan.inventory.data.inventory.queue.RoomBatchQueueRepository
+import br.com.pokescan.inventory.data.inventory.repository.DefaultSettingsRepository
 import br.com.pokescan.inventory.data.inventory.repository.RoomInventoryRepository
 import br.com.pokescan.inventory.data.inventory.work.WorkManagerBatchScheduler
 import br.com.pokescan.inventory.domain.inventory.BatchQueueRepository
 import br.com.pokescan.inventory.domain.inventory.BatchWorkScheduler
+import br.com.pokescan.inventory.data.recognition.EngineRecognitionStage
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
-import br.com.pokescan.inventory.domain.inventory.NoOpRecognitionStage
 import br.com.pokescan.inventory.domain.inventory.RecognitionStage
+import br.com.pokescan.inventory.domain.inventory.SettingsRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -30,7 +32,12 @@ abstract class InventoryBindingsModule {
     @Singleton
     abstract fun bindBatchWorkScheduler(impl: WorkManagerBatchScheduler): BatchWorkScheduler
 
+
     @Binds
     @Singleton
-    abstract fun bindRecognitionStage(impl: NoOpRecognitionStage): RecognitionStage
+    abstract fun bindSettingsRepository(impl: DefaultSettingsRepository): SettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRecognitionStage(impl: EngineRecognitionStage): RecognitionStage
 }

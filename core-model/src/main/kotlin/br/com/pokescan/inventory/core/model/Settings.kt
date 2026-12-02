@@ -14,3 +14,8 @@ data class CatalogSettings(
     val defaultCardVersion: CardVersion = CardVersion.NORMAL,
     val defaultLanguage: String = "Português",
 )
+
+data class RecognitionSettings(
+    val lowConfidenceFallbackEnabled: Boolean = false,
+    val lowConfidenceFallbackConsent: Boolean = false,
+)
