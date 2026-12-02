@@ -1,76 +1,94 @@
 # PokéScan Inventory
 
-Aplicativo Android nativo (Kotlin + Jetpack Compose) para digitalização e gestão de inventário de cartas Pokémon TCG.
+Aplicativo Android nativo (Kotlin + Jetpack Compose) para captura e gestão de inventário de cartas Pokémon TCG.
 
-## Momento atual do projeto
+## Situação atual
 
-O projeto está em evolução por fases.
+O projeto está sendo executado em **4 fases incrementais**.
 
-### Status por fase
+- ✅ **Fase 0 — Planejamento e arquitetura**: concluída
+- ✅ **Fase 1 — Core de dados, catálogo e CSV**: concluída
+- 🚧 **Fase 2 — Captura e fila em lote**: em andamento (implementação principal já adicionada, com validações finais de build/testes pendentes)
+- ⏳ **Fase 3 — Reconhecimento real**: pendente
+- ⏳ **Fase 4 — Revisão final e configurações**: pendente
 
-- ✅ **Fase 0 — Planejamento e arquitetura**
-  - Árvore de módulos definida
-  - Version Catalog fixado
-  - Fluxo do reconhecimento definido
-  - Esquema Room (DDL) definido
+## Roadmap por fase
 
-- ✅ **Fase 1 — Core de dados, catálogo e CSV**
-  - Multi-módulo Gradle com build-logic e KSP
-  - Room v1 com entidades/DAOs/converters e seed
-  - DataStore tipado
-  - Segurança (AES-GCM/Keystore)
-  - Integração de rede base (TCGdex)
-  - SKU determinístico + deduplicação por lote
-  - Exportação CSV RFC 4180
-  - Testes unitários e Robolectric validados
+### Fase 0 — Planejamento e arquitetura (concluída)
+- Estrutura multi-módulo definida
+- Version Catalog e convenções Gradle Kotlin DSL
+- Modelagem inicial de domínio e banco
 
-- 🚧 **Fase 2 — Captura e fila em lote (em implementação)**
-  - Módulo `feature-capture` criado
-  - Estruturas iniciais para CameraX, burst e overlay 63:88
-  - Estruturas iniciais para Photo Picker e SAF
-  - Contratos e casos de uso de fila em lote adicionados
-  - Worker de lote com WorkManager/Hilt iniciado
-  - Ajustes de índices Room para remover warnings em progresso
+### Fase 1 — Core de dados, catálogo e CSV (concluída)
+- Room (entidades, DAOs, migração inicial)
+- Repositório de inventário e deduplicação por SKU/lote
+- Integração de catálogo
+- Exportação CSV
+- Testes unitários e Robolectric da base
 
-- ⏳ **Fase 3 — Reconhecimento real (visão computacional)**
-  - OpenCV + OCR + embeddings + score de confiança
-  - Fallback de visão opcional
+### Fase 2 — Captura e fila em lote (em andamento)
+- Módulo `feature-capture` com fluxo de captura
+- Overlay de enquadramento (proporção 63:88)
+- Debounce de burst e detector de estabilidade de luminância
+- Importação por SAF/pasta
+- Fila de processamento em lote no domínio/dados
+- WorkManager + Worker para processamento em background
+- Pausa/retomada por lote e progresso
 
-- ⏳ **Fase 4 — UI final de revisão e operação completa**
-  - Fluxos de revisão, ajustes finais e polimento
+### Fase 3 — Reconhecimento real (pendente)
+- Pipeline de visão computacional (OCR + matching + confiança)
+- Estratégias de fallback para baixa confiança
 
-## Roadmap
+### Fase 4 — Revisão final e operação completa (pendente)
+- Telas finais de revisão e edição
+- Configurações e polimento de UX
+- Preparação para release
 
-## Curto prazo (próximos passos)
+## Stack técnica
 
-1. Concluir a Fase 2 com foco em:
-   - captura contínua estável
-   - enfileiramento robusto em lote
-   - pausa/retomada sem reprocessar itens `DONE`
-   - tolerância a falhas com retries e limite de tentativas
-2. Consolidar suíte de testes da Fase 2 (unidade + WorkManager TestDriver).
-3. Garantir build limpo sem warnings de índice Room.
+- **Linguagem:** Kotlin
+- **UI:** Jetpack Compose
+- **Arquitetura:** multi-módulo por camadas
+- **DI:** Hilt
+- **Persistência:** Room
+- **Processamento assíncrono:** Coroutines + WorkManager
+- **Build:** Gradle Kotlin DSL + Version Catalog + KSP
 
-## Médio prazo
-
-1. Implementar Fase 3 com pipeline de reconhecimento real.
-2. Integrar score de confiança e top candidates para revisão.
-3. Medir desempenho em lotes grandes e otimizar throughput.
-
-## Longo prazo
-
-1. Finalizar Fase 4 com UX completa de revisão/edição.
-2. Endurecer observabilidade e métricas de processamento.
-3. Preparar releases beta e ajustes para produção.
-
-## Estrutura atual (alto nível)
+## Estrutura de módulos
 
 - `app`
-- `core-common`, `core-model`, `core-database`, `core-datastore`, `core-network`, `core-security`, `core-testing`
+- `core-common`
+- `core-model`
+- `core-database`
+- `core-datastore`
+- `core-network`
+- `core-security`
+- `core-testing`
 - `domain-inventory`
-- `data-inventory`, `data-catalog`
+- `data-inventory`
+- `data-catalog`
 - `feature/feature-capture`
+
+## Como compilar
+
+```bash
+./gradlew :app:assembleDebug
+```
+
+## Como rodar os testes principais
+
+```bash
+./gradlew \
+  :feature-capture:testDebugUnitTest \
+  :core-database:testDebugUnitTest \
+  :data-inventory:testDebugUnitTest \
+  :domain-inventory:test \
+  :core-network:testDebugUnitTest \
+  :core-datastore:testDebugUnitTest \
+  :core-security:testDebugUnitTest \
+  :data-catalog:testDebugUnitTest
+```
 
 ## Observação
 
-Este repositório está sendo atualizado incrementalmente conforme aprovação de cada fase do plano.
+O projeto segue o fluxo incremental com validação por fase antes de avançar para as próximas etapas.

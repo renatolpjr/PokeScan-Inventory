@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "9ea92894fcc827edd5e846793753786a",
+    "identityHash": "dcf6849eecc09cf17ef39e1b8aae4844",
     "entities": [
       {
         "tableName": "inventory_batches",
@@ -488,6 +488,16 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `idx_cards_name` ON `${TABLE_NAME}` (`lang`, `name`)"
+          },
+          {
+            "name": "idx_cards_set_lang",
+            "unique": false,
+            "columnNames": [
+              "setId",
+              "lang"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_cards_set_lang` ON `${TABLE_NAME}` (`setId`, `lang`)"
           }
         ],
         "foreignKeys": [
@@ -554,7 +564,18 @@
             "lang"
           ]
         },
-        "indices": [],
+        "indices": [
+          {
+            "name": "idx_printed_code_set_lang",
+            "unique": false,
+            "columnNames": [
+              "setId",
+              "lang"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_printed_code_set_lang` ON `${TABLE_NAME}` (`setId`, `lang`)"
+          }
+        ],
         "foreignKeys": [
           {
             "table": "catalog_sets",
@@ -797,7 +818,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9ea92894fcc827edd5e846793753786a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'dcf6849eecc09cf17ef39e1b8aae4844')"
     ]
   }
 }
