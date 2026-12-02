@@ -30,6 +30,17 @@ interface CandidateImageProvider {
     suspend fun getLowResImageBytes(tcgdexId: String, language: String): ByteArray?
 }
 
+/** Cache persistente dos embeddings das imagens oficiais (evita baixar/processar de novo). */
+interface CandidateEmbeddingCache {
+    suspend fun get(tcgdexId: String, language: String): FloatArray?
+    suspend fun put(tcgdexId: String, language: String, embedding: FloatArray)
+}
+
+object NoOpCandidateEmbeddingCache : CandidateEmbeddingCache {
+    override suspend fun get(tcgdexId: String, language: String): FloatArray? = null
+    override suspend fun put(tcgdexId: String, language: String, embedding: FloatArray) = Unit
+}
+
 interface VisionFallbackProvider {
     val id: String
     suspend fun isConfigured(): Boolean

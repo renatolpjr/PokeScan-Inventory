@@ -1,5 +1,15 @@
 package br.com.pokescan.inventory.feature.capture.ui
 
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -85,6 +95,8 @@ fun CaptureRoute(
         }
     }
 
+    var cameraPermissionDenied by rememberSaveable { mutableStateOf(false) }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { }
@@ -93,6 +105,7 @@ fun CaptureRoute(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         viewModel.onCameraPermissionResult(granted)
+        if (!granted) cameraPermissionDenied = true
         // Android 13+: pedida depois da câmera (dois pedidos simultâneos se anulam).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -160,13 +173,35 @@ fun CaptureRoute(
         ) {
             if (state.cameraPermissionGranted) {
                 AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
+                CaptureOverlay(Modifier.fillMaxSize())
+            } else {
+                CameraPermissionPrompt(
+                    denied = cameraPermissionDenied,
+                    onRequest = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onOpenSettings = {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    },
+                    modifier = Modifier.align(Alignment.Center),
+                )
             }
-            CaptureOverlay(Modifier.fillMaxSize())
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.toggleable(
+                value = state.burstEnabled,
+                role = Role.Switch,
+                onValueChange = viewModel::setBurstEnabled,
+            ),
+        ) {
             Text("Disparo contínuo", color = Color.White)
-            Switch(checked = state.burstEnabled, onCheckedChange = viewModel::setBurstEnabled)
+            Switch(checked = state.burstEnabled, onCheckedChange = null)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -215,14 +250,46 @@ fun CaptureRoute(
 }
 
 @Composable
+private fun CameraPermissionPrompt(
+    denied: Boolean,
+    onRequest: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "A câmera é usada para fotografar as cartas. As imagens ficam no aparelho.",
+            color = Color.White,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Button(onClick = onRequest) { Text("Permitir câmera") }
+        if (denied) {
+            Text(
+                text = "Se a permissão foi negada definitivamente, ative-a nas configurações do app.",
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Button(onClick = onOpenSettings) { Text("Abrir configurações") }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun CaptureOverlay(modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val insets = WindowInsets.safeDrawing
+    // Só os insets ainda não consumidos: o Scaffold da navegação já aplicou as barras do sistema.
+    var consumed by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+    val insets = WindowInsets.safeDrawing.exclude(consumed)
     val topInset = with(density) { insets.getTop(density).toDp().value }
     val bottomInset = with(density) { insets.getBottom(density).toDp().value }
     val calculator = remember { OverlayFrameCalculator() }
 
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier.onConsumedWindowInsetsChanged { consumed = it }) {
         val frame = calculator.calculate(
             screenWidthDp = maxWidth.value,
             screenHeightDp = maxHeight.value,
@@ -230,7 +297,12 @@ private fun CaptureOverlay(modifier: Modifier = Modifier) {
             insetBottomDp = bottomInset,
         )
 
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // Offscreen: o BlendMode.Clear recorta só esta camada (o preview aparece pelo furo).
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
+        ) {
             val left = frame.leftDp.dp.toPx()
             val top = frame.topDp.dp.toPx()
             val width = frame.widthDp.dp.toPx()

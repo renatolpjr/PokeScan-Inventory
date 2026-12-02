@@ -16,6 +16,7 @@ dependencies {
     implementation(project(":core-datastore"))
     implementation(libs.hilt.android)
     implementation(libs.okhttp)
+    implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 
     ksp(libs.hilt.compiler)

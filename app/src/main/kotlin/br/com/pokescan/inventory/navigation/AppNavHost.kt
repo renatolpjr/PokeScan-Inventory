@@ -1,5 +1,6 @@
 package br.com.pokescan.inventory.navigation
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
@@ -72,7 +73,11 @@ fun PokeScanAppRoot() {
         NavHost(
             navController = navController,
             startDestination = CapturaRoute,
-            modifier = Modifier.padding(padding),
+            // consumeWindowInsets: os Scaffold internos (Detalhe, Revisão, Configurações)
+            // não aplicam de novo os insets das barras do sistema.
+            modifier = Modifier
+                .padding(padding)
+                .consumeWindowInsets(padding),
         ) {
             composable<CapturaRoute> {
                 CaptureRoute()
@@ -80,7 +85,7 @@ fun PokeScanAppRoot() {
             composable<InventarioRoute> {
                 InventoryRoute(
                     onOpenDetail = { navController.navigate(DetalheRoute(itemId = it)) },
-                    onOpenQuickReview = { navController.navigate(RevisaoRoute) },
+                    onOpenQuickReview = { navController.navigate(RevisaoRoute) { launchSingleTop = true } },
                 )
             }
             composable<RevisaoRoute> {

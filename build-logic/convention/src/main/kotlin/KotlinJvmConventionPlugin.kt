@@ -15,7 +15,6 @@ class KotlinJvmConventionPlugin : Plugin<Project> {
             compilerOptions {
                 jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
                 freeCompilerArgs.addAll(
-                    "-Xcontext-receivers",
                     "-opt-in=kotlin.RequiresOptIn",
                 )
             }

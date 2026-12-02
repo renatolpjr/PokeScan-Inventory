@@ -1,6 +1,7 @@
 package br.com.pokescan.inventory.domain.recognition
 
 import br.com.pokescan.inventory.core.common.ClockProvider
+import br.com.pokescan.inventory.core.common.runCatchingCancellable
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.domain.recognition.model.Candidate
 import br.com.pokescan.inventory.domain.recognition.model.CandidateSource
@@ -20,6 +21,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
     private val fallbackProvider: VisionFallbackProvider,
     private val privacyPolicy: RecognitionPrivacyPolicy,
     private val clockProvider: ClockProvider,
+    private val embeddingCache: CandidateEmbeddingCache = NoOpCandidateEmbeddingCache,
 ) : CardRecognitionEngine {
 
     override suspend fun recognize(input: RecognitionInput): RecognitionResult {
@@ -59,7 +61,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
         }
 
         val rankingStart = clockProvider.now()
-        val resolvedSetId = runCatching { catalog.resolveSetId(fields.setCode) }.getOrNull()
+        val resolvedSetId = runCatchingCancellable { catalog.resolveSetId(fields.setCode) }.getOrNull()
         val ranked = rankCandidates(
             candidates = rawCandidates,
             fields = fields,
@@ -120,7 +122,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
         croppedBytes: ByteArray,
         language: String,
     ): List<Candidate> {
-        val queryEmbedding = runCatching { visualEmbedder.embed(croppedBytes) }.getOrNull()
+        val queryEmbedding = runCatchingCancellable { visualEmbedder.embed(croppedBytes) }.getOrNull()
 
         return candidates.map { candidate ->
             val ocrScore = computeOcrScore(candidate, fields, resolvedSetId)
@@ -150,10 +152,25 @@ class DefaultCardRecognitionEngine @Inject constructor(
         language: String,
     ): Double? {
         queryEmbedding ?: return null
-        val candidateBytes = candidateImageProvider.getLowResImageBytes(tcgdexId, language) ?: return null
-        val candidateEmbedding = runCatching { visualEmbedder.embed(candidateBytes) }.getOrNull() ?: return null
+        val candidateEmbedding = candidateEmbedding(tcgdexId, language, expectedSize = queryEmbedding.size)
+            ?: return null
         val similarity = cosineSimilarity(queryEmbedding, candidateEmbedding)
         return ((similarity + 1.0) / 2.0).coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * Usa o embedding em cache quando ele tem a mesma dimensão do embedding da consulta
+     * (dimensões diferentes indicam outro modelo, ex.: stub vs. MediaPipe).
+     */
+    private suspend fun candidateEmbedding(tcgdexId: String, language: String, expectedSize: Int): FloatArray? {
+        runCatchingCancellable { embeddingCache.get(tcgdexId, language) }.getOrNull()
+            ?.takeIf { it.size == expectedSize }
+            ?.let { return it }
+        val bytes = runCatchingCancellable { candidateImageProvider.getLowResImageBytes(tcgdexId, language) }
+            .getOrNull() ?: return null
+        val embedding = runCatchingCancellable { visualEmbedder.embed(bytes) }.getOrNull() ?: return null
+        runCatchingCancellable { embeddingCache.put(tcgdexId, language, embedding) }
+        return embedding
     }
 
     private fun computeOcrScore(

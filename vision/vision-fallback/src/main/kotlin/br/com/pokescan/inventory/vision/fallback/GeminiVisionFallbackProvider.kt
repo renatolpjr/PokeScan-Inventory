@@ -21,6 +21,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.Base64
@@ -94,11 +96,11 @@ class GeminiVisionFallbackProvider @Inject constructor(
             return null
         }
 
-        val sanitized = sanitizer.minimizePayload(croppedCardImage)
+        val sanitized = withContext(Dispatchers.Default) { sanitizer.minimizePayload(croppedCardImage) }
         val prompt = buildPrompt(hint)
         val payload = buildPayload(prompt = prompt, imageBytes = sanitized)
 
-        val response = requestWithRetry(apiKey = apiKey, payload = payload) ?: return null
+        val response = withContext(Dispatchers.IO) { requestWithRetry(apiKey = apiKey, payload = payload) } ?: return null
         if (response.code !in 200..299) {
             Log.w(TAG, "Gemini retornou HTTP ${response.code}.")
             return null

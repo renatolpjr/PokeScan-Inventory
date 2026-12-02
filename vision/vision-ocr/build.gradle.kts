@@ -13,6 +13,7 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.text.recognition.japanese)
     implementation(libs.hilt.android)
+    implementation(libs.kotlinx.coroutines.core)
 
     ksp(libs.hilt.compiler)
 }

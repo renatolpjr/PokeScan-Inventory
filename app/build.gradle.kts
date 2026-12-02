@@ -30,9 +30,29 @@ android {
         noCompress += "tflite"
     }
 
+    // Assinatura de release lida de variáveis de ambiente / gradle.properties do usuário
+    // (nunca versionadas). Sem elas, o assembleRelease gera um APK não assinado.
+    val releaseStoreFile = providers.gradleProperty("POKESCAN_STORE_FILE")
+        .orElse(providers.environmentVariable("POKESCAN_STORE_FILE")).orNull
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = providers.gradleProperty("POKESCAN_STORE_PASSWORD")
+                    .orElse(providers.environmentVariable("POKESCAN_STORE_PASSWORD")).orNull
+                keyAlias = providers.gradleProperty("POKESCAN_KEY_ALIAS")
+                    .orElse(providers.environmentVariable("POKESCAN_KEY_ALIAS")).orNull
+                keyPassword = providers.gradleProperty("POKESCAN_KEY_PASSWORD")
+                    .orElse(providers.environmentVariable("POKESCAN_KEY_PASSWORD")).orNull
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

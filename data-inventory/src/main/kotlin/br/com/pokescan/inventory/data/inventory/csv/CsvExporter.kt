@@ -93,13 +93,26 @@ class CsvExporter {
         }
     }
 
-    private fun escapeCsv(value: String): String {
+    private fun escapeCsv(raw: String): String {
+        val value = neutralizeFormula(raw)
         val escaped = value.replace("\"", "\"\"")
         val needsQuotes = escaped.contains(',') || escaped.contains('"') || escaped.contains('\n') || escaped.contains('\r')
         return if (needsQuotes) "\"$escaped\"" else escaped
     }
 
+    /**
+     * Planilhas executam células que começam com = + - @ (ou tab/CR) como fórmula.
+     * Nomes vêm do OCR/IA, então textos assim recebem um apóstrofo na frente.
+     * Números (ex.: "-5", "12,50") não são alterados.
+     */
+    private fun neutralizeFormula(value: String): String {
+        if (value.isEmpty() || value[0] !in FORMULA_PREFIXES) return value
+        val looksNumeric = value.replace(',', '.').toDoubleOrNull() != null
+        return if (looksNumeric) value else "'$value"
+    }
+
     companion object {
+        private val FORMULA_PREFIXES = setOf('=', '+', '-', '@', '\t', '\r')
         val HEADERS = listOf(
             "id", "sku", "slug", "name", "description", "productType", "subType", "status", "price",
             "comparePrice", "costPrice", "stock", "stockMin", "language", "brand", "expansion", "rarity",

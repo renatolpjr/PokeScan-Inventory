@@ -1,5 +1,9 @@
 package br.com.pokescan.inventory.feature.settings.ui
 
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.compose.foundation.layout.Arrangement
@@ -117,13 +121,15 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun exportarCsv() {
+    fun nomeSugeridoCsv(): String = exportInventoryCsvUseCase.suggestedFileName()
+
+    fun exportarCsv(destinoUri: String) {
         viewModelScope.launch {
             _uiState.update { it.copy(exportando = true) }
-            val resultado = exportInventoryCsvUseCase.execute()
+            val resultado = exportInventoryCsvUseCase.execute(destinoUri)
             _uiState.update { it.copy(exportando = false) }
             resultado.onSuccess { path ->
-                _eventos.emit("CSV exportado com sucesso em: $path")
+                _eventos.emit("CSV exportado: $path")
             }.onFailure {
                 _eventos.emit("Falha ao exportar CSV: ${it.message ?: "erro desconhecido"}")
             }
@@ -138,6 +144,10 @@ fun SettingsRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    // O usuário escolhe onde salvar (Downloads, Drive...): filesDir não é acessível a ele.
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> if (uri != null) viewModel.exportarCsv(uri.toString()) }
 
     LaunchedEffect(Unit) {
         viewModel.eventos.collect { msg -> snackbar.showSnackbar(msg) }
@@ -185,7 +195,7 @@ fun SettingsRoute(
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Exportação CSV UPSERT (36 colunas)", style = MaterialTheme.typography.titleMedium)
                     Button(
-                        onClick = viewModel::exportarCsv,
+                        onClick = { exportLauncher.launch(viewModel.nomeSugeridoCsv()) },
                         enabled = !state.exportando,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -245,14 +255,18 @@ private fun LinhaSwitch(
     ativo: Boolean,
     onToggle: (Boolean) -> Unit,
 ) {
+    // A linha inteira é o alvo de toque e o leitor de tela anuncia título + estado juntos.
     androidx.compose.foundation.layout.Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = ativo, role = Role.Switch, onValueChange = onToggle),
         horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
     ) {
         Text(titulo, modifier = Modifier.weight(1f))
         Switch(
             checked = ativo,
-            onCheckedChange = onToggle,
+            onCheckedChange = null,
         )
     }
 }

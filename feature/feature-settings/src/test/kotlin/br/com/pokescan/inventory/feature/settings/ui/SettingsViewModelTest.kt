@@ -72,7 +72,7 @@ class SettingsViewModelTest {
         val mensagens = mutableListOf<String>()
         val job = launch { vm.eventos.collect { mensagens += it } }
 
-        vm.exportarCsv()
+        vm.exportarCsv("content://destino/export.csv")
         dispatcher.scheduler.advanceUntilIdle()
 
         assertThat(mensagens.last()).contains("Falha ao exportar CSV")
@@ -134,7 +134,7 @@ class SettingsViewModelTest {
             settingsFlow.value = settings
         }
 
-        override suspend fun exportInventoryCsv(): Result<String> {
+        override suspend fun exportInventoryCsv(destinationUri: String): Result<String> {
             return if (shouldFailExport) Result.failure(IllegalStateException("erro de disco"))
             else Result.success("/tmp/export.csv")
         }

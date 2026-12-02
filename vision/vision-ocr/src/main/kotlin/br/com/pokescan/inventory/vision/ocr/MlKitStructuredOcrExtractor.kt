@@ -9,23 +9,46 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.Closeable
 import javax.inject.Inject
+import javax.inject.Singleton
 
-class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor {
+/**
+ * Reconhecedores do ML Kit são caros (modelo nativo): criados uma vez e reutilizados
+ * pela instância singleton; [close] libera os recursos nativos.
+ */
+@Singleton
+class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeable {
 
-    override suspend fun extract(image: CroppedCardImage, language: String): OcrFields {
+    private val latinRecognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val japaneseRecognizer by lazy {
+        TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+    }
+
+    override suspend fun extract(image: CroppedCardImage, language: String): OcrFields =
+        withContext(Dispatchers.IO) { extractBlocking(image, language) }
+
+    override fun close() {
+        latinRecognizer.close()
+        japaneseRecognizer.close()
+    }
+
+    private fun extractBlocking(image: CroppedCardImage, language: String): OcrFields {
         val bitmap = BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size)
             ?: return OcrFields()
         val input = InputImage.fromBitmap(bitmap, 0)
+        val recognizer = if (language.startsWith("ja", ignoreCase = true)) japaneseRecognizer else latinRecognizer
 
-        val recognizer = if (language.startsWith("ja", ignoreCase = true)) {
-            TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
-        } else {
-            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        // Tasks.await bloqueia: por isso extract() roda em Dispatchers.IO.
+        val text = try {
+            Tasks.await(recognizer.process(input)).text.orEmpty()
+        } catch (e: Exception) {
+            ""
+        } finally {
+            bitmap.recycle()
         }
-
-        val text = runCatching { Tasks.await(recognizer.process(input)).text.orEmpty() }
-            .getOrDefault("")
 
         val normalized = text.replace("\n", " ")
         val setCode = SET_CODE.find(normalized)?.groupValues?.get(1)?.uppercase()

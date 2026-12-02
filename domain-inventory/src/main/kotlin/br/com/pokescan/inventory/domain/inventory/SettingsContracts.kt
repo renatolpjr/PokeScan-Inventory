@@ -7,7 +7,8 @@ import javax.inject.Inject
 interface SettingsRepository {
     fun observeRecognitionSettings(): Flow<RecognitionSettings>
     suspend fun updateRecognitionSettings(settings: RecognitionSettings)
-    suspend fun exportInventoryCsv(): Result<String>
+    /** Escreve o CSV no destino escolhido pelo usuário (URI do SAF). Retorna o nome exibível. */
+    suspend fun exportInventoryCsv(destinationUri: String): Result<String>
 }
 
 class ObserveRecognitionSettingsUseCase @Inject constructor(
@@ -57,5 +58,11 @@ class ManageFallbackApiKeyUseCase @Inject constructor(
 class ExportInventoryCsvUseCase @Inject constructor(
     private val repository: SettingsRepository,
 ) {
-    suspend fun execute(): Result<String> = repository.exportInventoryCsv()
+    suspend fun execute(destinationUri: String): Result<String> = repository.exportInventoryCsv(destinationUri)
+
+    /** Nome sugerido para o arquivo no seletor do sistema. */
+    fun suggestedFileName(nowMillis: Long = System.currentTimeMillis()): String {
+        val formatter = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT)
+        return "pokescan_export_${formatter.format(java.util.Date(nowMillis))}.csv"
+    }
 }

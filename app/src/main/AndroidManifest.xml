@@ -8,9 +8,11 @@
     <application
         android:name=".PokeScanApplication"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:icon="@android:drawable/sym_def_app_icon"
         android:label="PokéScan Inventory"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.PokeScan">
         <activity
             android:name=".MainActivity"
             android:exported="true">

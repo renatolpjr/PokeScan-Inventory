@@ -1,6 +1,7 @@
 package br.com.pokescan.inventory.data.recognition.di
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import br.com.pokescan.inventory.core.datastore.SettingsDataStore
 import br.com.pokescan.inventory.core.network.NetworkFactory
 import br.com.pokescan.inventory.core.network.TcgdexApi
@@ -11,6 +12,8 @@ import br.com.pokescan.inventory.data.catalog.PrintedCodeResolver
 import br.com.pokescan.inventory.data.recognition.RoomCandidateCatalog
 import br.com.pokescan.inventory.data.recognition.TcgdexImageProvider
 import br.com.pokescan.inventory.domain.recognition.CandidateCatalog
+import br.com.pokescan.inventory.domain.recognition.CandidateEmbeddingCache
+import br.com.pokescan.inventory.data.recognition.RoomCandidateEmbeddingCache
 import br.com.pokescan.inventory.domain.recognition.CandidateImageProvider
 import br.com.pokescan.inventory.domain.recognition.CardRecognitionEngine
 import br.com.pokescan.inventory.domain.recognition.DefaultCardRecognitionEngine
@@ -55,6 +58,10 @@ abstract class RecognitionBindsModule {
 
     @Binds
     @Singleton
+    abstract fun bindCandidateEmbeddingCache(impl: RoomCandidateEmbeddingCache): CandidateEmbeddingCache
+
+    @Binds
+    @Singleton
     abstract fun bindCandidateImageProvider(impl: TcgdexImageProvider): CandidateImageProvider
 
     @Binds
@@ -96,7 +103,8 @@ object RecognitionProvidesModule {
     fun provideTcgdexClient(@ApplicationContext context: Context): OkHttpClient =
         NetworkFactory.createOkHttpClient(
             cacheDir = context.cacheDir,
-            isDebug = true,
+            // Log HTTP só em builds debuggable (nunca em release).
+            isDebug = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
         )
 
     @Provides
