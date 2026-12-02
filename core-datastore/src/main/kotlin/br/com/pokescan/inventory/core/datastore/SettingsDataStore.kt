@@ -1,0 +1,78 @@
+package br.com.pokescan.inventory.core.datastore
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import br.com.pokescan.inventory.core.model.CardVersion
+import br.com.pokescan.inventory.core.model.CatalogSettings
+import br.com.pokescan.inventory.core.model.Condition
+import br.com.pokescan.inventory.core.model.CsvMode
+import br.com.pokescan.inventory.core.model.ExportSettings
+import br.com.pokescan.inventory.core.model.PriceFormat
+import br.com.pokescan.inventory.core.model.ProductStatus
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "pokescan_settings")
+
+class SettingsDataStore(private val store: DataStore<Preferences>) {
+
+    val exportSettings: Flow<ExportSettings> = store.data.map { prefs ->
+        ExportSettings(
+            status = ProductStatus.valueOf(prefs[Keys.STATUS] ?: ProductStatus.DRAFT.name),
+            stockMin = prefs[Keys.STOCK_MIN] ?: 2,
+            priceFormat = PriceFormat.valueOf(prefs[Keys.PRICE_FORMAT] ?: PriceFormat.BR.name),
+            csvIncludeBom = prefs[Keys.CSV_INCLUDE_BOM] ?: true,
+            csvMode = CsvMode.valueOf(prefs[Keys.CSV_MODE] ?: CsvMode.ENXUTO.name),
+        )
+    }
+
+    val catalogSettings: Flow<CatalogSettings> = store.data.map { prefs ->
+        CatalogSettings(
+            catalogLanguage = prefs[Keys.CATALOG_LANGUAGE] ?: "pt-br",
+            defaultCondition = Condition.valueOf(prefs[Keys.DEFAULT_CONDITION] ?: Condition.NM.name),
+            defaultCardVersion = CardVersion.valueOf(prefs[Keys.DEFAULT_CARD_VERSION] ?: CardVersion.NORMAL.name),
+            defaultLanguage = prefs[Keys.DEFAULT_LANGUAGE] ?: "Português",
+        )
+    }
+
+    suspend fun updateExportSettings(value: ExportSettings) {
+        store.edit { prefs ->
+            prefs[Keys.STATUS] = value.status.name
+            prefs[Keys.STOCK_MIN] = value.stockMin
+            prefs[Keys.PRICE_FORMAT] = value.priceFormat.name
+            prefs[Keys.CSV_INCLUDE_BOM] = value.csvIncludeBom
+            prefs[Keys.CSV_MODE] = value.csvMode.name
+        }
+    }
+
+    suspend fun updateCatalogSettings(value: CatalogSettings) {
+        store.edit { prefs ->
+            prefs[Keys.CATALOG_LANGUAGE] = value.catalogLanguage
+            prefs[Keys.DEFAULT_CONDITION] = value.defaultCondition.name
+            prefs[Keys.DEFAULT_CARD_VERSION] = value.defaultCardVersion.name
+            prefs[Keys.DEFAULT_LANGUAGE] = value.defaultLanguage
+        }
+    }
+
+    companion object {
+        fun fromContext(context: Context): SettingsDataStore = SettingsDataStore(context.dataStore)
+    }
+
+    private object Keys {
+        val STATUS = stringPreferencesKey("status")
+        val STOCK_MIN = intPreferencesKey("stockMin")
+        val PRICE_FORMAT = stringPreferencesKey("priceFormat")
+        val CSV_INCLUDE_BOM = booleanPreferencesKey("csvIncludeBom")
+        val CSV_MODE = stringPreferencesKey("csvMode")
+        val CATALOG_LANGUAGE = stringPreferencesKey("catalogLanguage")
+        val DEFAULT_CONDITION = stringPreferencesKey("defaultCondition")
+        val DEFAULT_CARD_VERSION = stringPreferencesKey("defaultCardVersion")
+        val DEFAULT_LANGUAGE = stringPreferencesKey("defaultLanguage")
+    }
+}

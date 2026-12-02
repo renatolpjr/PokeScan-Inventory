@@ -1,0 +1,229 @@
+package br.com.pokescan.inventory.core.database.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Upsert
+import br.com.pokescan.inventory.core.database.entity.CatalogCardEntity
+import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
+import br.com.pokescan.inventory.core.database.entity.InventoryBatchEntity
+import br.com.pokescan.inventory.core.database.entity.PrintedCodeMapEntity
+import br.com.pokescan.inventory.core.database.entity.RecognitionCandidateEntity
+import br.com.pokescan.inventory.core.database.entity.ScanQueueEntryEntity
+import br.com.pokescan.inventory.core.database.entity.ScannedCardItemEntity
+import br.com.pokescan.inventory.core.database.entity.VisionEmbeddingEntity
+import kotlinx.coroutines.flow.Flow
+
+data class BatchWithCount(
+    val id: String,
+    val name: String,
+    val status: String,
+    val totalItems: Int,
+    val reviewedItems: Int,
+    val createdAt: Long,
+    val itemCount: Int,
+)
+
+data class QueueStatsRow(
+    val total: Int,
+    val pending: Int,
+    val processing: Int,
+    val done: Int,
+    val failed: Int,
+    val skipped: Int,
+)
+
+@Dao
+interface BatchDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(batch: InventoryBatchEntity)
+
+    @Query("SELECT * FROM inventory_batches WHERE id = :batchId LIMIT 1")
+    suspend fun getById(batchId: String): InventoryBatchEntity?
+
+    @Query(
+        """
+        SELECT b.id, b.name, b.status, b.totalItems, b.reviewedItems, b.createdAt,
+               COALESCE(SUM(i.stock), 0) AS itemCount
+        FROM inventory_batches b
+        LEFT JOIN scanned_card_items i ON i.batchId = b.id
+        GROUP BY b.id
+        ORDER BY b.createdAt DESC
+        """,
+    )
+    fun observeBatchesWithCount(): Flow<List<BatchWithCount>>
+
+    @Query("UPDATE inventory_batches SET totalItems = :totalItems, updatedAt = strftime('%s','now')*1000 WHERE id = :batchId")
+    suspend fun updateTotalItems(batchId: String, totalItems: Int)
+
+    @Query("DELETE FROM inventory_batches WHERE id = :batchId")
+    suspend fun deleteById(batchId: String)
+}
+
+@Dao
+interface ScannedCardItemDao {
+    @Query(
+        """
+        INSERT INTO scanned_card_items (
+            id, batchId, tcgdexId, sku, skuManuallyEdited, name, expansion, cardNumber, rarity,
+            tcgdexImageUrl, language, languageCode, condition, cardVersion, stock, price, costPrice,
+            localPhotoUri, confidenceScore, reviewStatus, createdAt, updatedAt
+        ) VALUES (
+            :id, :batchId, :tcgdexId, :sku, :skuManuallyEdited, :name, :expansion, :cardNumber, :rarity,
+            :tcgdexImageUrl, :language, :languageCode, :condition, :cardVersion, :stock, :price, :costPrice,
+            :localPhotoUri, :confidenceScore, :reviewStatus, :createdAt, :updatedAt
+        )
+        ON CONFLICT(batchId, sku) DO UPDATE SET
+            stock = stock + excluded.stock,
+            updatedAt = excluded.updatedAt
+        """,
+    )
+    suspend fun upsertSummingStock(
+        id: String,
+        batchId: String,
+        tcgdexId: String,
+        sku: String,
+        skuManuallyEdited: Int,
+        name: String,
+        expansion: String?,
+        cardNumber: String?,
+        rarity: String?,
+        tcgdexImageUrl: String?,
+        language: String,
+        languageCode: String,
+        condition: String,
+        cardVersion: String,
+        stock: Int,
+        price: Double?,
+        costPrice: Double?,
+        localPhotoUri: String?,
+        confidenceScore: Int,
+        reviewStatus: String,
+        createdAt: Long,
+        updatedAt: Long,
+    )
+
+    @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId ORDER BY createdAt DESC")
+    fun observeItemsByBatch(batchId: String): Flow<List<ScannedCardItemEntity>>
+
+    @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId AND reviewStatus = :reviewStatus ORDER BY createdAt DESC")
+    fun observeItemsByReviewStatus(batchId: String, reviewStatus: String): Flow<List<ScannedCardItemEntity>>
+
+    @Query("SELECT COUNT(*) FROM scanned_card_items WHERE batchId = :batchId AND sku = :sku")
+    suspend fun countByBatchAndSku(batchId: String, sku: String): Int
+
+    @Query("SELECT COALESCE(SUM(stock), 0) FROM scanned_card_items WHERE batchId = :batchId")
+    suspend fun sumStockByBatch(batchId: String): Int
+
+    @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId")
+    suspend fun getByBatch(batchId: String): List<ScannedCardItemEntity>
+}
+
+@Dao
+interface CatalogDao {
+    @Upsert
+    suspend fun upsertSets(sets: List<CatalogSetEntity>)
+
+    @Upsert
+    suspend fun upsertCards(cards: List<CatalogCardEntity>)
+
+    @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND localId = :localId AND lang = :lang LIMIT 1")
+    suspend fun findCardBySetAndLocalId(setId: String, localId: String, lang: String): CatalogCardEntity?
+
+    @Query("SELECT * FROM catalog_cards WHERE lang = :lang AND name LIKE '%' || :name || '%' ORDER BY name")
+    fun searchCardsByName(lang: String, name: String): Flow<List<CatalogCardEntity>>
+
+    @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND lang = :lang")
+    suspend fun findCardsBySet(setId: String, lang: String): List<CatalogCardEntity>
+}
+
+@Dao
+interface PrintedCodeMapDao {
+    @Upsert
+    suspend fun upsert(items: List<PrintedCodeMapEntity>)
+
+    @Query("SELECT * FROM printed_code_map WHERE lang = :lang")
+    suspend fun listByLanguage(lang: String): List<PrintedCodeMapEntity>
+
+    @Query("SELECT setId FROM printed_code_map WHERE printedCode = :printedCode AND lang = :lang LIMIT 1")
+    suspend fun resolveSetId(printedCode: String, lang: String): String?
+}
+
+@Dao
+interface RecognitionCandidateDao {
+    @Upsert
+    suspend fun upsert(candidates: List<RecognitionCandidateEntity>)
+
+    @Query("SELECT * FROM recognition_candidates WHERE itemId = :itemId ORDER BY rank ASC")
+    suspend fun findByItemId(itemId: String): List<RecognitionCandidateEntity>
+}
+
+@Dao
+interface VisionEmbeddingDao {
+    @Upsert
+    suspend fun upsert(embedding: VisionEmbeddingEntity)
+
+    @Query("SELECT * FROM vision_embeddings WHERE tcgdexId = :tcgdexId AND modelVersion = :modelVersion LIMIT 1")
+    suspend fun find(tcgdexId: String, modelVersion: String): VisionEmbeddingEntity?
+}
+
+@Dao
+interface ScanQueueDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entries: List<ScanQueueEntryEntity>)
+
+    @Query("SELECT * FROM scan_queue_entries WHERE batchId = :batchId ORDER BY orderIndex")
+    suspend fun listByBatch(batchId: String): List<ScanQueueEntryEntity>
+
+    @Query("SELECT * FROM scan_queue_entries WHERE batchId = :batchId AND status = :status ORDER BY orderIndex")
+    fun observeByBatchAndStatus(batchId: String, status: String): Flow<List<ScanQueueEntryEntity>>
+
+    @Query("SELECT * FROM scan_queue_entries WHERE batchId = :batchId AND status IN (:status1, :status2) ORDER BY orderIndex")
+    suspend fun listByTwoStatuses(batchId: String, status1: String, status2: String): List<ScanQueueEntryEntity>
+
+    @Query("SELECT COALESCE(MAX(orderIndex), -1) + 1 FROM scan_queue_entries WHERE batchId = :batchId")
+    suspend fun getNextOrderIndex(batchId: String): Int
+
+    @Query(
+        """
+        UPDATE scan_queue_entries
+        SET status = :status,
+            attempts = :attempts,
+            lastError = :lastError,
+            updatedAt = :updatedAt
+        WHERE id = :entryId
+        """,
+    )
+    suspend fun updateStatus(
+        entryId: String,
+        status: String,
+        attempts: Int,
+        lastError: String?,
+        updatedAt: Long,
+    )
+
+    @Query(
+        """
+        UPDATE scan_queue_entries
+        SET status = 'PENDING', updatedAt = :updatedAt
+        WHERE batchId = :batchId AND status = 'PROCESSING'
+        """,
+    )
+    suspend fun resetProcessingToPending(batchId: String, updatedAt: Long)
+
+    @Query(
+        """
+        SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN status = 'PENDING' THEN 1 ELSE 0 END) AS pending,
+          SUM(CASE WHEN status = 'PROCESSING' THEN 1 ELSE 0 END) AS processing,
+          SUM(CASE WHEN status = 'DONE' THEN 1 ELSE 0 END) AS done,
+          SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END) AS failed,
+          SUM(CASE WHEN status = 'SKIPPED' THEN 1 ELSE 0 END) AS skipped
+        FROM scan_queue_entries
+        WHERE batchId = :batchId
+        """,
+    )
+    fun observeStats(batchId: String): Flow<QueueStatsRow>
+}

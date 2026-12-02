@@ -1,0 +1,69 @@
+package br.com.pokescan.inventory.core.datastore
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import br.com.pokescan.inventory.core.model.CardVersion
+import br.com.pokescan.inventory.core.model.CatalogSettings
+import br.com.pokescan.inventory.core.model.Condition
+import br.com.pokescan.inventory.core.model.CsvMode
+import br.com.pokescan.inventory.core.model.ExportSettings
+import br.com.pokescan.inventory.core.model.PriceFormat
+import br.com.pokescan.inventory.core.model.ProductStatus
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsDataStoreTest {
+    @Test
+    fun `retorna padroes`() = runTest {
+        val sut = newStore("defaults.preferences_pb")
+
+        val export = sut.exportSettings.first()
+        val catalog = sut.catalogSettings.first()
+
+        assertThat(export.status).isEqualTo(ProductStatus.DRAFT)
+        assertThat(export.stockMin).isEqualTo(2)
+        assertThat(export.priceFormat).isEqualTo(PriceFormat.BR)
+        assertThat(export.csvIncludeBom).isTrue()
+        assertThat(export.csvMode).isEqualTo(CsvMode.ENXUTO)
+
+        assertThat(catalog.catalogLanguage).isEqualTo("pt-br")
+        assertThat(catalog.defaultCondition).isEqualTo(Condition.NM)
+        assertThat(catalog.defaultCardVersion).isEqualTo(CardVersion.NORMAL)
+        assertThat(catalog.defaultLanguage).isEqualTo("Português")
+    }
+
+    @Test
+    fun `escreve e le configuracoes`() = runTest {
+        val sut = newStore("write.preferences_pb")
+        val exportSettings = ExportSettings(
+            status = ProductStatus.ACTIVE,
+            stockMin = 5,
+            priceFormat = PriceFormat.US,
+            csvIncludeBom = false,
+            csvMode = CsvMode.COMPLETO,
+        )
+        val catalogSettings = CatalogSettings(
+            catalogLanguage = "en",
+            defaultCondition = Condition.EX,
+            defaultCardVersion = CardVersion.HOLO,
+            defaultLanguage = "English",
+        )
+
+        sut.updateExportSettings(exportSettings)
+        sut.updateCatalogSettings(catalogSettings)
+
+        assertThat(sut.exportSettings.first()).isEqualTo(exportSettings)
+        assertThat(sut.catalogSettings.first()).isEqualTo(catalogSettings)
+    }
+
+    private fun newStore(fileName: String): SettingsDataStore {
+        val store = PreferenceDataStoreFactory.create(
+            produceFile = { File("/home/ubuntu/.tmp/$fileName") },
+        )
+        return SettingsDataStore(store)
+    }
+}
