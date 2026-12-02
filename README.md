@@ -2,6 +2,12 @@
 
 Aplicativo Android nativo (Kotlin + Jetpack Compose) para captura e gestão de inventário de cartas Pokémon TCG.
 
+## A ideia
+
+O PokéScan Inventory transforma uma pilha de cartas de Pokémon TCG em um inventário pronto para importação. Você fotografa as cartas pela câmera, pela galeria ou a partir de uma pasta inteira. O app identifica cada uma no próprio aparelho, combinando OCR, comparação visual e o catálogo oficial da [TCGdex](https://tcgdex.dev/pt-br), e agrupa as repetidas por SKU (carta + idioma + versão + condição). No fim, exporta um CSV compatível com importação UPSERT, sem digitação manual. Só as cartas com baixa confiança vão para uma revisão rápida.
+
+Descrição completa: [docs/VISAO_DO_PRODUTO.md](docs/VISAO_DO_PRODUTO.md)
+
 ## Situação atual
 
 **Momento atual (01/12/2026):** Fases 0, 1 e 2 entregues. Build e testes validados com output real do Gradle. Próximo passo: Fase 3 (reconhecimento real), mediante aprovação.
