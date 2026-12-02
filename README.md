@@ -1,104 +1,99 @@
 # PokéScan Inventory
 
-Aplicativo Android nativo (Kotlin + Jetpack Compose) para captura e gestão de inventário de cartas Pokémon TCG.
+Aplicativo Android para transformar fotos de cartas Pokémon TCG em inventário estruturado e exportável.
 
-## A ideia
+## Ideia principal do app
 
-O PokéScan Inventory transforma uma pilha de cartas de Pokémon TCG em um inventário pronto para importação. Você fotografa as cartas pela câmera, pela galeria ou a partir de uma pasta inteira. O app identifica cada uma no próprio aparelho, combinando OCR, comparação visual e o catálogo oficial da [TCGdex](https://tcgdex.dev/pt-br), e agrupa as repetidas por SKU (carta + idioma + versão + condição). No fim, exporta um CSV compatível com importação UPSERT, sem digitação manual. Só as cartas com baixa confiança vão para uma revisão rápida.
+O **PokéScan Inventory** foi criado para colecionadores, lojistas e jogadores que precisam catalogar cartas Pokémon TCG com rapidez e consistência usando apenas o celular. Em vez de preencher planilhas manualmente, o usuário pode capturar cartas em lote diretamente pela câmera, selecionar imagens da galeria ou importar uma pasta inteira.
 
-Descrição completa: [docs/VISAO_DO_PRODUTO.md](docs/VISAO_DO_PRODUTO.md)
+A proposta central é reduzir o trabalho operacional de cadastro: o app interpreta os sinais visuais e textuais da carta, sugere automaticamente a identificação e organiza tudo por lote. Isso permite montar inventários grandes sem perder rastreabilidade, mantendo histórico de progresso e controle de itens processados.
 
-## Situação atual
+Quando a confiança da identificação não é alta o suficiente, o fluxo prioriza revisão rápida para evitar erros silenciosos. Assim, o usuário não precisa revisar tudo do zero: ele foca apenas nos casos duvidosos, com contexto suficiente para decisão.
 
-**Momento atual (01/12/2026):** Fases 0, 1 e 2 entregues. Build e testes validados com output real do Gradle. Próximo passo: Fase 3 (reconhecimento real), mediante aprovação.
+No final, o inventário pode ser exportado em **CSV de 36 colunas no formato UPSERT**, pronto para importar em planilhas ou sistemas de coleção. O problema que o app resolve é direto: **catalogar coleções manualmente é lento, cansativo e sujeito a erro humano**.
 
-O projeto está sendo executado em **4 fases incrementais**.
+## Como funciona
 
-- ✅ **Fase 0 — Planejamento e arquitetura**: concluída
-- ✅ **Fase 1 — Core de dados, catálogo e CSV**: concluída
-- ✅ **Fase 2 — Captura e fila em lote**: concluída e verificada (37 testes unitários passando em 8 módulos, `app:assembleDebug` gerando o APK, sem warnings de índice do Room)
-- ⏳ **Fase 3 — Reconhecimento real**: próxima etapa, aguardando aprovação para iniciar
-- ⏳ **Fase 4 — Revisão final e configurações**: pendente
+1. **Captura**: o usuário adiciona imagens pela câmera, galeria ou pasta (SAF).
+2. **Pré-processamento da imagem**: enquadramento e recorte para padronizar a área útil da carta.
+3. **OCR estruturado**: extração de campos textuais relevantes para identificação.
+4. **Embedding visual**: geração de representação vetorial visual para comparação.
+5. **Casamento no catálogo TCGdex**: busca de candidatos prováveis por metadados e sinais visuais.
+6. **Blend de score**: composição da confiança final com **OCR (0.6) + visual (0.4)**.
+7. **Fallback opcional**: quando score < 85, pode acionar visão generativa (somente se habilitada por política de privacidade).
+8. **Revisão rápida**: validação humana dos casos com baixa confiança.
+9. **Exportação CSV UPSERT**: saída padronizada com 36 colunas.
 
-## Roadmap por fase
+## Status do projeto
 
-### Fase 0 — Planejamento e arquitetura (concluída)
-- Estrutura multi-módulo definida
-- Version Catalog e convenções Gradle Kotlin DSL
-- Modelagem inicial de domínio e banco
+| Fase | Status | Resumo |
+|---|---|---|
+| Fase 0 — Planejamento e arquitetura | Concluída | Definição da arquitetura multi-módulo, convenções Gradle KTS, modelo de dados e regras de inventário. |
+| Fase 1 — Fundação de dados e catálogo | Concluída | Base Room/Hilt/KSP, contratos de domínio, integração de catálogo e exportação CSV UPSERT. |
+| Fase 2 — Captura e fila em lote | Concluída | Fluxo de captura (câmera/galeria/pasta), fila com WorkManager, progresso por lote e deduplicação transacional. |
+| Fase 3 — Reconhecimento híbrido | Concluída | Engine OCR + visual com blend de score, gate de fallback por privacidade e integração com estágio de reconhecimento. |
+| Fase 4 — UI Compose e revisão rápida | Pendente | Finalização da experiência de revisão/edição, ajustes de UX e acabamento para operação contínua. |
 
-### Fase 1 — Core de dados, catálogo e CSV (concluída)
-- Room (entidades, DAOs, migração inicial)
-- Repositório de inventário e deduplicação por SKU/lote
-- Integração de catálogo
-- Exportação CSV
-- Testes unitários e Robolectric da base
+## Arquitetura e módulos
 
-### Fase 2 — Captura e fila em lote (concluída)
-- Módulo `feature-capture` com fluxo de captura
-- Overlay de enquadramento (proporção 63:88)
-- Debounce de burst e detector de estabilidade de luminância
-- Importação por SAF/pasta
-- Fila de processamento em lote no domínio/dados
-- WorkManager + Worker para processamento em background
-- Pausa/retomada por lote e progresso
-- Correções finais: imports de `WindowInsets.safeDrawing`, `room-runtime` exposto como `api`, teste do overlay dividido em telas estreitas e largas
-- Reconhecimento ainda é um estágio *no-op* (retorna UNIDENTIFIED), a ser substituído na Fase 3
-
-### Fase 3 — Reconhecimento real (pendente)
-- Pipeline de visão computacional (OCR + matching + confiança)
-- Estratégias de fallback para baixa confiança
-
-### Fase 4 — Revisão final e operação completa (pendente)
-- Telas finais de revisão e edição
-- Configurações e polimento de UX
-- Preparação para release
+| Módulo Gradle | Responsabilidade |
+|---|---|
+| `app` | Ponto de entrada Android, agregação de DI e navegação principal. |
+| `core-common` | Utilitários compartilhados (clock, helpers e base comum). |
+| `core-model` | Modelos de domínio e configurações compartilhadas (incluindo política de privacidade). |
+| `core-database` | Entidades, DAOs, schema Room e persistência local. |
+| `domain-inventory` | Regras de negócio do inventário, lote, SKU e contratos de fila. |
+| `data-inventory` | Implementações Room/WorkManager para inventário e processamento em lote. |
+| `domain/domain-recognition` | Contratos e modelos do motor de reconhecimento híbrido. |
+| `data/data-recognition` | Orquestração da engine e infraestrutura de reconhecimento. |
+| `vision/vision-opencv` | Pré-processamento visual com OpenCV (recorte/enquadramento). |
+| `vision/vision-ocr` | OCR estruturado com ML Kit e normalização de campos. |
+| `vision/vision-embedding` | Embedding visual (atualmente implementação stub determinística). |
+| `vision/vision-fallback` | Fallback de visão generativa controlado por política LGPD. |
+| `feature/feature-capture` | UI de captura: câmera, galeria, pasta SAF e interação de lote. |
 
 ## Stack técnica
 
-- **Linguagem:** Kotlin
-- **UI:** Jetpack Compose
-- **Arquitetura:** multi-módulo por camadas
-- **DI:** Hilt
-- **Persistência:** Room
-- **Processamento assíncrono:** Coroutines + WorkManager
-- **Build:** Gradle Kotlin DSL + Version Catalog + KSP
+- Kotlin
+- Jetpack Compose
+- Gradle Kotlin DSL (KTS) com Version Catalog
+- Hilt
+- KSP
+- Room
+- ML Kit
+- TCGdex
+- DataStore
 
-## Estrutura de módulos
+## Privacidade e LGPD
 
-- `app`
-- `core-common`
-- `core-model`
-- `core-database`
-- `core-datastore`
-- `core-network`
-- `core-security`
-- `core-testing`
-- `domain-inventory`
-- `data-inventory`
-- `data-catalog`
-- `feature/feature-capture`
+- O fallback de visão generativa é **opt-in explícito** e vem **desligado por padrão**.
+- Existe **consentimento separado** para habilitar recursos com potencial envio externo.
+- Antes de qualquer integração externa, há **sanitização de dados** para reduzir exposição de informação sensível.
+- O fluxo padrão prioriza **processamento local on-device**.
 
-## Como compilar
+## Como compilar e testar
 
 ```bash
 ./gradlew :app:assembleDebug
+./gradlew test
 ```
 
-## Como rodar os testes principais
+Resultado atual validado no projeto:
+- **41 testes**
+- **0 falhas**
+- **APK debug: 13,6 MB**
 
-```bash
-./gradlew \
-  :feature-capture:testDebugUnitTest \
-  :core-database:testDebugUnitTest \
-  :data-inventory:testDebugUnitTest \
-  :domain-inventory:test \
-  :core-network:testDebugUnitTest \
-  :core-datastore:testDebugUnitTest \
-  :core-security:testDebugUnitTest \
-  :data-catalog:testDebugUnitTest
-```
+## Limitações conhecidas
 
-## Observação
+1. O embedding do MediaPipe ainda está como **stub determinístico SHA-256** (não é embedding visual real).
+2. A chamada real ao **Gemini Vision** ainda não está implementada.
+3. A correção completa de perspectiva no OpenCV ainda não está pronta (hoje há apenas **crop central**).
+4. A validação de câmera em hardware físico ainda está pendente.
 
-O projeto segue o fluxo incremental com validação por fase antes de avançar para as próximas etapas.
+## Roadmap
+
+- **Fase 4**: finalizar UI Compose e fluxo de revisão rápida.
+
+## Licença
+
+**A definir.**

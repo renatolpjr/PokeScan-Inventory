@@ -15,6 +15,7 @@ import br.com.pokescan.inventory.core.model.CsvMode
 import br.com.pokescan.inventory.core.model.ExportSettings
 import br.com.pokescan.inventory.core.model.PriceFormat
 import br.com.pokescan.inventory.core.model.ProductStatus
+import br.com.pokescan.inventory.core.model.RecognitionSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -41,6 +42,13 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
         )
     }
 
+    val recognitionSettings: Flow<RecognitionSettings> = store.data.map { prefs ->
+        RecognitionSettings(
+            lowConfidenceFallbackEnabled = prefs[Keys.LOW_CONFIDENCE_FALLBACK_ENABLED] ?: false,
+            lowConfidenceFallbackConsent = prefs[Keys.LOW_CONFIDENCE_FALLBACK_CONSENT] ?: false,
+        )
+    }
+
     suspend fun updateExportSettings(value: ExportSettings) {
         store.edit { prefs ->
             prefs[Keys.STATUS] = value.status.name
@@ -60,6 +68,13 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
         }
     }
 
+    suspend fun updateRecognitionSettings(value: RecognitionSettings) {
+        store.edit { prefs ->
+            prefs[Keys.LOW_CONFIDENCE_FALLBACK_ENABLED] = value.lowConfidenceFallbackEnabled
+            prefs[Keys.LOW_CONFIDENCE_FALLBACK_CONSENT] = value.lowConfidenceFallbackConsent
+        }
+    }
+
     companion object {
         fun fromContext(context: Context): SettingsDataStore = SettingsDataStore(context.dataStore)
     }
@@ -74,5 +89,7 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
         val DEFAULT_CONDITION = stringPreferencesKey("defaultCondition")
         val DEFAULT_CARD_VERSION = stringPreferencesKey("defaultCardVersion")
         val DEFAULT_LANGUAGE = stringPreferencesKey("defaultLanguage")
+        val LOW_CONFIDENCE_FALLBACK_ENABLED = booleanPreferencesKey("lowConfidenceFallbackEnabled")
+        val LOW_CONFIDENCE_FALLBACK_CONSENT = booleanPreferencesKey("lowConfidenceFallbackConsent")
     }
 }

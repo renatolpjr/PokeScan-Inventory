@@ -8,6 +8,7 @@ import br.com.pokescan.inventory.core.model.CsvMode
 import br.com.pokescan.inventory.core.model.ExportSettings
 import br.com.pokescan.inventory.core.model.PriceFormat
 import br.com.pokescan.inventory.core.model.ProductStatus
+import br.com.pokescan.inventory.core.model.RecognitionSettings
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,6 +24,7 @@ class SettingsDataStoreTest {
 
         val export = sut.exportSettings.first()
         val catalog = sut.catalogSettings.first()
+        val recognition = sut.recognitionSettings.first()
 
         assertThat(export.status).isEqualTo(ProductStatus.DRAFT)
         assertThat(export.stockMin).isEqualTo(2)
@@ -34,6 +36,8 @@ class SettingsDataStoreTest {
         assertThat(catalog.defaultCondition).isEqualTo(Condition.NM)
         assertThat(catalog.defaultCardVersion).isEqualTo(CardVersion.NORMAL)
         assertThat(catalog.defaultLanguage).isEqualTo("Português")
+        assertThat(recognition.lowConfidenceFallbackEnabled).isFalse()
+        assertThat(recognition.lowConfidenceFallbackConsent).isFalse()
     }
 
     @Test
@@ -52,12 +56,18 @@ class SettingsDataStoreTest {
             defaultCardVersion = CardVersion.HOLO,
             defaultLanguage = "English",
         )
+        val recognitionSettings = RecognitionSettings(
+            lowConfidenceFallbackEnabled = true,
+            lowConfidenceFallbackConsent = true,
+        )
 
         sut.updateExportSettings(exportSettings)
         sut.updateCatalogSettings(catalogSettings)
+        sut.updateRecognitionSettings(recognitionSettings)
 
         assertThat(sut.exportSettings.first()).isEqualTo(exportSettings)
         assertThat(sut.catalogSettings.first()).isEqualTo(catalogSettings)
+        assertThat(sut.recognitionSettings.first()).isEqualTo(recognitionSettings)
     }
 
     private fun newStore(fileName: String): SettingsDataStore {
