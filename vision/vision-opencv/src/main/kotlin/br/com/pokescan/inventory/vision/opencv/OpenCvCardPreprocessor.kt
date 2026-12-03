@@ -98,7 +98,10 @@ class OpenCvCardPreprocessor : CardPreprocessor {
         val uri = Uri.parse(uriText)
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        // Com inJustDecodeBounds o decodeStream SEMPRE devolve null (só preenche outWidth/outHeight):
+        // o resultado não pode ser usado como sinal de falha.
+        val boundsStream = resolver.openInputStream(uri) ?: return null
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
         val options = BitmapFactory.Options().apply {
