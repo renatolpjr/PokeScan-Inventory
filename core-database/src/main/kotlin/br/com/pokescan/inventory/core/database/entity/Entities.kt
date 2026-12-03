@@ -1,5 +1,6 @@
 package br.com.pokescan.inventory.core.database.entity
 
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -197,4 +198,10 @@ data class ScanQueueEntryEntity(
     val lastError: String? = null,
     val createdAt: Long,
     val updatedAt: Long,
+)
+
+/** Coleção + quantas cartas dela já estão no catálogo local (resultado de consulta, não tabela). */
+data class CatalogSetWithCardCount(
+    @Embedded val set: CatalogSetEntity,
+    val syncedCards: Int,
 )

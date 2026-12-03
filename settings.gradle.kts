@@ -6,6 +6,9 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+plugins {
+    id("org.gradle.toolchains.foojay-resolver-convention") version "0.10.0"
+}
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
@@ -38,6 +41,7 @@ include(
     ":feature-capture",
     ":feature-inventory",
     ":feature-settings",
+    ":feature-catalog",
 )
 
 project(":feature-capture").projectDir = file("feature/feature-capture")
@@ -50,3 +54,4 @@ project(":vision-fallback").projectDir = file("vision/vision-fallback")
 
 project(":feature-inventory").projectDir = file("feature/feature-inventory")
 project(":feature-settings").projectDir = file("feature/feature-settings")
+project(":feature-catalog").projectDir = file("feature/feature-catalog")

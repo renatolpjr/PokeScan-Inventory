@@ -27,5 +27,19 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- O app fornece a configuração do WorkManager (PokeScanApplication + HiltWorkerFactory).
+             Sem remover o inicializador automático, o WorkManager sobe antes com a fábrica padrão
+             e falha ao criar os @HiltWorker (NoSuchMethodException no construtor). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
     </application>
 </manifest>

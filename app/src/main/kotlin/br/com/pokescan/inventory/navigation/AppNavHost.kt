@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Reviews
 import androidx.compose.material.icons.outlined.Settings
@@ -24,6 +25,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import br.com.pokescan.inventory.feature.capture.ui.CaptureRoute
+import br.com.pokescan.inventory.feature.catalog.ui.CatalogRoute
+import br.com.pokescan.inventory.feature.catalog.ui.CatalogSetRoute
 import br.com.pokescan.inventory.feature.inventory.ui.CardDetailRoute
 import br.com.pokescan.inventory.feature.inventory.ui.InventoryRoute
 import br.com.pokescan.inventory.feature.inventory.ui.QuickReviewRoute
@@ -44,6 +47,13 @@ data object RevisaoRoute
 @Serializable
 data object ConfiguracoesRoute
 
+@Serializable
+data object CatalogoRoute
+
+/** `language` e `setId` são lidos pelo `CatalogSetViewModel` via `SavedStateHandle`. */
+@Serializable
+data class ColecaoRoute(val language: String, val setId: String)
+
 /** O nome `itemId` é lido pelo `CardDetailViewModel` via `SavedStateHandle`. */
 @Serializable
 data class DetalheRoute(val itemId: String)
@@ -60,7 +70,8 @@ private val bottomItems = listOf(
     BottomItem(CapturaRoute, CapturaRoute::class, "Captura", Icons.Outlined.CameraAlt, "Captura"),
     BottomItem(InventarioRoute, InventarioRoute::class, "Inventário", Icons.Outlined.Inventory2, "Inventário"),
     BottomItem(RevisaoRoute, RevisaoRoute::class, "Revisão", Icons.Outlined.Reviews, "Revisão rápida"),
-    BottomItem(ConfiguracoesRoute, ConfiguracoesRoute::class, "Configurações", Icons.Outlined.Settings, "Configurações"),
+    BottomItem(CatalogoRoute, CatalogoRoute::class, "Catálogo", Icons.Outlined.CollectionsBookmark, "Catálogo de cartas"),
+    BottomItem(ConfiguracoesRoute, ConfiguracoesRoute::class, "Ajustes", Icons.Outlined.Settings, "Configurações"),
 )
 
 @Composable
@@ -92,6 +103,14 @@ fun PokeScanAppRoot() {
                 QuickReviewRoute(
                     onOpenDetail = { navController.navigate(DetalheRoute(itemId = it)) },
                 )
+            }
+            composable<CatalogoRoute> {
+                CatalogRoute(
+                    onOpenSet = { language, setId -> navController.navigate(ColecaoRoute(language, setId)) },
+                )
+            }
+            composable<ColecaoRoute> {
+                CatalogSetRoute(onBack = { navController.popBackStack() })
             }
             composable<ConfiguracoesRoute> {
                 SettingsRoute()

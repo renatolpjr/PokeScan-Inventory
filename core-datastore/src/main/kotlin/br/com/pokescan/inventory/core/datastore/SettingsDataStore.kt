@@ -35,7 +35,7 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
 
     val catalogSettings: Flow<CatalogSettings> = store.data.map { prefs ->
         CatalogSettings(
-            catalogLanguage = prefs[Keys.CATALOG_LANGUAGE] ?: "pt-br",
+            catalogLanguage = migrateCatalogLanguage(prefs[Keys.CATALOG_LANGUAGE]),
             defaultCondition = Condition.valueOf(prefs[Keys.DEFAULT_CONDITION] ?: Condition.NM.name),
             defaultCardVersion = CardVersion.valueOf(prefs[Keys.DEFAULT_CARD_VERSION] ?: CardVersion.NORMAL.name),
             defaultLanguage = prefs[Keys.DEFAULT_LANGUAGE] ?: "Português",
@@ -47,6 +47,13 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
             lowConfidenceFallbackEnabled = prefs[Keys.LOW_CONFIDENCE_FALLBACK_ENABLED] ?: false,
             lowConfidenceFallbackConsent = prefs[Keys.LOW_CONFIDENCE_FALLBACK_CONSENT] ?: false,
         )
+    }
+
+    /** Sincronização semanal automática do catálogo (padrão: ligada). */
+    val catalogAutoSync: Flow<Boolean> = store.data.map { prefs -> prefs[Keys.CATALOG_AUTO_SYNC] ?: true }
+
+    suspend fun setCatalogAutoSync(enabled: Boolean) {
+        store.edit { prefs -> prefs[Keys.CATALOG_AUTO_SYNC] = enabled }
     }
 
     suspend fun updateExportSettings(value: ExportSettings) {
@@ -77,6 +84,15 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
 
     companion object {
         fun fromContext(context: Context): SettingsDataStore = SettingsDataStore(context.dataStore)
+
+        /**
+         * Na TCGdex, `pt-br` contém só o TCG Pocket (digital); o TCG físico em português é `pt`.
+         * Versões anteriores gravavam `pt-br` como padrão: migra para `pt`.
+         */
+        internal fun migrateCatalogLanguage(stored: String?): String = when (stored) {
+            null, "pt-br" -> "pt"
+            else -> stored
+        }
     }
 
     private object Keys {
@@ -86,6 +102,7 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
         val CSV_INCLUDE_BOM = booleanPreferencesKey("csvIncludeBom")
         val CSV_MODE = stringPreferencesKey("csvMode")
         val CATALOG_LANGUAGE = stringPreferencesKey("catalogLanguage")
+        val CATALOG_AUTO_SYNC = booleanPreferencesKey("catalogAutoSync")
         val DEFAULT_CONDITION = stringPreferencesKey("defaultCondition")
         val DEFAULT_CARD_VERSION = stringPreferencesKey("defaultCardVersion")
         val DEFAULT_LANGUAGE = stringPreferencesKey("defaultLanguage")

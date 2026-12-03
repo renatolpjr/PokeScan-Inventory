@@ -13,10 +13,15 @@ class RoomCandidateCatalog @Inject constructor(
     private val printedCodeResolver: PrintedCodeResolver,
 ) : CandidateCatalog {
 
-    override suspend fun resolveSetId(printedCode: String?): String? = printedCodeResolver.resolve(printedCode)
+    /** Mapa fixo do app primeiro; depois as siglas oficiais sincronizadas da TCGdex. */
+    override suspend fun resolveSetId(printedCode: String?): String? {
+        if (printedCode.isNullOrBlank()) return null
+        return printedCodeResolver.resolve(printedCode)
+            ?: catalogDao.findSetIdByPrintedCode(printedCode.trim().uppercase())
+    }
 
     override suspend fun findCandidates(fields: OcrFields, language: String): List<CatalogCardCandidate> {
-        val resolvedSetId = printedCodeResolver.resolve(fields.setCode)
+        val resolvedSetId = resolveSetId(fields.setCode)
         val bySetAndNumber = resolvedSetId
             ?.let { setId ->
                 fields.cardNumber?.let { number ->

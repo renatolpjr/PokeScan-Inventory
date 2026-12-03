@@ -5,7 +5,7 @@ import br.com.pokescan.inventory.core.model.ReviewStatus
 data class RecognitionInput(
     val uri: String,
     val batchId: String,
-    val language: String = "pt-br",
+    val language: String = "pt",
 )
 
 data class OcrFields(

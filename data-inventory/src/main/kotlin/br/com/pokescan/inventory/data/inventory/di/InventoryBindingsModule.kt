@@ -4,6 +4,8 @@ import br.com.pokescan.inventory.data.inventory.queue.RoomBatchQueueRepository
 import br.com.pokescan.inventory.data.inventory.repository.DefaultSettingsRepository
 import br.com.pokescan.inventory.data.inventory.repository.RoomInventoryRepository
 import br.com.pokescan.inventory.data.inventory.repository.SecretStoreFallbackApiKeyRepository
+import br.com.pokescan.inventory.data.inventory.repository.RoomCatalogRepository
+import br.com.pokescan.inventory.domain.inventory.CatalogRepository
 import br.com.pokescan.inventory.domain.inventory.FallbackApiKeyRepository
 import br.com.pokescan.inventory.data.inventory.work.WorkManagerBatchScheduler
 import br.com.pokescan.inventory.domain.inventory.BatchQueueRepository
@@ -42,6 +44,10 @@ abstract class InventoryBindingsModule {
     @Binds
     @Singleton
     abstract fun bindFallbackApiKeyRepository(impl: SecretStoreFallbackApiKeyRepository): FallbackApiKeyRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindCatalogRepository(impl: RoomCatalogRepository): CatalogRepository
 
     @Binds
     @Singleton

@@ -8,7 +8,9 @@ import br.com.pokescan.inventory.core.network.TcgdexApi
 import br.com.pokescan.inventory.core.security.KeystoreCryptoManager
 import br.com.pokescan.inventory.core.security.SecretStore
 import br.com.pokescan.inventory.core.security.SharedPreferencesSecureStorage
+import br.com.pokescan.inventory.data.catalog.CatalogSyncManager
 import br.com.pokescan.inventory.data.catalog.PrintedCodeResolver
+import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.data.recognition.RoomCandidateCatalog
 import br.com.pokescan.inventory.data.recognition.TcgdexImageProvider
 import br.com.pokescan.inventory.domain.recognition.CandidateCatalog
@@ -84,6 +86,11 @@ object RecognitionProvidesModule {
     @Provides
     @Singleton
     fun providePrintedCodeResolver(): PrintedCodeResolver = PrintedCodeResolver()
+
+    @Provides
+    @Singleton
+    fun provideCatalogSyncManager(api: TcgdexApi, catalogDao: CatalogDao): CatalogSyncManager =
+        CatalogSyncManager(api, catalogDao)
 
     @Provides
     @Singleton

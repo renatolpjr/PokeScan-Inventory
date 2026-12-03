@@ -69,6 +69,7 @@ dependencies {
     implementation(project(":feature-capture"))
     implementation(project(":feature-inventory"))
     implementation(project(":feature-settings"))
+    implementation(project(":feature-catalog"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -79,6 +80,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.navigation.compose)
+    // Coil 3 só carrega imagens por URL (TCGdex) com um módulo de rede presente.
+    implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.hilt.android)
     implementation(libs.androidx.work.runtime.ktx)

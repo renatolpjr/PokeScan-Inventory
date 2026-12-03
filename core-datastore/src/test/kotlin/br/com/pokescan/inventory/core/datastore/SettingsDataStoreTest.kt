@@ -32,7 +32,7 @@ class SettingsDataStoreTest {
         assertThat(export.csvIncludeBom).isTrue()
         assertThat(export.csvMode).isEqualTo(CsvMode.ENXUTO)
 
-        assertThat(catalog.catalogLanguage).isEqualTo("pt-br")
+        assertThat(catalog.catalogLanguage).isEqualTo("pt")
         assertThat(catalog.defaultCondition).isEqualTo(Condition.NM)
         assertThat(catalog.defaultCardVersion).isEqualTo(CardVersion.NORMAL)
         assertThat(catalog.defaultLanguage).isEqualTo("Português")

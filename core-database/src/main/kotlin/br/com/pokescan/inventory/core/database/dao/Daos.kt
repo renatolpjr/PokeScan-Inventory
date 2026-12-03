@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import br.com.pokescan.inventory.core.database.entity.CatalogCardEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
+import br.com.pokescan.inventory.core.database.entity.CatalogSetWithCardCount
 import br.com.pokescan.inventory.core.database.entity.InventoryBatchEntity
 import br.com.pokescan.inventory.core.database.entity.PrintedCodeMapEntity
 import br.com.pokescan.inventory.core.database.entity.RecognitionCandidateEntity
@@ -200,6 +201,37 @@ interface CatalogDao {
     @Upsert
     suspend fun upsertSets(sets: List<CatalogSetEntity>)
 
+    /** Registra coleções recém-listadas sem sobrescrever as que já têm detalhe (sigla, data...). */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSetsIfAbsent(sets: List<CatalogSetEntity>)
+
+    @Query(
+        """
+        SELECT s.*, (SELECT COUNT(*) FROM catalog_cards c WHERE c.setId = s.id AND c.lang = s.lang) AS syncedCards
+        FROM catalog_sets s
+        WHERE s.lang = :lang
+        ORDER BY s.releaseDate DESC, s.name
+        """,
+    )
+    fun observeSetsWithCardCount(lang: String): Flow<List<CatalogSetWithCardCount>>
+
+    @Query(
+        """
+        SELECT s.*, (SELECT COUNT(*) FROM catalog_cards c WHERE c.setId = s.id AND c.lang = s.lang) AS syncedCards
+        FROM catalog_sets s
+        WHERE s.id = :setId AND s.lang = :lang
+        LIMIT 1
+        """,
+    )
+    fun observeSetWithCardCount(setId: String, lang: String): Flow<CatalogSetWithCardCount?>
+
+    /** Ordena "2" antes de "10" e mantém códigos como "TG05" juntos. */
+    @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND lang = :lang ORDER BY LENGTH(localId), localId")
+    fun observeCardsBySet(setId: String, lang: String): Flow<List<CatalogCardEntity>>
+
+    @Query("SELECT COUNT(*) FROM catalog_cards")
+    suspend fun countCards(): Int
+
     @Upsert
     suspend fun upsertCards(cards: List<CatalogCardEntity>)
 
@@ -211,6 +243,10 @@ interface CatalogDao {
 
     @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND lang = :lang")
     suspend fun findCardsBySet(setId: String, lang: String): List<CatalogCardEntity>
+
+    /** Sigla oficial impressa (ex.: SVI) gravada pela sincronização do catálogo. */
+    @Query("SELECT id FROM catalog_sets WHERE printedCode = :printedCode LIMIT 1")
+    suspend fun findSetIdByPrintedCode(printedCode: String): String?
 
     @Query("SELECT * FROM catalog_cards WHERE id IN (:ids) AND lang = :lang")
     suspend fun findCardsByIds(ids: List<String>, lang: String): List<CatalogCardEntity>

@@ -28,7 +28,7 @@ interface InventoryRepository {
     suspend fun deleteItem(itemId: String)
 
     suspend fun listItemsSnapshot(): List<ScannedCardItem>
-    suspend fun listReviewCandidates(itemId: String, language: String = "pt-br"): List<ReviewCandidateOption>
+    suspend fun listReviewCandidates(itemId: String, language: String = "pt"): List<ReviewCandidateOption>
 
     /** Dados oficiais da carta no cache local do catálogo (null se ainda não sincronizado). */
     suspend fun findCatalogCard(tcgdexId: String, language: String): ReviewCandidateOption? = null
