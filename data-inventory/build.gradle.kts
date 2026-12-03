@@ -14,6 +14,9 @@ dependencies {
     implementation(project(":domain-inventory"))
     implementation(project(":core-datastore"))
     implementation(project(":core-database"))
+    implementation(project(":core-security"))
+    implementation(project(":data-recognition"))
+    implementation(project(":data-catalog"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.room.ktx)

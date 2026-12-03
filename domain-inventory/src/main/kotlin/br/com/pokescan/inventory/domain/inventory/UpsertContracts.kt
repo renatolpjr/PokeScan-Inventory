@@ -1,16 +1,60 @@
 package br.com.pokescan.inventory.domain.inventory
 
+import br.com.pokescan.inventory.core.model.InventoryBatch
 import br.com.pokescan.inventory.core.model.ScannedCardItem
+import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
+data class ReviewCandidateOption(
+    val tcgdexId: String,
+    val nome: String,
+    val numero: String?,
+    val colecao: String?,
+    val raridade: String?,
+    val imagemUrl: String?,
+)
+
 interface InventoryRepository {
-    suspend fun upsertScannedCardAndRefreshBatch(item: ScannedCardItem)
+    suspend fun upsertScannedCardAndRefreshBatch(item: ScannedCardItem): String
+    suspend fun saveRecognitionCandidates(batchId: String, sku: String, candidateIds: List<String>)
+
+    fun observeBatches(): Flow<List<InventoryBatch>>
+    fun observeAllItems(): Flow<List<ScannedCardItem>>
+    fun observePendingReviewItems(): Flow<List<ScannedCardItem>>
+
+    suspend fun getItemById(itemId: String): ScannedCardItem?
+    suspend fun updateItem(item: ScannedCardItem)
+    suspend fun markItemAsReviewed(itemId: String, updatedAt: Long)
+    suspend fun deleteItem(itemId: String)
+
+    suspend fun listItemsSnapshot(): List<ScannedCardItem>
+    suspend fun listReviewCandidates(itemId: String, language: String = "pt"): List<ReviewCandidateOption>
+
+    /** Dados oficiais da carta no cache local do catálogo (null se ainda não sincronizado). */
+    suspend fun findCatalogCard(tcgdexId: String, language: String): ReviewCandidateOption? = null
+
+    /**
+     * Atualiza o item. Se o novo SKU já existir em outro item do mesmo lote, os dois são
+     * mesclados (estoque somado) em vez de violar o índice único `(batchId, sku)`.
+     * Retorna o id do item que permanece.
+     */
+    suspend fun updateItemMergingDuplicates(item: ScannedCardItem): String {
+        updateItem(item)
+        return item.id
+    }
 }
 
 class UpsertScannedCardUseCase @Inject constructor(
     private val repository: InventoryRepository,
 ) {
-    suspend fun execute(item: ScannedCardItem) {
-        repository.upsertScannedCardAndRefreshBatch(item)
+    suspend fun execute(item: ScannedCardItem): String {
+        return repository.upsertScannedCardAndRefreshBatch(item)
     }
+
+    suspend fun saveCandidates(batchId: String, sku: String, candidateIds: List<String>) {
+        repository.saveRecognitionCandidates(batchId, sku, candidateIds)
+    }
+
+    suspend fun findCatalogCard(tcgdexId: String, language: String): ReviewCandidateOption? =
+        repository.findCatalogCard(tcgdexId, language)
 }

@@ -1,0 +1,272 @@
+package br.com.pokescan.inventory.feature.settings.ui
+
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.pokescan.inventory.domain.inventory.ExportInventoryCsvUseCase
+import br.com.pokescan.inventory.domain.inventory.ManageFallbackApiKeyUseCase
+import br.com.pokescan.inventory.domain.inventory.ObserveRecognitionSettingsUseCase
+import br.com.pokescan.inventory.domain.inventory.UpdateRecognitionSettingsUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class SettingsUiState(
+    val fallbackAtivo: Boolean = false,
+    val consentimentoAtivo: Boolean = false,
+    val exportando: Boolean = false,
+    val apiKeyConfigurada: Boolean = false,
+)
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val observeRecognitionSettingsUseCase: ObserveRecognitionSettingsUseCase,
+    private val updateRecognitionSettingsUseCase: UpdateRecognitionSettingsUseCase,
+    private val exportInventoryCsvUseCase: ExportInventoryCsvUseCase,
+    private val manageFallbackApiKeyUseCase: ManageFallbackApiKeyUseCase,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(SettingsUiState())
+    val uiState = _uiState.asStateFlow()
+
+    private val _eventos = MutableSharedFlow<String>()
+    val eventos = _eventos.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            manageFallbackApiKeyUseCase.observeHasKey().collect { hasKey ->
+                _uiState.update { it.copy(apiKeyConfigurada = hasKey) }
+            }
+        }
+        viewModelScope.launch {
+            observeRecognitionSettingsUseCase.execute().collect { settings ->
+                _uiState.update {
+                    it.copy(
+                        fallbackAtivo = settings.lowConfidenceFallbackEnabled,
+                        consentimentoAtivo = settings.lowConfidenceFallbackConsent,
+                    )
+                }
+            }
+        }
+    }
+
+    fun salvarApiKey(apiKey: String) {
+        viewModelScope.launch {
+            manageFallbackApiKeyUseCase.save(apiKey)
+                .onSuccess { _eventos.emit("API key salva com criptografia no aparelho.") }
+                .onFailure { _eventos.emit("Não foi possível salvar a API key: ${it.message ?: "erro desconhecido"}") }
+        }
+    }
+
+    fun removerApiKey() {
+        viewModelScope.launch {
+            manageFallbackApiKeyUseCase.clear()
+                .onSuccess { _eventos.emit("API key removida.") }
+                .onFailure { _eventos.emit("Falha ao remover API key.") }
+        }
+    }
+
+    fun alternarFallback(ativo: Boolean) {
+        viewModelScope.launch {
+            val consentimento = if (ativo) _uiState.value.consentimentoAtivo else false
+            updateRecognitionSettingsUseCase.execute(enableFallback = ativo, enableConsent = consentimento)
+            if (!ativo) _eventos.emit("Fallback desligado. Consentimento foi desativado automaticamente.")
+        }
+    }
+
+    fun alternarConsentimento(ativo: Boolean) {
+        if (!_uiState.value.fallbackAtivo && ativo) {
+            viewModelScope.launch { _eventos.emit("Ative o fallback antes de registrar consentimento LGPD.") }
+            return
+        }
+        viewModelScope.launch {
+            updateRecognitionSettingsUseCase.execute(
+                enableFallback = _uiState.value.fallbackAtivo,
+                enableConsent = ativo,
+            )
+        }
+    }
+
+    fun nomeSugeridoCsv(): String = exportInventoryCsvUseCase.suggestedFileName()
+
+    fun exportarCsv(destinoUri: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(exportando = true) }
+            val resultado = exportInventoryCsvUseCase.execute(destinoUri)
+            _uiState.update { it.copy(exportando = false) }
+            resultado.onSuccess { path ->
+                _eventos.emit("CSV exportado: $path")
+            }.onFailure {
+                _eventos.emit("Falha ao exportar CSV: ${it.message ?: "erro desconhecido"}")
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsRoute(
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    // O usuário escolhe onde salvar (Downloads, Drive...): filesDir não é acessível a ele.
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv"),
+    ) { uri -> if (uri != null) viewModel.exportarCsv(uri.toString()) }
+
+    LaunchedEffect(Unit) {
+        viewModel.eventos.collect { msg -> snackbar.showSnackbar(msg) }
+    }
+
+    Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Privacidade e LGPD", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Quando o fallback de baixa confiança está ligado e consentido, imagens de baixa confiança podem ser enviadas para serviço externo de visão generativa. " +
+                            "Sem esse consentimento, o reconhecimento permanece local no aparelho.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+
+                    LinhaSwitch(
+                        titulo = "Ativar fallback de visão generativa",
+                        ativo = state.fallbackAtivo,
+                        onToggle = viewModel::alternarFallback,
+                    )
+                    LinhaSwitch(
+                        titulo = "Registrar consentimento LGPD",
+                        ativo = state.consentimentoAtivo,
+                        onToggle = viewModel::alternarConsentimento,
+                    )
+                }
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                ApiKeySection(
+                    configurada = state.apiKeyConfigurada,
+                    onSalvar = viewModel::salvarApiKey,
+                    onRemover = viewModel::removerApiKey,
+                )
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Exportação CSV UPSERT (36 colunas)", style = MaterialTheme.typography.titleMedium)
+                    Button(
+                        onClick = { exportLauncher.launch(viewModel.nomeSugeridoCsv()) },
+                        enabled = !state.exportando,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (state.exportando) "Exportando..." else "Exportar CSV")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ApiKeySection(
+    configurada: Boolean,
+    onSalvar: (String) -> Unit,
+    onRemover: () -> Unit,
+) {
+    // remember (não rememberSaveable): a API key não deve ir para o estado salvo da Activity.
+    var chave by remember { mutableStateOf("") }
+    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("API key do Gemini (opcional)", style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (configurada) {
+                "Chave configurada e armazenada com criptografia (Android Keystore)."
+            } else {
+                "Nenhuma chave configurada. O fallback generativo só funciona com uma chave."
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedTextField(
+            value = chave,
+            onValueChange = { chave = it },
+            label = { Text("Colar API key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = {
+                onSalvar(chave)
+                chave = ""
+            },
+            enabled = chave.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Salvar chave") }
+        if (configurada) {
+            OutlinedButton(onClick = onRemover, modifier = Modifier.fillMaxWidth()) {
+                Text("Remover chave")
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinhaSwitch(
+    titulo: String,
+    ativo: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    // A linha inteira é o alvo de toque e o leitor de tela anuncia título + estado juntos.
+    androidx.compose.foundation.layout.Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = ativo, role = Role.Switch, onValueChange = onToggle),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        Text(titulo, modifier = Modifier.weight(1f))
+        Switch(
+            checked = ativo,
+            onCheckedChange = null,
+        )
+    }
+}

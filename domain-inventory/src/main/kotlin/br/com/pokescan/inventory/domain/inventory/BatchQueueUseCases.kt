@@ -2,6 +2,7 @@ package br.com.pokescan.inventory.domain.inventory
 
 import br.com.pokescan.inventory.core.common.ClockProvider
 import br.com.pokescan.inventory.core.model.QueueStatus
+import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.SourceType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -113,11 +114,19 @@ interface RecognitionStage {
 data class StageRecognitionResult(
     val tcgdexId: String? = null,
     val confidenceScore: Int,
+    val reviewStatus: ReviewStatus = ReviewStatus.UNIDENTIFIED,
+    val topCandidateIds: List<String> = emptyList(),
+    /** Idioma do catálogo em que a carta foi reconhecida (ex.: o impresso no rodapé). */
+    val language: String? = null,
 )
 
 class NoOpRecognitionStage @Inject constructor() : RecognitionStage {
     override suspend fun recognize(uri: String, batchId: String): StageRecognitionResult {
-        return StageRecognitionResult(tcgdexId = null, confidenceScore = 0)
+        return StageRecognitionResult(
+            tcgdexId = null,
+            confidenceScore = 0,
+            reviewStatus = ReviewStatus.UNIDENTIFIED,
+        )
     }
 }
 

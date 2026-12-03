@@ -4,7 +4,8 @@ import br.com.pokescan.inventory.domain.inventory.BatchProgress
 
 data class CaptureUiState(
     val cameraPermissionGranted: Boolean = false,
-    val burstEnabled: Boolean = true,
+    /** Desligado por padrão: ligado, só dispara com uma carta parada na moldura. */
+    val burstEnabled: Boolean = false,
     val burstIntervalMs: Long = 1200L,
     val activeBatchId: String? = null,
     val lastCapturedUri: String? = null,

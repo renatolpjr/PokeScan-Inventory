@@ -7,6 +7,7 @@ import androidx.room.Query
 import androidx.room.Upsert
 import br.com.pokescan.inventory.core.database.entity.CatalogCardEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
+import br.com.pokescan.inventory.core.database.entity.CatalogSetWithCardCount
 import br.com.pokescan.inventory.core.database.entity.InventoryBatchEntity
 import br.com.pokescan.inventory.core.database.entity.PrintedCodeMapEntity
 import br.com.pokescan.inventory.core.database.entity.RecognitionCandidateEntity
@@ -57,6 +58,9 @@ interface BatchDao {
     @Query("UPDATE inventory_batches SET totalItems = :totalItems, updatedAt = strftime('%s','now')*1000 WHERE id = :batchId")
     suspend fun updateTotalItems(batchId: String, totalItems: Int)
 
+    @Query("UPDATE inventory_batches SET reviewedItems = :reviewedItems, updatedAt = strftime('%s','now')*1000 WHERE id = :batchId")
+    suspend fun updateReviewedItems(batchId: String, reviewedItems: Int)
+
     @Query("DELETE FROM inventory_batches WHERE id = :batchId")
     suspend fun deleteById(batchId: String)
 }
@@ -74,12 +78,9 @@ interface ScannedCardItemDao {
             :tcgdexImageUrl, :language, :languageCode, :condition, :cardVersion, :stock, :price, :costPrice,
             :localPhotoUri, :confidenceScore, :reviewStatus, :createdAt, :updatedAt
         )
-        ON CONFLICT(batchId, sku) DO UPDATE SET
-            stock = stock + excluded.stock,
-            updatedAt = excluded.updatedAt
         """,
     )
-    suspend fun upsertSummingStock(
+    suspend fun insertItem(
         id: String,
         batchId: String,
         tcgdexId: String,
@@ -104,11 +105,26 @@ interface ScannedCardItemDao {
         updatedAt: Long,
     )
 
+    @Query("UPDATE scanned_card_items SET stock = stock + :delta, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun incrementStock(id: String, delta: Int, updatedAt: Long)
+
+    @Query("SELECT id FROM scanned_card_items WHERE batchId = :batchId AND sku = :sku LIMIT 1")
+    suspend fun getIdByBatchAndSku(batchId: String, sku: String): String?
+
+    @Query("SELECT * FROM scanned_card_items ORDER BY createdAt DESC")
+    fun observeAllItems(): Flow<List<ScannedCardItemEntity>>
+
+    @Query("SELECT * FROM scanned_card_items WHERE reviewStatus IN ('NEEDS_REVIEW', 'UNIDENTIFIED') ORDER BY createdAt DESC")
+    fun observePendingReviewItems(): Flow<List<ScannedCardItemEntity>>
+
     @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId ORDER BY createdAt DESC")
     fun observeItemsByBatch(batchId: String): Flow<List<ScannedCardItemEntity>>
 
     @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId AND reviewStatus = :reviewStatus ORDER BY createdAt DESC")
     fun observeItemsByReviewStatus(batchId: String, reviewStatus: String): Flow<List<ScannedCardItemEntity>>
+
+    @Query("SELECT * FROM scanned_card_items WHERE id = :itemId LIMIT 1")
+    suspend fun getById(itemId: String): ScannedCardItemEntity?
 
     @Query("SELECT COUNT(*) FROM scanned_card_items WHERE batchId = :batchId AND sku = :sku")
     suspend fun countByBatchAndSku(batchId: String, sku: String): Int
@@ -116,14 +132,105 @@ interface ScannedCardItemDao {
     @Query("SELECT COALESCE(SUM(stock), 0) FROM scanned_card_items WHERE batchId = :batchId")
     suspend fun sumStockByBatch(batchId: String): Int
 
+    @Query("SELECT COUNT(*) FROM scanned_card_items WHERE batchId = :batchId AND reviewStatus = 'CONFIRMED'")
+    suspend fun countConfirmedByBatch(batchId: String): Int
+
+    @Query(
+        """
+        UPDATE scanned_card_items
+        SET tcgdexId = :tcgdexId,
+            sku = :sku,
+            skuManuallyEdited = :skuManuallyEdited,
+            name = :name,
+            expansion = :expansion,
+            cardNumber = :cardNumber,
+            rarity = :rarity,
+            tcgdexImageUrl = :tcgdexImageUrl,
+            language = :language,
+            languageCode = :languageCode,
+            condition = :condition,
+            cardVersion = :cardVersion,
+            stock = :stock,
+            price = :price,
+            costPrice = :costPrice,
+            localPhotoUri = :localPhotoUri,
+            confidenceScore = :confidenceScore,
+            reviewStatus = :reviewStatus,
+            updatedAt = :updatedAt
+        WHERE id = :id
+        """,
+    )
+    suspend fun updateById(
+        id: String,
+        tcgdexId: String,
+        sku: String,
+        skuManuallyEdited: Int,
+        name: String,
+        expansion: String?,
+        cardNumber: String?,
+        rarity: String?,
+        tcgdexImageUrl: String?,
+        language: String,
+        languageCode: String,
+        condition: String,
+        cardVersion: String,
+        stock: Int,
+        price: Double?,
+        costPrice: Double?,
+        localPhotoUri: String?,
+        confidenceScore: Int,
+        reviewStatus: String,
+        updatedAt: Long,
+    )
+
+    @Query("UPDATE scanned_card_items SET reviewStatus = 'CONFIRMED', updatedAt = :updatedAt WHERE id = :itemId")
+    suspend fun markAsConfirmed(itemId: String, updatedAt: Long)
+
+    @Query("DELETE FROM scanned_card_items WHERE id = :itemId")
+    suspend fun deleteById(itemId: String)
+
     @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId")
     suspend fun getByBatch(batchId: String): List<ScannedCardItemEntity>
+
+    @Query("SELECT * FROM scanned_card_items")
+    suspend fun listAll(): List<ScannedCardItemEntity>
 }
 
 @Dao
 interface CatalogDao {
     @Upsert
     suspend fun upsertSets(sets: List<CatalogSetEntity>)
+
+    /** Registra coleções recém-listadas sem sobrescrever as que já têm detalhe (sigla, data...). */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSetsIfAbsent(sets: List<CatalogSetEntity>)
+
+    @Query(
+        """
+        SELECT s.*, (SELECT COUNT(*) FROM catalog_cards c WHERE c.setId = s.id AND c.lang = s.lang) AS syncedCards
+        FROM catalog_sets s
+        WHERE s.lang = :lang
+        ORDER BY s.releaseDate DESC, s.name
+        """,
+    )
+    fun observeSetsWithCardCount(lang: String): Flow<List<CatalogSetWithCardCount>>
+
+    @Query(
+        """
+        SELECT s.*, (SELECT COUNT(*) FROM catalog_cards c WHERE c.setId = s.id AND c.lang = s.lang) AS syncedCards
+        FROM catalog_sets s
+        WHERE s.id = :setId AND s.lang = :lang
+        LIMIT 1
+        """,
+    )
+    fun observeSetWithCardCount(setId: String, lang: String): Flow<CatalogSetWithCardCount?>
+
+    /** Ordena "2" antes de "10" e mantém códigos como "TG05" juntos. */
+    @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND lang = :lang ORDER BY LENGTH(localId), localId")
+    fun observeCardsBySet(setId: String, lang: String): Flow<List<CatalogCardEntity>>
+
+    @Query("SELECT COUNT(*) FROM catalog_cards")
+    suspend fun countCards(): Int
 
     @Upsert
     suspend fun upsertCards(cards: List<CatalogCardEntity>)
@@ -136,6 +243,36 @@ interface CatalogDao {
 
     @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND lang = :lang")
     suspend fun findCardsBySet(setId: String, lang: String): List<CatalogCardEntity>
+
+    @Query("SELECT printedTotal FROM catalog_sets WHERE id = :setId AND lang = :lang LIMIT 1")
+    suspend fun findSetPrintedTotal(setId: String, lang: String): Int?
+
+    @Query(
+        """
+        SELECT * FROM catalog_cards
+        WHERE lang = :lang AND name LIKE '%' || :name || '%' AND localId IN (:localIds)
+        LIMIT 12
+        """,
+    )
+    suspend fun findCardsByNameAndLocalIds(lang: String, name: String, localIds: List<String>): List<CatalogCardEntity>
+
+    /** "065/103" sem sigla: cartas com esse número em coleções de 103 cartas impressas. */
+    @Query(
+        """
+        SELECT c.* FROM catalog_cards c
+        JOIN catalog_sets s ON s.id = c.setId AND s.lang = c.lang
+        WHERE c.lang = :lang AND c.localId IN (:localIds) AND s.printedTotal = :printedTotal
+        LIMIT 12
+        """,
+    )
+    suspend fun findCardsByLocalIdsAndPrintedTotal(localIds: List<String>, printedTotal: Int, lang: String): List<CatalogCardEntity>
+
+    /** Sigla oficial impressa (ex.: SVI) gravada pela sincronização do catálogo. */
+    @Query("SELECT id FROM catalog_sets WHERE printedCode = :printedCode LIMIT 1")
+    suspend fun findSetIdByPrintedCode(printedCode: String): String?
+
+    @Query("SELECT * FROM catalog_cards WHERE id IN (:ids) AND lang = :lang")
+    suspend fun findCardsByIds(ids: List<String>, lang: String): List<CatalogCardEntity>
 }
 
 @Dao
@@ -154,6 +291,9 @@ interface PrintedCodeMapDao {
 interface RecognitionCandidateDao {
     @Upsert
     suspend fun upsert(candidates: List<RecognitionCandidateEntity>)
+
+    @Query("DELETE FROM recognition_candidates WHERE itemId = :itemId")
+    suspend fun deleteByItemId(itemId: String)
 
     @Query("SELECT * FROM recognition_candidates WHERE itemId = :itemId ORDER BY rank ASC")
     suspend fun findByItemId(itemId: String): List<RecognitionCandidateEntity>
@@ -226,4 +366,50 @@ interface ScanQueueDao {
         """,
     )
     fun observeStats(batchId: String): Flow<QueueStatsRow>
+}
+
+/**
+ * Insere o item ou, se já existir um com o mesmo `(batchId, sku)`, soma o estoque.
+ *
+ * Não usa `INSERT ... ON CONFLICT DO UPDATE` (UPSERT), que exige SQLite 3.24+:
+ * Android 8–10 (API 26–29, dentro do minSdk) trazem SQLite 3.18–3.22.
+ * Chame dentro de uma transação (`withTransaction`) para ser atômico.
+ */
+suspend fun ScannedCardItemDao.upsertSummingStock(
+    id: String,
+    batchId: String,
+    tcgdexId: String,
+    sku: String,
+    skuManuallyEdited: Int,
+    name: String,
+    expansion: String?,
+    cardNumber: String?,
+    rarity: String?,
+    tcgdexImageUrl: String?,
+    language: String,
+    languageCode: String,
+    condition: String,
+    cardVersion: String,
+    stock: Int,
+    price: Double?,
+    costPrice: Double?,
+    localPhotoUri: String?,
+    confidenceScore: Int,
+    reviewStatus: String,
+    createdAt: Long,
+    updatedAt: Long,
+) {
+    val existingId = getIdByBatchAndSku(batchId, sku)
+    if (existingId != null) {
+        incrementStock(existingId, stock, updatedAt)
+        return
+    }
+    insertItem(
+        id = id, batchId = batchId, tcgdexId = tcgdexId, sku = sku, skuManuallyEdited = skuManuallyEdited,
+        name = name, expansion = expansion, cardNumber = cardNumber, rarity = rarity,
+        tcgdexImageUrl = tcgdexImageUrl, language = language, languageCode = languageCode,
+        condition = condition, cardVersion = cardVersion, stock = stock, price = price, costPrice = costPrice,
+        localPhotoUri = localPhotoUri, confidenceScore = confidenceScore, reviewStatus = reviewStatus,
+        createdAt = createdAt, updatedAt = updatedAt,
+    )
 }

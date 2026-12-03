@@ -37,6 +37,15 @@ class CsvExporterTest {
     }
 
     @Test
+    fun `neutraliza formula injetada em campos de texto`() {
+        val row = sampleRow(name = "=HYPERLINK(\"http://x\")", expansion = "@SUM(A1)", cardNumber = "-12")
+        val csv = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.COMPLETO, csvIncludeBom = false)))
+        assertThat(csv).contains("\"'=HYPERLINK(\"\"http://x\"\")\"")
+        assertThat(csv).contains("'@SUM(A1)")
+        assertThat(csv).contains(",-12,")
+    }
+
+    @Test
     fun `escapa aspas virgula e quebra de linha`() {
         val row = sampleRow(name = "Nome \"Raro\", edição\nLinha")
         val csv = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.COMPLETO, csvIncludeBom = false)))

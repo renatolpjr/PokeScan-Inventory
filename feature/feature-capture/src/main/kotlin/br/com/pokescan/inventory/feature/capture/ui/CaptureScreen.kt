@@ -1,9 +1,23 @@
 package br.com.pokescan.inventory.feature.capture.ui
 
-import android.Manifest
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.DocumentsContract
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,23 +29,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,16 +57,16 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import br.com.pokescan.inventory.feature.capture.burst.BurstCaptureDebouncer
 import br.com.pokescan.inventory.feature.capture.camera.CameraCaptureController
-import br.com.pokescan.inventory.feature.capture.camera.LuminanceStabilityDetector
+import br.com.pokescan.inventory.feature.capture.camera.BurstCaptureGate
+import br.com.pokescan.inventory.feature.capture.camera.CardPresenceDetector
 import br.com.pokescan.inventory.feature.capture.overlay.OverlayFrameCalculator
-import br.com.pokescan.inventory.feature.capture.saf.DocumentTreeImageCollector
 import kotlinx.coroutines.launch
 
 @Composable
@@ -63,14 +79,56 @@ fun CaptureRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
-    val detector = remember { LuminanceStabilityDetector() }
-    val debouncer = remember(state.burstIntervalMs) { BurstCaptureDebouncer(state.burstIntervalMs) }
-    val cameraController = remember { CameraCaptureController(context, lifecycleOwner) }
+    val presenceDetector = remember { CardPresenceDetector() }
+    val burstGate = remember { BurstCaptureGate(minIntervalMs = state.burstIntervalMs) }
+    val cameraController = remember { CameraCaptureController(context) }
+    val previewView = remember { PreviewView(context) }
+    // O callback dos quadros vive enquanto a câmera estiver ligada: lê o estado mais recente.
+    val burstEnabled by rememberUpdatedState(state.burstEnabled)
+    var cardDetected by remember { mutableStateOf(false) }
+
+    // Feedback de captura: piscada branca curta + vibração leve (sem custo na câmera).
+    val flash = remember { Animatable(0f) }
+    val haptics = LocalHapticFeedback.current
+
+    DisposableEffect(cameraController) {
+        onDispose { cameraController.release() }
+    }
+
+    fun captureOnce() {
+        scope.launch {
+            val batchId = viewModel.obtainOrCreateCameraBatchId()
+            cameraController.capture(batchId)
+                .onSuccess { uri ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    launch {
+                        flash.snapTo(0.65f)
+                        flash.animateTo(0f, tween(durationMillis = 180))
+                    }
+                    viewModel.onCapturedFromCamera(batchId, uri)
+                }
+                .onFailure(viewModel::onCaptureFailed)
+        }
+    }
+
+    var cameraPermissionDenied by rememberSaveable { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         viewModel.onCameraPermissionResult(granted)
+        if (!granted) cameraPermissionDenied = true
+        // Android 13+: pedida depois da câmera (dois pedidos simultâneos se anulam).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     val multiPickerLauncher = rememberLauncherForActivityResult(
@@ -88,21 +146,37 @@ fun CaptureRoute(
     val folderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
-        if (uri != null) {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-            context.contentResolver.takePersistableUriPermission(uri, flags)
-            val collector = DocumentTreeImageCollector(context)
-            scope.launch {
-                val files = collector.collect(uri) { current, total ->
-                    viewModel.onFolderScanProgress(current, total)
-                }
-                viewModel.onFolderSelected(files)
-            }
-        }
+        if (uri != null) viewModel.onFolderPicked(uri)
     }
 
     LaunchedEffect(Unit) {
-        permissionLauncher.launch(Manifest.permission.CAMERA)
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            viewModel.onCameraPermissionResult(true)
+        } else {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    // Bind único por (permissão, lifecycle) — não a cada recomposição.
+    LaunchedEffect(state.cameraPermissionGranted, lifecycleOwner) {
+        if (!state.cameraPermissionGranted) return@LaunchedEffect
+        runCatching {
+            cameraController.bind(lifecycleOwner, previewView) { frame ->
+                val presence = presenceDetector.analyze(frame)
+                if (presence.cardPresent != cardDetected) cardDetected = presence.cardPresent
+                if (!burstEnabled) {
+                    burstGate.reset()
+                } else if (burstGate.onFrame(presence, System.currentTimeMillis())) {
+                    // Disparo contínuo: só com carta na moldura, parada, e uma foto por carta.
+                    captureOnce()
+                }
+            }
+        }.onFailure { error ->
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            viewModel.onCaptureFailed(error)
+        }
     }
 
     Column(
@@ -117,37 +191,59 @@ fun CaptureRoute(
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            CameraPreview(
-                enabled = state.cameraPermissionGranted,
-                controller = cameraController,
-                onLuminance = { luma ->
-                    val stable = detector.update(luma)
-                    if (state.burstEnabled && debouncer.shouldCapture(System.currentTimeMillis(), stable)) {
-                        scope.launch {
-                            val batchId = viewModel.obtainOrCreateCameraBatchId()
-                            val uri = cameraController.capture(batchId)
-                            if (uri.isNotBlank()) viewModel.onCapturedFromCamera(batchId, uri)
-                        }
-                    }
-                },
-            )
-            CaptureOverlay(Modifier.fillMaxSize())
+            if (state.cameraPermissionGranted) {
+                AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
+                CaptureOverlay(cardDetected = cardDetected, modifier = Modifier.fillMaxSize())
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = flash.value }
+                        .background(Color.White),
+                )
+            } else {
+                CameraPermissionPrompt(
+                    denied = cameraPermissionDenied,
+                    onRequest = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                    onOpenSettings = {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    },
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Disparo contínuo", color = Color.White)
-            Switch(checked = state.burstEnabled, onCheckedChange = viewModel::setBurstEnabled)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.toggleable(
+                value = state.burstEnabled,
+                role = Role.Switch,
+                onValueChange = viewModel::setBurstEnabled,
+            ),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Disparo contínuo", color = Color.White)
+                Text(
+                    text = when {
+                        !state.burstEnabled -> "Desligado: use o botão Capturar"
+                        cardDetected -> "Carta detectada — segure parado"
+                        else -> "Aguardando uma carta na moldura"
+                    },
+                    color = Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Switch(checked = state.burstEnabled, onCheckedChange = null)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
-                onClick = {
-                    scope.launch {
-                        val batchId = viewModel.obtainOrCreateCameraBatchId()
-                        val uri = cameraController.capture(batchId)
-                        if (uri.isNotBlank()) viewModel.onCapturedFromCamera(batchId, uri)
-                    }
-                },
+                onClick = ::captureOnce,
                 enabled = state.cameraPermissionGranted,
                 modifier = Modifier.weight(1f),
             ) { Text("Capturar") }
@@ -191,34 +287,46 @@ fun CaptureRoute(
 }
 
 @Composable
-private fun CameraPreview(
-    enabled: Boolean,
-    controller: CameraCaptureController,
-    onLuminance: (Double) -> Unit,
+private fun CameraPermissionPrompt(
+    denied: Boolean,
+    onRequest: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = {
-            PreviewView(context).also {
-                if (enabled) controller.bind(it, onLuminance)
-            }
-        },
-        update = {
-            if (enabled) controller.bind(it, onLuminance)
-        },
-    )
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = "A câmera é usada para fotografar as cartas. As imagens ficam no aparelho.",
+            color = Color.White,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Button(onClick = onRequest) { Text("Permitir câmera") }
+        if (denied) {
+            Text(
+                text = "Se a permissão foi negada definitivamente, ative-a nas configurações do app.",
+                color = Color.White,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Button(onClick = onOpenSettings) { Text("Abrir configurações") }
+        }
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CaptureOverlay(modifier: Modifier = Modifier) {
+private fun CaptureOverlay(cardDetected: Boolean, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
-    val insets = WindowInsets.safeDrawing
+    // Só os insets ainda não consumidos: o Scaffold da navegação já aplicou as barras do sistema.
+    var consumed by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+    val insets = WindowInsets.safeDrawing.exclude(consumed)
     val topInset = with(density) { insets.getTop(density).toDp().value }
     val bottomInset = with(density) { insets.getBottom(density).toDp().value }
     val calculator = remember { OverlayFrameCalculator() }
 
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier.onConsumedWindowInsetsChanged { consumed = it }) {
         val frame = calculator.calculate(
             screenWidthDp = maxWidth.value,
             screenHeightDp = maxHeight.value,
@@ -226,7 +334,12 @@ private fun CaptureOverlay(modifier: Modifier = Modifier) {
             insetBottomDp = bottomInset,
         )
 
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        // Offscreen: o BlendMode.Clear recorta só esta camada (o preview aparece pelo furo).
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
+        ) {
             val left = frame.leftDp.dp.toPx()
             val top = frame.topDp.dp.toPx()
             val width = frame.widthDp.dp.toPx()
@@ -240,7 +353,8 @@ private fun CaptureOverlay(modifier: Modifier = Modifier) {
                 blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
             )
 
-            val guideColor = Color(0xFFE6FF6A)
+            // Verde quando há carta na moldura; amarelo enquanto aguarda.
+            val guideColor = if (cardDetected) Color(0xFF4CFF7A) else Color(0xFFE6FF6A)
             val corner = width * 0.08f
             val stroke = 4.dp.toPx()
             // canto superior esquerdo

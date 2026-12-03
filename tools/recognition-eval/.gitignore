@@ -1,0 +1,6 @@
+# Dataset baixado da TCGdex e resultados gerados (reproduzíveis com os scripts)
+data/
+results*/
+*.log
+__pycache__/
+real/

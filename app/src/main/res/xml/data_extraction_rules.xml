@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+. A API key é cifrada com chave do Android Keystore, que não é copiada
+     para outro aparelho: restaurar o valor cifrado só geraria uma chave inutilizável. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="pokescan_secure_store.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="pokescan_secure_store.xml" />
+    </device-transfer>
+</data-extraction-rules>
