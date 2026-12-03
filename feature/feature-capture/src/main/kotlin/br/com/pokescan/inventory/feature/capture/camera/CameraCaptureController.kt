@@ -47,7 +47,7 @@ class CameraCaptureController(context: Context) {
     suspend fun bind(
         lifecycleOwner: LifecycleOwner,
         previewView: PreviewView,
-        onLuminance: (Double) -> Unit,
+        onFrame: (LumaFrame) -> Unit,
     ) {
         val cameraProvider = provider ?: awaitProvider().also { provider = it }
 
@@ -60,8 +60,8 @@ class CameraCaptureController(context: Context) {
             .also { useCase ->
                 useCase.setAnalyzer(analysisExecutor) { imageProxy ->
                     try {
-                        val mean = meanLuminance(imageProxy)
-                        mainExecutor.execute { onLuminance(mean) }
+                        val frame = downsample(imageProxy)
+                        mainExecutor.execute { onFrame(frame) }
                     } finally {
                         imageProxy.close()
                     }
@@ -130,35 +130,37 @@ class CameraCaptureController(context: Context) {
     }
 
     private companion object {
-        const val SAMPLE_STEP = 4
+        const val GRID_LONG = 64
+        const val GRID_SHORT = 48
 
         /**
-         * Média do plano Y amostrando 1 a cada [SAMPLE_STEP] pixels por eixo.
-         * Usa leitura absoluta do buffer (sem cópia) e respeita rowStride/pixelStride.
+         * Reduz o plano Y para uma grade ~64×48 (média de blocos por amostragem), sem cópia do
+         * buffer e respeitando rowStride/pixelStride. Fica em retrato (rotação do sensor aplicada
+         * de forma aproximada pela troca de eixos), o que basta para a região central.
          */
-        fun meanLuminance(image: ImageProxy): Double {
-            val plane = image.planes.firstOrNull() ?: return 0.0
+        fun downsample(image: ImageProxy): LumaFrame {
+            val plane = image.planes.first()
             val buffer = plane.buffer
             val rowStride = plane.rowStride
             val pixelStride = plane.pixelStride
             val limit = buffer.limit()
-            var sum = 0L
-            var count = 0
-            var y = 0
-            while (y < image.height) {
-                val rowStart = y * rowStride
-                var x = 0
-                while (x < image.width) {
-                    val index = rowStart + x * pixelStride
-                    if (index < limit) {
-                        sum += buffer.get(index).toInt() and 0xFF
-                        count++
-                    }
-                    x += SAMPLE_STEP
+            val landscape = image.width >= image.height
+            val gw = if (landscape) GRID_LONG else GRID_SHORT
+            val gh = if (landscape) GRID_SHORT else GRID_LONG
+            val values = IntArray(gw * gh)
+            for (gy in 0 until gh) {
+                val y = gy * image.height / gh
+                for (gx in 0 until gw) {
+                    val x = gx * image.width / gw
+                    val index = y * rowStride + x * pixelStride
+                    values[gy * gw + gx] = if (index < limit) buffer.get(index).toInt() and 0xFF else 0
                 }
-                y += SAMPLE_STEP
             }
-            return if (count == 0) 0.0 else sum.toDouble() / count
+            if (!landscape) return LumaFrame(gw, gh, values)
+            // Sensor em paisagem: transpõe para retrato (a moldura da tela é vertical).
+            val rotated = IntArray(gw * gh)
+            for (gy in 0 until gh) for (gx in 0 until gw) rotated[gx * gh + (gh - 1 - gy)] = values[gy * gw + gx]
+            return LumaFrame(gh, gw, rotated)
         }
     }
 }

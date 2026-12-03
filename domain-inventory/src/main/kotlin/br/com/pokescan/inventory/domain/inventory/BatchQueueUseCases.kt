@@ -116,6 +116,8 @@ data class StageRecognitionResult(
     val confidenceScore: Int,
     val reviewStatus: ReviewStatus = ReviewStatus.UNIDENTIFIED,
     val topCandidateIds: List<String> = emptyList(),
+    /** Idioma do catálogo em que a carta foi reconhecida (ex.: o impresso no rodapé). */
+    val language: String? = null,
 )
 
 class NoOpRecognitionStage @Inject constructor() : RecognitionStage {

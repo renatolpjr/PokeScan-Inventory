@@ -244,6 +244,29 @@ interface CatalogDao {
     @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND lang = :lang")
     suspend fun findCardsBySet(setId: String, lang: String): List<CatalogCardEntity>
 
+    @Query("SELECT printedTotal FROM catalog_sets WHERE id = :setId AND lang = :lang LIMIT 1")
+    suspend fun findSetPrintedTotal(setId: String, lang: String): Int?
+
+    @Query(
+        """
+        SELECT * FROM catalog_cards
+        WHERE lang = :lang AND name LIKE '%' || :name || '%' AND localId IN (:localIds)
+        LIMIT 12
+        """,
+    )
+    suspend fun findCardsByNameAndLocalIds(lang: String, name: String, localIds: List<String>): List<CatalogCardEntity>
+
+    /** "065/103" sem sigla: cartas com esse número em coleções de 103 cartas impressas. */
+    @Query(
+        """
+        SELECT c.* FROM catalog_cards c
+        JOIN catalog_sets s ON s.id = c.setId AND s.lang = c.lang
+        WHERE c.lang = :lang AND c.localId IN (:localIds) AND s.printedTotal = :printedTotal
+        LIMIT 12
+        """,
+    )
+    suspend fun findCardsByLocalIdsAndPrintedTotal(localIds: List<String>, printedTotal: Int, lang: String): List<CatalogCardEntity>
+
     /** Sigla oficial impressa (ex.: SVI) gravada pela sincronização do catálogo. */
     @Query("SELECT id FROM catalog_sets WHERE printedCode = :printedCode LIMIT 1")
     suspend fun findSetIdByPrintedCode(printedCode: String): String?

@@ -7,7 +7,10 @@ import br.com.pokescan.inventory.core.model.InventoryBatch
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.core.model.SourceType
+import br.com.pokescan.inventory.core.common.ClockProvider
+import br.com.pokescan.inventory.domain.inventory.InventoryBulkActionsUseCase
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
+import br.com.pokescan.inventory.domain.inventory.PhotoRequeuer
 import br.com.pokescan.inventory.domain.inventory.ObserveInventoryBatchesUseCase
 import br.com.pokescan.inventory.domain.inventory.ObserveInventoryItemsUseCase
 import br.com.pokescan.inventory.domain.inventory.ReviewCandidateOption
@@ -45,6 +48,7 @@ class InventoryViewModelTest {
         val vm = InventoryViewModel(
             observeInventoryBatchesUseCase = ObserveInventoryBatchesUseCase(repo),
             observeInventoryItemsUseCase = ObserveInventoryItemsUseCase(repo),
+            bulkActions = InventoryBulkActionsUseCase(repo, ClockProvider { 0L }, requeuer),
         )
 
         dispatcher.scheduler.advanceUntilIdle()
@@ -78,6 +82,7 @@ class InventoryViewModelTest {
         val vm = InventoryViewModel(
             observeInventoryBatchesUseCase = ObserveInventoryBatchesUseCase(repo),
             observeInventoryItemsUseCase = ObserveInventoryItemsUseCase(repo),
+            bulkActions = InventoryBulkActionsUseCase(repo, ClockProvider { 0L }, requeuer),
         )
 
         dispatcher.scheduler.advanceUntilIdle()
@@ -86,6 +91,78 @@ class InventoryViewModelTest {
         assertThat(state.secoes).hasSize(1)
         assertThat(state.totalCartas).isEqualTo(3)
         assertThat(state.totalPendentesRevisao).isEqualTo(1)
+    }
+
+    private val requeued = mutableListOf<Pair<String, List<String>>>()
+    private val requeuer = PhotoRequeuer { batchId, uris -> requeued += batchId to uris }
+
+    private fun vmWith(vararg items: ScannedCardItem): Pair<FakeInventoryRepository, InventoryViewModel> {
+        val repo = FakeInventoryRepository()
+        repo.itemsFlow.value = items.toList()
+        val vm = InventoryViewModel(
+            observeInventoryBatchesUseCase = ObserveInventoryBatchesUseCase(repo),
+            observeInventoryItemsUseCase = ObserveInventoryItemsUseCase(repo),
+            bulkActions = InventoryBulkActionsUseCase(repo, ClockProvider { 0L }, requeuer),
+        )
+        return repo to vm
+    }
+
+    @Test
+    fun `abas separam prontas, revisar e nao identificadas`() = runTest {
+        val (_, vm) = vmWith(
+            fakeItem("a", "b1", 1, ReviewStatus.AUTO_APPROVED),
+            fakeItem("c", "b1", 1, ReviewStatus.CONFIRMED),
+            fakeItem("r", "b1", 1, ReviewStatus.NEEDS_REVIEW),
+            fakeItem("u", "b1", 1, ReviewStatus.UNIDENTIFIED),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val counts = vm.uiState.value.contagemPorAba
+        assertThat(counts[InventoryTab.PRONTAS]).isEqualTo(2)
+        assertThat(counts[InventoryTab.REVISAR]).isEqualTo(1)
+        assertThat(counts[InventoryTab.NAO_IDENTIFICADAS]).isEqualTo(1)
+        assertThat(counts[InventoryTab.TODAS]).isEqualTo(4)
+        assertThat(vm.uiState.value.idsVisiveis).containsExactly("a", "c")
+
+        vm.selecionarAba(InventoryTab.NAO_IDENTIFICADAS)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(vm.uiState.value.idsVisiveis).containsExactly("u")
+    }
+
+    @Test
+    fun `reprocessar nao identificadas devolve as fotos a fila e remove os itens`() = runTest {
+        val (repo, vm) = vmWith(
+            fakeItem("u1", "b1", 1, ReviewStatus.UNIDENTIFIED),
+            fakeItem("u2", "b1", 1, ReviewStatus.UNIDENTIFIED),
+            fakeItem("ok", "b1", 1, ReviewStatus.CONFIRMED),
+        )
+        vm.selecionarAba(InventoryTab.NAO_IDENTIFICADAS)
+        dispatcher.scheduler.advanceUntilIdle()
+
+        vm.reprocessarTodasNaoIdentificadas()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(requeued).hasSize(1)
+        assertThat(requeued.single().second).containsExactly("file:///u1.jpg", "file:///u2.jpg")
+        assertThat(repo.itemsFlow.value.map { it.id }).containsExactly("ok")
+    }
+
+    @Test
+    fun `selecao em massa e busca por nome`() = runTest {
+        val (repo, vm) = vmWith(
+            fakeItem("p1", "b1", 1, ReviewStatus.CONFIRMED),
+            fakeItem("p2", "b1", 1, ReviewStatus.CONFIRMED),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        vm.selecionarTodosVisiveis()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(vm.uiState.value.selecionados).containsExactly("p1", "p2")
+
+        vm.excluirSelecionados()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(repo.itemsFlow.value).isEmpty()
+        assertThat(vm.uiState.value.selecionando).isFalse()
     }
 
     private class FakeInventoryRepository : InventoryRepository {
@@ -100,7 +177,9 @@ class InventoryViewModelTest {
         override suspend fun getItemById(itemId: String): ScannedCardItem? = itemsFlow.value.firstOrNull { it.id == itemId }
         override suspend fun updateItem(item: ScannedCardItem) = Unit
         override suspend fun markItemAsReviewed(itemId: String, updatedAt: Long) = Unit
-        override suspend fun deleteItem(itemId: String) = Unit
+        override suspend fun deleteItem(itemId: String) {
+            itemsFlow.value = itemsFlow.value.filterNot { it.id == itemId }
+        }
         override suspend fun listItemsSnapshot(): List<ScannedCardItem> = itemsFlow.value
         override suspend fun listReviewCandidates(itemId: String, language: String): List<ReviewCandidateOption> = emptyList()
     }
@@ -122,6 +201,7 @@ class InventoryViewModelTest {
             condition = Condition.NM,
             confidenceScore = 80,
             reviewStatus = reviewStatus,
+            localPhotoUri = "file:///$id.jpg",
             createdAt = 1,
             updatedAt = 1,
         )

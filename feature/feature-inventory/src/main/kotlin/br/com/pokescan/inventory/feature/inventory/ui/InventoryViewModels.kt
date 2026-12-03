@@ -10,6 +10,7 @@ import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.domain.inventory.ConfirmItemWithCandidateUseCase
 import br.com.pokescan.inventory.domain.inventory.DeleteInventoryItemUseCase
 import br.com.pokescan.inventory.domain.inventory.GetInventoryItemByIdUseCase
+import br.com.pokescan.inventory.domain.inventory.InventoryBulkActionsUseCase
 import br.com.pokescan.inventory.domain.inventory.ListReviewCandidatesUseCase
 import br.com.pokescan.inventory.domain.inventory.MarkItemReviewedUseCase
 import br.com.pokescan.inventory.domain.inventory.ObserveInventoryBatchesUseCase
@@ -34,38 +35,166 @@ import kotlinx.coroutines.launch
 class InventoryViewModel @Inject constructor(
     observeInventoryBatchesUseCase: ObserveInventoryBatchesUseCase,
     observeInventoryItemsUseCase: ObserveInventoryItemsUseCase,
+    private val bulkActions: InventoryBulkActionsUseCase,
 ) : ViewModel() {
+
+    private val filtros = MutableStateFlow(InventoryFilters())
+    private val selecao = MutableStateFlow(SelectionState())
+    private val processando = MutableStateFlow(false)
+
+    private val _eventos = MutableSharedFlow<String>()
+    val eventos = _eventos.asSharedFlow()
 
     val uiState: StateFlow<InventoryUiState> = combine(
         observeInventoryBatchesUseCase.execute(),
         observeInventoryItemsUseCase.execute(),
-    ) { batches, items ->
-        val batchNames = batches.associate { it.id to it.name }
-        val sections = items
-            .groupBy { it.batchId }
-            .map { (batchId, groupedItems) ->
-                InventoryBatchSection(
-                    batchId = batchId,
-                    nomeLote = batchNames[batchId] ?: "Lote $batchId",
-                    itens = groupedItems
-                        .sortedByDescending { it.createdAt }
-                        .map { item -> item.toListItem() },
-                )
-            }
-            .sortedByDescending { section -> section.itens.maxOfOrNull { it.confianca } ?: 0 }
-
+        filtros,
+        selecao,
+        processando,
+    ) { batches, items, filters, selection, busy ->
+        val view = buildInventoryView(items, batches.associate { it.id to it.name }, filters)
         InventoryUiState(
             carregando = false,
-            secoes = sections,
+            secoes = view.sections,
             totalCartas = items.sumOf { it.stock },
-            totalPendentesRevisao = items.count { it.reviewStatus == ReviewStatus.NEEDS_REVIEW || it.reviewStatus == ReviewStatus.UNIDENTIFIED },
+            totalPendentesRevisao = items.count {
+                it.reviewStatus == ReviewStatus.NEEDS_REVIEW || it.reviewStatus == ReviewStatus.UNIDENTIFIED
+            },
+            contagemPorAba = view.countsByTab,
+            filtros = filters,
+            idiomasDisponiveis = view.languages,
+            colecoesDisponiveis = view.collections,
+            selecionando = selection.active,
+            // Seleção só do que ainda existe (itens excluídos/mesclados saem sozinhos).
+            selecionados = selection.ids.intersect(items.map { it.id }.toSet()),
+            idsVisiveis = view.sections.flatMap { section -> section.itens.map { it.id } },
+            processando = busy,
+            mensagemVazia = if (items.isEmpty()) {
+                "Nenhuma carta registrada ainda. Capture ou importe imagens para começar."
+            } else {
+                "Nenhuma carta nesta aba com os filtros atuais."
+            },
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = InventoryUiState(),
     )
+
+    fun selecionarAba(tab: InventoryTab) = filtros.update { it.copy(tab = tab) }.also { limparSelecao() }
+    fun buscar(texto: String) = filtros.update { it.copy(busca = texto) }
+    fun filtrarIdioma(idioma: String?) = filtros.update { it.copy(idioma = idioma) }
+    fun filtrarColecao(colecao: String?) = filtros.update { it.copy(colecao = colecao) }
+    fun agrupar(agrupamento: InventoryGrouping) = filtros.update { it.copy(agrupamento = agrupamento) }
+    fun limparFiltros() = filtros.update { InventoryFilters(tab = it.tab, agrupamento = it.agrupamento) }
+
+    fun alternarModoSelecao() = selecao.update { if (it.active) SelectionState() else it.copy(active = true) }
+    fun limparSelecao() = selecao.update { SelectionState() }
+
+    fun alternarItem(itemId: String) = selecao.update { state ->
+        val ids = if (itemId in state.ids) state.ids - itemId else state.ids + itemId
+        SelectionState(active = true, ids = ids)
+    }
+
+    fun selecionarTodosVisiveis() = selecao.update {
+        val visible = uiState.value.idsVisiveis.toSet()
+        SelectionState(active = true, ids = if (it.ids.containsAll(visible)) emptySet() else visible)
+    }
+
+    fun marcarSelecionadosRevisados() = executar("revisadas") { bulkActions.markReviewed(it) }
+    fun excluirSelecionados() = executar("excluídas") { bulkActions.delete(it) }
+    fun reprocessarSelecionados() = executar("enviadas para reprocessar") { bulkActions.reprocess(it) }
+    fun alterarCondicaoSelecionados(condicao: Condition) =
+        executar("com condição ${condicao.name}") { bulkActions.changeCondition(it, condicao) }
+
+    /** Atalhos da aba "Não identificadas": agem em todas, sem precisar selecionar. */
+    fun reprocessarTodasNaoIdentificadas() = executarEm(idsDaAba(InventoryTab.NAO_IDENTIFICADAS), "enviadas para reprocessar") {
+        bulkActions.reprocess(it)
+    }
+
+    fun excluirTodasNaoIdentificadas() = executarEm(idsDaAba(InventoryTab.NAO_IDENTIFICADAS), "excluídas") {
+        bulkActions.delete(it)
+    }
+
+    private fun idsDaAba(tab: InventoryTab): List<String> =
+        if (uiState.value.filtros.tab == tab) uiState.value.idsVisiveis else emptyList()
+
+    private fun executar(acao: String, block: suspend (Collection<String>) -> Int) =
+        executarEm(uiState.value.selecionados.toList(), acao, block)
+
+    private fun executarEm(ids: List<String>, acao: String, block: suspend (Collection<String>) -> Int) {
+        if (ids.isEmpty() || processando.value) return
+        viewModelScope.launch {
+            processando.value = true
+            val resultado = runCatching { block(ids) }
+            processando.value = false
+            resultado.onSuccess { count ->
+                limparSelecao()
+                _eventos.emit("$count carta(s) $acao")
+            }.onFailure { error ->
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                _eventos.emit("Falha: ${error.message ?: "erro desconhecido"}")
+            }
+        }
+    }
+
+    private data class SelectionState(val active: Boolean = false, val ids: Set<String> = emptySet())
 }
+
+internal data class InventoryView(
+    val sections: List<InventoryBatchSection>,
+    val countsByTab: Map<InventoryTab, Int>,
+    val languages: List<String>,
+    val collections: List<String>,
+)
+
+internal fun InventoryTab.accepts(status: ReviewStatus): Boolean = when (this) {
+    InventoryTab.PRONTAS -> status == ReviewStatus.AUTO_APPROVED || status == ReviewStatus.CONFIRMED
+    InventoryTab.REVISAR -> status == ReviewStatus.NEEDS_REVIEW
+    InventoryTab.NAO_IDENTIFICADAS -> status == ReviewStatus.UNIDENTIFIED
+    InventoryTab.TODAS -> true
+}
+
+/** Filtra, agrupa e conta os itens do inventário (função pura, testada à parte). */
+internal fun buildInventoryView(
+    items: List<ScannedCardItem>,
+    batchNames: Map<String, String>,
+    filters: InventoryFilters,
+): InventoryView {
+    val needle = normalizeForSearch(filters.busca)
+    val byFilters = items.filter { item ->
+        (filters.idioma == null || item.language == filters.idioma) &&
+            (filters.colecao == null || item.expansion == filters.colecao) &&
+            (needle.isEmpty() || listOfNotNull(item.name, item.cardNumber, item.expansion, item.sku, item.tcgdexId)
+                .any { normalizeForSearch(it).contains(needle) })
+    }
+    val counts = InventoryTab.entries.associateWith { tab -> byFilters.count { tab.accepts(it.reviewStatus) } }
+    val visible = byFilters.filter { filters.tab.accepts(it.reviewStatus) }.sortedByDescending { it.createdAt }
+
+    val groups: Map<String, List<ScannedCardItem>> = when (filters.agrupamento) {
+        InventoryGrouping.LOTE -> visible.groupBy { batchNames[it.batchId] ?: "Lote ${it.batchId.take(8)}" }
+        InventoryGrouping.COLECAO -> visible.groupBy { it.expansion ?: "Sem coleção" }
+        InventoryGrouping.IDIOMA -> visible.groupBy { it.language }
+        InventoryGrouping.NENHUM -> if (visible.isEmpty()) emptyMap() else mapOf("" to visible)
+    }
+    val sections = groups.map { (title, grouped) ->
+        InventoryBatchSection(
+            batchId = title,
+            nomeLote = title,
+            itens = grouped.map { it.toListItem() },
+        )
+    }
+    return InventoryView(
+        sections = sections,
+        countsByTab = counts,
+        languages = items.map { it.language }.distinct().sorted(),
+        collections = items.mapNotNull { it.expansion }.distinct().sorted(),
+    )
+}
+
+private fun normalizeForSearch(value: String): String =
+    java.text.Normalizer.normalize(value.trim().lowercase(), java.text.Normalizer.Form.NFD)
+        .replace("\\p{Mn}+".toRegex(), "")
 
 @HiltViewModel
 class CardDetailViewModel @Inject constructor(
@@ -264,18 +393,28 @@ class QuickReviewViewModel @Inject constructor(
         }
     }
 
+    /** Carrossel: vai para o próximo item sem resolver o atual (ele continua na fila). */
     fun pular() {
-        val item = itemAtual() ?: return
-        _uiState.update { it.copy(pulados = it.pulados + 1) }
-        avancar(item.id)
+        val pos = pendentes.indexOfFirst { it.id == itemAtualId }
+        if (pos >= 0 && pos + 1 < pendentes.size) irPara(pos + 1)
+    }
+
+    /** Carrossel: o usuário deslizou para outra carta. */
+    fun irPara(posicao: Int) {
+        val item = pendentes.getOrNull(posicao) ?: return
+        if (item.id == itemAtualId) return
+        itemAtualId = item.id
+        carregarItemAtual()
     }
 
     private fun itemAtual(): ScannedCardItem? = pendentes.firstOrNull { it.id == itemAtualId }
 
     private fun avancar(processadoId: String) {
+        val posicao = pendentes.indexOfFirst { it.id == processadoId }.coerceAtLeast(0)
         itensProcessados += processadoId
         pendentes = pendentes.filterNot { it.id == processadoId }
-        itemAtualId = pendentes.firstOrNull()?.id
+        // Fica na mesma posição: o próximo item "desliza" para o lugar do resolvido.
+        itemAtualId = pendentes.getOrNull(posicao.coerceAtMost(pendentes.size - 1))?.id
         carregarItemAtual()
     }
 
@@ -283,9 +422,18 @@ class QuickReviewViewModel @Inject constructor(
         val item = itemAtual()
         if (item == null) {
             _uiState.update {
-                it.copy(itemAtual = null, candidatos = emptyList(), finalizado = true, total = totalSessao)
+                it.copy(itemAtual = null, candidatos = emptyList(), finalizado = true, total = totalSessao, fila = emptyList())
             }
             return
+        }
+        // Atualiza o carrossel na hora (as candidatas chegam logo depois).
+        _uiState.update {
+            it.copy(
+                fila = pendentes.map { p -> p.toListItem() },
+                posicaoFila = pendentes.indexOfFirst { p -> p.id == item.id }.coerceAtLeast(0),
+                itemAtual = item.toListItem(),
+                candidatos = if (it.itemAtual?.id == item.id) it.candidatos else emptyList(),
+            )
         }
 
         viewModelScope.launch {
@@ -332,6 +480,8 @@ private fun ScannedCardItem.toListItem(): InventoryCardListItem {
         confianca = confidenceScore,
         indicador = indicador,
         reviewStatus = reviewStatus,
+        idioma = language,
+        sku = sku,
     )
 }
 

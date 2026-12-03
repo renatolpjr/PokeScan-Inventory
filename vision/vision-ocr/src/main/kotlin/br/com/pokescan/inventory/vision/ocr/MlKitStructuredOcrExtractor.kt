@@ -1,9 +1,11 @@
 package br.com.pokescan.inventory.vision.ocr
 
 import android.graphics.BitmapFactory
+import br.com.pokescan.inventory.domain.recognition.CardTextParser
 import br.com.pokescan.inventory.domain.recognition.OcrExtractor
 import br.com.pokescan.inventory.domain.recognition.model.CroppedCardImage
 import br.com.pokescan.inventory.domain.recognition.model.OcrFields
+import br.com.pokescan.inventory.domain.recognition.model.OcrLine
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -41,37 +43,29 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
         val input = InputImage.fromBitmap(bitmap, 0)
         val recognizer = if (language.startsWith("ja", ignoreCase = true)) japaneseRecognizer else latinRecognizer
 
+        val width = bitmap.width.toFloat()
+        val height = bitmap.height.toFloat()
+
         // Tasks.await bloqueia: por isso extract() roda em Dispatchers.IO.
-        val text = try {
-            Tasks.await(recognizer.process(input)).text.orEmpty()
+        val result = try {
+            Tasks.await(recognizer.process(input))
         } catch (e: Exception) {
-            ""
+            null
         } finally {
             bitmap.recycle()
+        } ?: return OcrFields()
+
+        // Linhas com posição normalizada na carta recortada: o parser usa as regiões
+        // (rodapé com sigla/idioma/número, topo com nome e PS/HP).
+        val lines = result.textBlocks.flatMap { block -> block.lines }.mapNotNull { line ->
+            val box = line.boundingBox ?: return@mapNotNull null
+            OcrLine(
+                text = line.text,
+                centerX = box.exactCenterX() / width,
+                centerY = box.exactCenterY() / height,
+                height = box.height() / height,
+            )
         }
-
-        val normalized = text.replace("\n", " ")
-        val setCode = SET_CODE.find(normalized)?.groupValues?.get(1)?.uppercase()
-        val numberBlock = NUMBER_BLOCK.find(normalized)?.groupValues?.get(1)
-        val name = NAME_LINE.find(normalized)?.groupValues?.get(1)?.trim()
-        val hp = HP_PATTERN.find(normalized)?.groupValues?.get(1)
-
-        val cardNumber = numberBlock?.substringBefore('/')?.trim()
-        val cardTotal = numberBlock?.substringAfter('/', missingDelimiterValue = "")?.ifBlank { null }
-
-        return OcrFields(
-            setCode = setCode,
-            cardNumber = cardNumber,
-            cardTotal = cardTotal,
-            cardName = name,
-            hp = hp,
-        )
-    }
-
-    private companion object {
-        val SET_CODE = Regex("\\b([A-Z]{3,4})\\s*[- ]?\\d{0,3}\\b")
-        val NUMBER_BLOCK = Regex("\\b([A-Z]{0,3}\\s*\\d{1,3}\\s*/\\s*[A-Z0-9]{2,4})\\b")
-        val HP_PATTERN = Regex("\\b(\\d{2,3})\\s*HP\\b", RegexOption.IGNORE_CASE)
-        val NAME_LINE = Regex("\\b([A-Za-zÀ-ÿ0-9'\\- ]{3,40})\\s+\\d{2,3}\\s*HP\\b")
+        return if (lines.isNotEmpty()) CardTextParser.parse(lines) else CardTextParser.parseText(result.text)
     }
 }

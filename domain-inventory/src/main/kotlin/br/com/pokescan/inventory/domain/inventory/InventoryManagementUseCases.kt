@@ -109,3 +109,51 @@ class ListReviewCandidatesUseCase @Inject constructor(
         return repository.listReviewCandidates(itemId = itemId)
     }
 }
+
+/** Devolve fotos à fila de reconhecimento de um lote (implementado sobre AppendEntriesToBatchUseCase). */
+fun interface PhotoRequeuer {
+    suspend fun requeue(batchId: String, uris: List<String>)
+}
+
+/** Ações do modo de seleção do Inventário. Retornam quantos itens foram afetados. */
+class InventoryBulkActionsUseCase @Inject constructor(
+    private val repository: InventoryRepository,
+    private val clockProvider: ClockProvider,
+    private val photoRequeuer: PhotoRequeuer,
+) {
+    suspend fun markReviewed(itemIds: Collection<String>): Int {
+        val now = clockProvider.now()
+        itemIds.forEach { repository.markItemAsReviewed(it, now) }
+        return itemIds.size
+    }
+
+    suspend fun delete(itemIds: Collection<String>): Int {
+        itemIds.forEach { repository.deleteItem(it) }
+        return itemIds.size
+    }
+
+    /** Altera a condição; o SKU é recalculado (e itens que passam a ter o mesmo SKU são mesclados). */
+    suspend fun changeCondition(itemIds: Collection<String>, condition: br.com.pokescan.inventory.core.model.Condition): Int {
+        val update = UpdateInventoryItemUseCase(repository, clockProvider)
+        var count = 0
+        itemIds.forEach { id ->
+            val item = repository.getItemById(id) ?: return@forEach
+            update.execute(item.copy(condition = condition))
+            count++
+        }
+        return count
+    }
+
+    /**
+     * Reprocessa: remove o item e devolve a foto à fila do mesmo lote, para ser reconhecida de novo
+     * (ex.: depois que o catálogo terminou de sincronizar). Itens sem foto são ignorados.
+     */
+    suspend fun reprocess(itemIds: Collection<String>): Int {
+        val items = itemIds.mapNotNull { repository.getItemById(it) }.filter { !it.localPhotoUri.isNullOrBlank() }
+        items.groupBy { it.batchId }.forEach { (batchId, batchItems) ->
+            batchItems.forEach { repository.deleteItem(it.id) }
+            photoRequeuer.requeue(batchId, batchItems.mapNotNull { it.localPhotoUri })
+        }
+        return items.size
+    }
+}

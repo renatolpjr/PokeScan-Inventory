@@ -1,5 +1,43 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Checklist
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.ui.text.style.TextOverflow
+import br.com.pokescan.inventory.core.model.Condition
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +80,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryRoute(
     onOpenDetail: (String) -> Unit,
@@ -50,6 +89,12 @@ fun InventoryRoute(
     viewModel: InventoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var confirmarExclusao by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        viewModel.eventos.collect { snackbarHostState.showSnackbar(it) }
+    }
 
     if (state.carregando) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -58,78 +103,340 @@ fun InventoryRoute(
         return
     }
 
-    if (state.secoes.isEmpty()) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
+    Box(modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text = state.mensagemVazia, style = MaterialTheme.typography.bodyLarge)
-        }
-        return
-    }
-
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Total de cartas: ${state.totalCartas}", style = MaterialTheme.typography.titleMedium)
-                    Text("Pendentes de revisão: ${state.totalPendentesRevisao}")
-                    if (state.totalPendentesRevisao > 0) {
-                        Button(
-                            onClick = onOpenQuickReview,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Iniciar revisão rápida")
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${state.totalCartas} cartas", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "${state.totalPendentesRevisao} pendentes de revisão",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (state.totalPendentesRevisao > 0) {
+                            Button(onClick = onOpenQuickReview) { Text("Revisão rápida") }
                         }
                     }
                 }
             }
-        }
 
-        state.secoes.forEach { secao ->
-            item {
-                Text(
-                    text = secao.nomeLote,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
+            stickyHeader {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        InventoryTabs(state, onSelect = viewModel::selecionarAba)
+                        if (state.selecionando) {
+                            SelectionBar(
+                                state = state,
+                                onSelectAll = viewModel::selecionarTodosVisiveis,
+                                onClose = viewModel::limparSelecao,
+                                onMarkReviewed = viewModel::marcarSelecionadosRevisados,
+                                onReprocess = viewModel::reprocessarSelecionados,
+                                onCondition = viewModel::alterarCondicaoSelecionados,
+                                onDelete = { confirmarExclusao = "selecionadas" },
+                            )
+                        } else {
+                            FilterBar(
+                                state = state,
+                                onSearch = viewModel::buscar,
+                                onLanguage = viewModel::filtrarIdioma,
+                                onCollection = viewModel::filtrarColecao,
+                                onGrouping = viewModel::agrupar,
+                                onClear = viewModel::limparFiltros,
+                                onSelectMode = viewModel::alternarModoSelecao,
+                            )
+                        }
+                    }
+                }
             }
-            items(secao.itens, key = { it.id }) { item ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = { onOpenDetail(item.id) })
-                        .padding(bottom = 8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        AsyncImage(
-                            model = item.imagemUri,
-                            contentDescription = "Miniatura da carta ${item.nome}",
-                            modifier = Modifier.size(72.dp),
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(item.nome, style = MaterialTheme.typography.titleSmall)
-                            Text(item.numeroColecao.ifBlank { "Número/coleção não identificado" })
-                            Text("Quantidade: ${item.quantidade}")
+
+            if (state.filtros.tab == InventoryTab.NAO_IDENTIFICADAS && state.idsVisiveis.isNotEmpty() && !state.selecionando) {
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Cartas que o app não reconheceu ficam separadas aqui. Reprocesse depois de " +
+                                    "sincronizar o catálogo, ou exclua as fotos ruins.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                BadgeConfianca(item.indicador)
-                                Text("${item.confianca}%")
+                                Button(onClick = viewModel::reprocessarTodasNaoIdentificadas, enabled = !state.processando) {
+                                    Text("Reprocessar todas")
+                                }
+                                OutlinedButton(onClick = { confirmarExclusao = "nao_identificadas" }, enabled = !state.processando) {
+                                    Text("Excluir todas")
+                                }
                             }
                         }
                     }
+                }
+            }
+
+            if (state.secoes.isEmpty()) {
+                item {
+                    Text(
+                        state.mensagemVazia,
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.padding(vertical = 32.dp),
+                    )
+                }
+            }
+
+            state.secoes.forEach { secao ->
+                if (secao.nomeLote.isNotEmpty()) {
+                    item(key = "header:${secao.batchId}") {
+                        Text(
+                            text = "${secao.nomeLote} (${secao.itens.size})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+                items(secao.itens, key = { it.id }) { item ->
+                    InventoryItemRow(
+                        item = item,
+                        selecionando = state.selecionando,
+                        selecionado = item.id in state.selecionados,
+                        onClick = {
+                            if (state.selecionando) viewModel.alternarItem(item.id) else onOpenDetail(item.id)
+                        },
+                        onLongClick = { viewModel.alternarItem(item.id) },
+                    )
+                }
+            }
+        }
+
+        SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
+    }
+
+    confirmarExclusao?.let { alvo ->
+        val quantidade = if (alvo == "selecionadas") state.selecionados.size else state.idsVisiveis.size
+        AlertDialog(
+            onDismissRequest = { confirmarExclusao = null },
+            title = { Text("Excluir $quantidade carta(s)?") },
+            text = { Text("Os itens saem do inventário. Esta ação não pode ser desfeita.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarExclusao = null
+                    if (alvo == "selecionadas") viewModel.excluirSelecionados() else viewModel.excluirTodasNaoIdentificadas()
+                }) { Text("Excluir") }
+            },
+            dismissButton = { TextButton(onClick = { confirmarExclusao = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
+private fun InventoryTabs(state: InventoryUiState, onSelect: (InventoryTab) -> Unit) {
+    val tabs = InventoryTab.entries
+    ScrollableTabRow(
+        selectedTabIndex = tabs.indexOf(state.filtros.tab),
+        edgePadding = 0.dp,
+    ) {
+        tabs.forEach { tab ->
+            Tab(
+                selected = tab == state.filtros.tab,
+                onClick = { onSelect(tab) },
+                text = { Text("${tab.label} (${state.contagemPorAba[tab] ?: 0})") },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterBar(
+    state: InventoryUiState,
+    onSearch: (String) -> Unit,
+    onLanguage: (String?) -> Unit,
+    onCollection: (String?) -> Unit,
+    onGrouping: (InventoryGrouping) -> Unit,
+    onClear: () -> Unit,
+    onSelectMode: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = state.filtros.busca,
+                onValueChange = onSearch,
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                placeholder = { Text("Nome, número ou SKU") },
+            )
+            IconButton(onClick = onSelectMode) {
+                Icon(Icons.Filled.Checklist, contentDescription = "Selecionar cartas")
+            }
+        }
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DropdownChip(
+                label = state.filtros.idioma ?: "Idioma",
+                active = state.filtros.idioma != null,
+                options = listOf<String?>(null) + state.idiomasDisponiveis,
+                optionLabel = { it ?: "Todos os idiomas" },
+                onSelect = onLanguage,
+            )
+            DropdownChip(
+                label = state.filtros.colecao ?: "Coleção",
+                active = state.filtros.colecao != null,
+                options = listOf<String?>(null) + state.colecoesDisponiveis,
+                optionLabel = { it ?: "Todas as coleções" },
+                onSelect = onCollection,
+            )
+            DropdownChip(
+                label = "Agrupar: ${state.filtros.agrupamento.label}",
+                active = false,
+                options = InventoryGrouping.entries.toList(),
+                optionLabel = { it.label },
+                onSelect = onGrouping,
+            )
+            if (state.filtros.idioma != null || state.filtros.colecao != null || state.filtros.busca.isNotBlank()) {
+                AssistChip(onClick = onClear, label = { Text("Limpar filtros") })
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> DropdownChip(
+    label: String,
+    active: Boolean,
+    options: List<T>,
+    optionLabel: (T) -> String,
+    onSelect: (T) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = active,
+            onClick = { open = true },
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel(option)) },
+                    onClick = {
+                        open = false
+                        onSelect(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionBar(
+    state: InventoryUiState,
+    onSelectAll: () -> Unit,
+    onClose: () -> Unit,
+    onMarkReviewed: () -> Unit,
+    onReprocess: () -> Unit,
+    onCondition: (Condition) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var conditionMenu by remember { mutableStateOf(false) }
+    val enabled = state.selecionados.isNotEmpty() && !state.processando
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "Sair da seleção") }
+                Text("${state.selecionados.size} selecionada(s)", modifier = Modifier.weight(1f))
+                TextButton(onClick = onSelectAll) {
+                    val all = state.idsVisiveis.isNotEmpty() && state.selecionados.containsAll(state.idsVisiveis)
+                    Text(if (all) "Desmarcar todas" else "Selecionar todas")
+                }
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AssistChip(onClick = onMarkReviewed, enabled = enabled, label = { Text("Marcar revisadas") },
+                    leadingIcon = { Icon(Icons.Filled.DoneAll, contentDescription = null) })
+                Box {
+                    AssistChip(onClick = { conditionMenu = true }, enabled = enabled, label = { Text("Condição") },
+                        leadingIcon = { Icon(Icons.Filled.Tune, contentDescription = null) })
+                    DropdownMenu(expanded = conditionMenu, onDismissRequest = { conditionMenu = false }) {
+                        Condition.entries.forEach { condition ->
+                            DropdownMenuItem(
+                                text = { Text(condition.name) },
+                                onClick = {
+                                    conditionMenu = false
+                                    onCondition(condition)
+                                },
+                            )
+                        }
+                    }
+                }
+                AssistChip(onClick = onReprocess, enabled = enabled, label = { Text("Reprocessar") },
+                    leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) })
+                AssistChip(onClick = onDelete, enabled = enabled, label = { Text("Excluir") },
+                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun InventoryItemRow(
+    item: InventoryCardListItem,
+    selecionando: Boolean,
+    selecionado: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        colors = if (selecionado) {
+            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+        } else {
+            CardDefaults.cardColors()
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selecionando) {
+                Checkbox(checked = selecionado, onCheckedChange = { onClick() })
+            }
+            AsyncImage(
+                model = item.imagemUri,
+                contentDescription = "Miniatura da carta ${item.nome}",
+                modifier = Modifier.size(64.dp),
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(item.nome, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    item.numeroColecao.ifBlank { "Número/coleção não identificado" },
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BadgeConfianca(item.indicador)
+                    Text("${item.confianca}% · ${item.idioma} · ×${item.quantidade}", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -263,119 +570,157 @@ fun QuickReviewRoute(
     }
 
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { padding ->
-        if (state.carregando) {
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(padding),
+        when {
+            state.carregando -> Box(
+                modifier = modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center,
-            ) {
-                Text("Carregando revisão rápida...")
-            }
-            return@Scaffold
-        }
+            ) { Text("Carregando revisão rápida...") }
 
-        if (state.finalizado) {
-            Column(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(16.dp),
+            state.finalizado || state.fila.isEmpty() -> Column(
+                modifier = modifier.fillMaxSize().padding(padding).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("Revisão finalizada", style = MaterialTheme.typography.headlineSmall)
                 Text("Confirmadas: ${state.confirmados}")
-                Text("Permaneceram pendentes: ${state.pulados}")
-                Text("Total processado: ${state.total}")
+                Text("Enviadas para edição manual: ${state.pulados}")
             }
-            return@Scaffold
-        }
 
-        val item = state.itemAtual
-        if (item == null) {
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Sem itens pendentes para revisar")
-            }
-            return@Scaffold
+            else -> ReviewCarousel(
+                state = state,
+                modifier = modifier.fillMaxSize().padding(padding),
+                onPage = viewModel::irPara,
+                onConfirm = viewModel::confirmarCandidato,
+                onEdit = { itemId ->
+                    onOpenDetail(itemId)
+                    viewModel.rejeitarTodosEEditarManual()
+                },
+                onNext = viewModel::pular,
+            )
         }
+    }
+}
 
-        LazyColumn(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+/**
+ * Carrossel: a carta atual no centro e as vizinhas menores nas laterais (toque ou deslize para
+ * navegar). Embaixo, as candidatas do catálogo — um toque confirma.
+ */
+@Composable
+private fun ReviewCarousel(
+    state: QuickReviewUiState,
+    modifier: Modifier,
+    onPage: (Int) -> Unit,
+    onConfirm: (CandidatoRapidoUi) -> Unit,
+    onEdit: (String) -> Unit,
+    onNext: () -> Unit,
+) {
+    val pagerState = rememberPagerState(initialPage = state.posicaoFila) { state.fila.size }
+    val scope = rememberCoroutineScope()
+
+    // Usuário deslizou -> ViewModel; ViewModel mudou (item resolvido) -> carrossel.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { page -> onPage(page) }
+    }
+    LaunchedEffect(state.posicaoFila, state.fila.size) {
+        if (state.posicaoFila in 0 until state.fila.size && pagerState.currentPage != state.posicaoFila) {
+            pagerState.animateScrollToPage(state.posicaoFila)
+        }
+    }
+
+    val atual = state.itemAtual
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            item {
-                Text(
-                    text = "${state.indiceAtual + 1} de ${state.total}",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-            item {
-                AsyncImage(
-                    model = item.imagemUri,
-                    contentDescription = "Imagem da carta em revisão ${item.nome}",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp),
-                )
-            }
-            item {
-                Text(item.nome, style = MaterialTheme.typography.titleLarge)
-                Text(item.numeroColecao)
-            }
-            item {
-                Text("Candidatos sugeridos", style = MaterialTheme.typography.titleMedium)
-            }
-            items(state.candidatos, key = { it.tcgdexId }) { candidato ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.confirmarCandidato(candidato) },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        AsyncImage(
-                            model = candidato.imagemUrl,
-                            contentDescription = "Imagem do candidato ${candidato.nome}",
-                            modifier = Modifier.size(64.dp),
-                        )
-                        Column {
-                            Text(candidato.nome, fontWeight = FontWeight.SemiBold)
-                            Text(candidato.numeroColecao)
-                            candidato.raridade?.let { Text(it) }
+            Text(
+                "${state.posicaoFila + 1} de ${state.fila.size} pendentes",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Text("✓ ${state.confirmados}", style = MaterialTheme.typography.titleMedium)
+        }
+
+        HorizontalPager(
+            state = pagerState,
+            contentPadding = PaddingValues(horizontal = 72.dp),
+            pageSpacing = 12.dp,
+            modifier = Modifier.fillMaxWidth().height(320.dp),
+            key = { page -> state.fila[page].id },
+        ) { page ->
+            val item = state.fila[page]
+            val offset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
+            val scale = 1f - 0.18f * offset.coerceIn(0f, 1f)
+            Card(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = 1f - 0.45f * offset.coerceIn(0f, 1f)
+                    }
+                    .clickable { scope.launch { pagerState.animateScrollToPage(page) } },
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    AsyncImage(
+                        model = item.imagemUri,
+                        contentDescription = "Foto da carta ${item.nome}",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            BadgeConfianca(item.indicador)
+                            Text("${item.confianca}%", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
             }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(
-                        onClick = {
-                            onOpenDetail(item.id)
-                            viewModel.rejeitarTodosEEditarManual()
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Rejeitar e editar")
-                    }
-                    OutlinedButton(
-                        onClick = viewModel::pular,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("Pular")
+        }
+
+        if (atual != null) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Text(atual.nome, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(atual.numeroColecao.ifBlank { "Sem número/coleção" }, style = MaterialTheme.typography.bodyMedium)
+            }
+            Text(
+                if (state.candidatos.isEmpty()) "Nenhuma candidata — edite manualmente" else "Toque na carta certa para confirmar",
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                items(state.candidatos, key = { it.tcgdexId }) { candidato ->
+                    Card(modifier = Modifier.width(120.dp).clickable { onConfirm(candidato) }) {
+                        Column(modifier = Modifier.padding(6.dp)) {
+                            AsyncImage(
+                                model = candidato.imagemUrl,
+                                contentDescription = "Candidata ${candidato.nome}",
+                                modifier = Modifier.fillMaxWidth().aspectRatio(63f / 88f),
+                            )
+                            Text(candidato.nome, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                listOfNotNull(candidato.numeroColecao.ifBlank { null }, candidato.colecao).joinToString(" · "),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            ) {
+                OutlinedButton(onClick = { onEdit(atual.id) }, modifier = Modifier.weight(1f)) { Text("Nenhuma — editar") }
+                Button(
+                    onClick = onNext,
+                    enabled = state.posicaoFila + 1 < state.fila.size,
+                    modifier = Modifier.weight(1f),
+                ) { Text("Próxima ›") }
             }
         }
     }

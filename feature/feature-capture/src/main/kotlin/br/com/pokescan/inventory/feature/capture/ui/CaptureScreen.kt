@@ -1,5 +1,9 @@
 package br.com.pokescan.inventory.feature.capture.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.selection.toggleable
@@ -59,9 +63,9 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import br.com.pokescan.inventory.feature.capture.burst.BurstCaptureDebouncer
 import br.com.pokescan.inventory.feature.capture.camera.CameraCaptureController
-import br.com.pokescan.inventory.feature.capture.camera.LuminanceStabilityDetector
+import br.com.pokescan.inventory.feature.capture.camera.BurstCaptureGate
+import br.com.pokescan.inventory.feature.capture.camera.CardPresenceDetector
 import br.com.pokescan.inventory.feature.capture.overlay.OverlayFrameCalculator
 import kotlinx.coroutines.launch
 
@@ -75,12 +79,17 @@ fun CaptureRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
-    val detector = remember { LuminanceStabilityDetector() }
-    val debouncer = remember(state.burstIntervalMs) { BurstCaptureDebouncer(state.burstIntervalMs) }
+    val presenceDetector = remember { CardPresenceDetector() }
+    val burstGate = remember { BurstCaptureGate(minIntervalMs = state.burstIntervalMs) }
     val cameraController = remember { CameraCaptureController(context) }
     val previewView = remember { PreviewView(context) }
-    // O callback de luminância vive enquanto a câmera estiver ligada: lê o estado mais recente.
+    // O callback dos quadros vive enquanto a câmera estiver ligada: lê o estado mais recente.
     val burstEnabled by rememberUpdatedState(state.burstEnabled)
+    var cardDetected by remember { mutableStateOf(false) }
+
+    // Feedback de captura: piscada branca curta + vibração leve (sem custo na câmera).
+    val flash = remember { Animatable(0f) }
+    val haptics = LocalHapticFeedback.current
 
     DisposableEffect(cameraController) {
         onDispose { cameraController.release() }
@@ -90,7 +99,14 @@ fun CaptureRoute(
         scope.launch {
             val batchId = viewModel.obtainOrCreateCameraBatchId()
             cameraController.capture(batchId)
-                .onSuccess { uri -> viewModel.onCapturedFromCamera(batchId, uri) }
+                .onSuccess { uri ->
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    launch {
+                        flash.snapTo(0.65f)
+                        flash.animateTo(0f, tween(durationMillis = 180))
+                    }
+                    viewModel.onCapturedFromCamera(batchId, uri)
+                }
                 .onFailure(viewModel::onCaptureFailed)
         }
     }
@@ -147,9 +163,13 @@ fun CaptureRoute(
     LaunchedEffect(state.cameraPermissionGranted, lifecycleOwner) {
         if (!state.cameraPermissionGranted) return@LaunchedEffect
         runCatching {
-            cameraController.bind(lifecycleOwner, previewView) { luma ->
-                val stable = detector.update(luma)
-                if (burstEnabled && debouncer.shouldCapture(System.currentTimeMillis(), stable)) {
+            cameraController.bind(lifecycleOwner, previewView) { frame ->
+                val presence = presenceDetector.analyze(frame)
+                if (presence.cardPresent != cardDetected) cardDetected = presence.cardPresent
+                if (!burstEnabled) {
+                    burstGate.reset()
+                } else if (burstGate.onFrame(presence, System.currentTimeMillis())) {
+                    // Disparo contínuo: só com carta na moldura, parada, e uma foto por carta.
                     captureOnce()
                 }
             }
@@ -173,7 +193,13 @@ fun CaptureRoute(
         ) {
             if (state.cameraPermissionGranted) {
                 AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
-                CaptureOverlay(Modifier.fillMaxSize())
+                CaptureOverlay(cardDetected = cardDetected, modifier = Modifier.fillMaxSize())
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = flash.value }
+                        .background(Color.White),
+                )
             } else {
                 CameraPermissionPrompt(
                     denied = cameraPermissionDenied,
@@ -200,7 +226,18 @@ fun CaptureRoute(
                 onValueChange = viewModel::setBurstEnabled,
             ),
         ) {
-            Text("Disparo contínuo", color = Color.White)
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Disparo contínuo", color = Color.White)
+                Text(
+                    text = when {
+                        !state.burstEnabled -> "Desligado: use o botão Capturar"
+                        cardDetected -> "Carta detectada — segure parado"
+                        else -> "Aguardando uma carta na moldura"
+                    },
+                    color = Color.White.copy(alpha = 0.75f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
             Switch(checked = state.burstEnabled, onCheckedChange = null)
         }
 
@@ -280,7 +317,7 @@ private fun CameraPermissionPrompt(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CaptureOverlay(modifier: Modifier = Modifier) {
+private fun CaptureOverlay(cardDetected: Boolean, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     // Só os insets ainda não consumidos: o Scaffold da navegação já aplicou as barras do sistema.
     var consumed by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
@@ -316,7 +353,8 @@ private fun CaptureOverlay(modifier: Modifier = Modifier) {
                 blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
             )
 
-            val guideColor = Color(0xFFE6FF6A)
+            // Verde quando há carta na moldura; amarelo enquanto aguarda.
+            val guideColor = if (cardDetected) Color(0xFF4CFF7A) else Color(0xFFE6FF6A)
             val corner = width * 0.08f
             val stroke = 4.dp.toPx()
             // canto superior esquerdo

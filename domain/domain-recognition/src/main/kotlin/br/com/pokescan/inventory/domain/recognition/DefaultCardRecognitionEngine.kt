@@ -6,6 +6,7 @@ import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.domain.recognition.model.Candidate
 import br.com.pokescan.inventory.domain.recognition.model.CandidateSource
 import br.com.pokescan.inventory.domain.recognition.model.CatalogCardCandidate
+import br.com.pokescan.inventory.domain.recognition.model.OcrFields
 import br.com.pokescan.inventory.domain.recognition.model.RecognitionInput
 import br.com.pokescan.inventory.domain.recognition.model.RecognitionResult
 import javax.inject.Inject
@@ -45,8 +46,24 @@ class DefaultCardRecognitionEngine @Inject constructor(
         val fields = ocrExtractor.extract(cropped, input.language)
         timings["ocr"] = clockProvider.now() - ocrStart
 
+        // Carta com idioma impresso no rodapé (ex.: "CRI EN 041/086") é procurada no catálogo
+        // daquele idioma, se ele estiver no aparelho; senão, no idioma configurado.
+        var language = fields.languageCode?.takeIf { it in input.availableLanguages } ?: input.language
+
         val candidatesStart = clockProvider.now()
-        val rawCandidates = catalog.findCandidates(fields, input.language)
+        var rawCandidates = catalog.findCandidates(fields, language)
+        // Sigla lida mas a coleção não está no catálogo escolhido (idioma do rodapé ilegível, ou
+        // catálogo ainda sincronizando): tenta os outros catálogos baixados.
+        if (rawCandidates.isEmpty() && (fields.setCode != null || fields.footerMatched)) {
+            for (other in input.availableLanguages - language) {
+                val found = catalog.findCandidates(fields, other)
+                if (found.isNotEmpty()) {
+                    rawCandidates = found
+                    language = other
+                    break
+                }
+            }
+        }
         timings["candidate_lookup"] = clockProvider.now() - candidatesStart
 
         if (rawCandidates.isEmpty()) {
@@ -57,6 +74,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
                 ocrFields = fields,
                 reviewStatus = ReviewStatus.UNIDENTIFIED,
                 stageTimingsMs = timings,
+                language = language,
             )
         }
 
@@ -67,7 +85,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
             fields = fields,
             resolvedSetId = resolvedSetId,
             croppedBytes = cropped.bytes,
-            language = input.language,
+            language = language,
         )
         timings["visual_tiebreak"] = clockProvider.now() - rankingStart
 
@@ -112,6 +130,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
             ocrFields = fields,
             reviewStatus = status,
             stageTimingsMs = timings,
+            language = language,
         )
     }
 
@@ -125,7 +144,11 @@ class DefaultCardRecognitionEngine @Inject constructor(
         val queryEmbedding = runCatchingCancellable { visualEmbedder.embed(croppedBytes) }.getOrNull()
 
         return candidates.map { candidate ->
-            val ocrScore = computeOcrScore(candidate, fields, resolvedSetId)
+            val ocrScore = if (footerConfirms(candidate, fields, resolvedSetId)) {
+                1.0 // sigla + número (+ total) impressos batem com o catálogo: identificação direta
+            } else {
+                computeOcrScore(candidate, fields, resolvedSetId)
+            }
             val visualScore = computeVisualScore(
                 queryEmbedding = queryEmbedding,
                 tcgdexId = candidate.tcgdexId,
@@ -180,7 +203,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
     ): Double {
         val numberScore = when {
             fields.cardNumber.isNullOrBlank() -> 0.4
-            normalizeCardNumber(fields.cardNumber) == normalizeCardNumber(candidate.localId) -> 1.0
+            stripZeros(normalizeCardNumber(fields.cardNumber)) == stripZeros(normalizeCardNumber(candidate.localId)) -> 1.0
             else -> 0.0
         }
         val setScore = when {
@@ -198,6 +221,19 @@ class DefaultCardRecognitionEngine @Inject constructor(
         }
         return ((numberScore * 0.45) + (setScore * 0.30) + (nameScore * 0.25)).coerceIn(0.0, 1.0)
     }
+
+    /** Rodapé lido inteiro e coerente com a carta: mesma coleção, número e (se lido) total impresso. */
+    private fun footerConfirms(candidate: CatalogCardCandidate, fields: OcrFields, resolvedSetId: String?): Boolean {
+        if (!fields.footerMatched || resolvedSetId == null || !resolvedSetId.equals(candidate.setId, ignoreCase = true)) {
+            return false
+        }
+        val number = fields.cardNumber ?: return false
+        if (stripZeros(normalizeCardNumber(number)) != stripZeros(normalizeCardNumber(candidate.localId))) return false
+        val total = fields.cardTotal?.toIntOrNull()
+        return total == null || candidate.printedTotal == null || total == candidate.printedTotal
+    }
+
+    private fun stripZeros(value: String): String = value.trimStart('0').ifEmpty { "0" }
 
     private fun normalizeCardNumber(value: String?): String =
         value.orEmpty().uppercase().replace(" ", "").replace("-", "")

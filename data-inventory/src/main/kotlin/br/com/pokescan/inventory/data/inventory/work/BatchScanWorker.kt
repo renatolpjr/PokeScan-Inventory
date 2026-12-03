@@ -139,8 +139,12 @@ class BatchScanWorker @AssistedInject constructor(
         languageName: String,
     ) {
         val stage = recognitionStage.recognize(entry.uri, batchId)
+        // O idioma da carta pode vir do rodapé (ex.: carta inglesa com o app em português).
+        val cardLanguage = stage.language ?: catalogLanguage
+        val cardLanguageCode = if (stage.language != null) CatalogLanguages.skuCode(cardLanguage) else languageCode
+        val cardLanguageName = if (stage.language != null) CatalogLanguages.displayName(cardLanguage) else languageName
         val identifiedId = stage.tcgdexId
-        val catalogCard = identifiedId?.let { upsertScannedCardUseCase.findCatalogCard(it, catalogLanguage) }
+        val catalogCard = identifiedId?.let { upsertScannedCardUseCase.findCatalogCard(it, cardLanguage) }
         val autoApproved = identifiedId != null && stage.reviewStatus == ReviewStatus.AUTO_APPROVED
 
         // Só cartas aprovadas automaticamente usam o SKU determinístico (e somam estoque).
@@ -153,7 +157,7 @@ class BatchScanWorker @AssistedInject constructor(
         }
         val sku = buildSkuUseCase.execute(
             tcgdexId = skuSourceId,
-            languageCode = languageCode,
+            languageCode = cardLanguageCode,
             cardVersion = catalogSettings.defaultCardVersion,
             condition = catalogSettings.defaultCondition,
             skuManuallyEdited = false,
@@ -171,8 +175,8 @@ class BatchScanWorker @AssistedInject constructor(
                 cardNumber = catalogCard?.numero,
                 rarity = catalogCard?.raridade,
                 tcgdexImageUrl = catalogCard?.imagemUrl,
-                language = languageName,
-                languageCode = languageCode,
+                language = cardLanguageName,
+                languageCode = cardLanguageCode,
                 cardVersion = catalogSettings.defaultCardVersion,
                 condition = catalogSettings.defaultCondition,
                 stock = 1,

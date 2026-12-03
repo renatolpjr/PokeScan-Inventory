@@ -19,6 +19,8 @@ data class InventoryCardListItem(
     val confianca: Int,
     val indicador: IndicadorConfianca,
     val reviewStatus: ReviewStatus,
+    val idioma: String = "",
+    val sku: String = "",
 )
 
 data class InventoryBatchSection(
@@ -27,11 +29,44 @@ data class InventoryBatchSection(
     val itens: List<InventoryCardListItem>,
 )
 
+/** Abas do inventário por situação do reconhecimento. */
+enum class InventoryTab(val label: String) {
+    PRONTAS("Prontas"),
+    REVISAR("Revisar"),
+    NAO_IDENTIFICADAS("Não identificadas"),
+    TODAS("Todas"),
+}
+
+enum class InventoryGrouping(val label: String) {
+    LOTE("Lote"),
+    COLECAO("Coleção"),
+    IDIOMA("Idioma"),
+    NENHUM("Sem grupo"),
+}
+
+data class InventoryFilters(
+    val tab: InventoryTab = InventoryTab.PRONTAS,
+    val busca: String = "",
+    val idioma: String? = null,
+    val colecao: String? = null,
+    val agrupamento: InventoryGrouping = InventoryGrouping.LOTE,
+)
+
 data class InventoryUiState(
     val carregando: Boolean = true,
     val secoes: List<InventoryBatchSection> = emptyList(),
     val totalCartas: Int = 0,
     val totalPendentesRevisao: Int = 0,
+    val contagemPorAba: Map<InventoryTab, Int> = emptyMap(),
+    val filtros: InventoryFilters = InventoryFilters(),
+    val idiomasDisponiveis: List<String> = emptyList(),
+    val colecoesDisponiveis: List<String> = emptyList(),
+    /** Modo de seleção ligado (checkboxes visíveis). */
+    val selecionando: Boolean = false,
+    val selecionados: Set<String> = emptySet(),
+    /** Ids visíveis com os filtros atuais (para "selecionar todas"). */
+    val idsVisiveis: List<String> = emptyList(),
+    val processando: Boolean = false,
     val mensagemVazia: String = "Nenhuma carta registrada ainda. Capture ou importe imagens para começar.",
 )
 
@@ -56,6 +91,10 @@ data class CardDetailUiState(
 
 data class QuickReviewUiState(
     val carregando: Boolean = true,
+    /** Itens ainda pendentes nesta sessão, na ordem do carrossel. */
+    val fila: List<InventoryCardListItem> = emptyList(),
+    /** Posição do item atual dentro de [fila] (página do carrossel). */
+    val posicaoFila: Int = 0,
     val itemAtual: InventoryCardListItem? = null,
     val candidatos: List<CandidatoRapidoUi> = emptyList(),
     val indiceAtual: Int = 0,

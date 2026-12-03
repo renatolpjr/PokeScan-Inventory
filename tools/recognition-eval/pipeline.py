@@ -55,6 +55,7 @@ class Variant:
     printed_codes: dict[str, str]
     pt_hp_label: bool = False  # aceita "PS" (cartas em português)
     smart_lookup: bool = False  # nome sem estágio, número/total e nome+número na busca
+    roi: bool = False  # extração por regiões (rodapé primeiro), recorte robusto
 
 
 @dataclass
@@ -102,7 +103,7 @@ def _warp_destination(ordered: np.ndarray) -> tuple[int, int]:
     return max(1, round(width)), max(1, round(height))
 
 
-def preprocess(bgr: np.ndarray) -> tuple[np.ndarray, str]:
+def preprocess(bgr: np.ndarray, robust: bool = False) -> tuple[np.ndarray, str]:
     h, w = bgr.shape[:2]
     longest = max(h, w)
     sample = 1
@@ -137,6 +138,16 @@ def preprocess(bgr: np.ndarray) -> tuple[np.ndarray, str]:
             warped = cv2.warpPerspective(bgr, matrix, (dw, dh))
             return _jpeg_roundtrip(warped), "OPENCV_WARP"
 
+    if robust:
+        rect = _min_area_rect_card(edges, img_w, img_h)
+        if rect is not None:
+            ordered = _order_vertices(rect)
+            if ordered is not None:
+                dw, dh = _warp_destination(ordered)
+                dst = np.array([[0, 0], [dw - 1, 0], [dw - 1, dh - 1], [0, dh - 1]], dtype=np.float32)
+                warped = cv2.warpPerspective(bgr, cv2.getPerspectiveTransform(ordered, dst), (dw, dh))
+                return _jpeg_roundtrip(warped), "OPENCV_RECT"
+
     # Fallback: crop central na proporção da carta.
     ratio = img_w / img_h
     if ratio > CARD_RATIO:
@@ -145,6 +156,25 @@ def preprocess(bgr: np.ndarray) -> tuple[np.ndarray, str]:
         cw, ch = img_w, round(img_w / CARD_RATIO)
     left, top = max(0, (img_w - cw) // 2), max(0, (img_h - ch) // 2)
     return _jpeg_roundtrip(bgr[top:top + ch, left:left + cw]), "CENTER_CROP"
+
+
+def _min_area_rect_card(edges: np.ndarray, img_w: int, img_h: int) -> np.ndarray | None:
+    """Sem quadrilátero perfeito (dedos, capinha, cantos arredondados): usa o retângulo mínimo
+    do maior contorno, se ele tiver área e proporção de carta (63:88 ± 15%)."""
+    closed = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    contours, _ = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    best, best_area = None, 0.0
+    for contour in contours:
+        (cx, cy), (rw, rh), angle = cv2.minAreaRect(contour)
+        if rw <= 0 or rh <= 0:
+            continue
+        area = rw * rh
+        ratio = min(rw, rh) / max(rw, rh)
+        if area < img_w * img_h * 0.25 or abs(ratio - CARD_RATIO) > 0.15 * CARD_RATIO:
+            continue
+        if area > best_area:
+            best_area, best = area, cv2.boxPoints(((cx, cy), (rw, rh), angle)).astype(np.float32)
+    return best
 
 
 def _jpeg_roundtrip(img: np.ndarray) -> np.ndarray:
@@ -160,12 +190,22 @@ class Ocr:
         self.engine = RapidOCR()
 
     def read(self, bgr: np.ndarray) -> str:
+        return self.read_with_lines(bgr)[0]
+
+    def read_with_lines(self, bgr: np.ndarray):
+        """Texto corrido + linhas [(texto, x_centro, y_centro, altura)] normalizadas na imagem."""
         result, _ = self.engine(bgr)
         if not result:
-            return ""
+            return "", []
+        h, w = bgr.shape[:2]
         # ML Kit devolve blocos em ordem de leitura; aqui: de cima para baixo, esquerda->direita.
-        lines = sorted(result, key=lambda r: (round(r[0][0][1] / 12), r[0][0][0]))
-        return "\n".join(r[1] for r in lines)
+        ordered = sorted(result, key=lambda r: (round(r[0][0][1] / 12), r[0][0][0]))
+        lines = []
+        for box, text, _score in ordered:
+            xs = [p[0] for p in box]
+            ys = [p[1] for p in box]
+            lines.append((text, (min(xs) + max(xs)) / 2 / w, (min(ys) + max(ys)) / 2 / h, (max(ys) - min(ys)) / h))
+        return "\n".join(r[1] for r in ordered), lines
 
 
 STAGE_PREFIX = re.compile(
@@ -383,22 +423,23 @@ class Analysis:
     text: str
     query_embedding: np.ndarray
     timings_ms: dict[str, float]
+    lines: list = field(default_factory=list)
 
 
-def analyze(photo_bgr: np.ndarray, ocr: Ocr, embedder: Embedder) -> Analysis:
+def analyze(photo_bgr: np.ndarray, ocr: Ocr, embedder: Embedder, robust: bool = False) -> Analysis:
     import time
 
     timings: dict[str, float] = {}
     t0 = time.perf_counter()
-    cropped, path = preprocess(photo_bgr)
+    cropped, path = preprocess(photo_bgr, robust=robust)
     timings["preprocess"] = (time.perf_counter() - t0) * 1000
     t0 = time.perf_counter()
-    text = ocr.read(cropped)
+    text, lines = ocr.read_with_lines(cropped)
     timings["ocr"] = (time.perf_counter() - t0) * 1000
     t0 = time.perf_counter()
     query = embedder.embed(cropped)
     timings["embed"] = (time.perf_counter() - t0) * 1000
-    return Analysis(cropped, path, text, query, timings)
+    return Analysis(cropped, path, text, query, timings, lines)
 
 
 def recognize(
@@ -412,9 +453,14 @@ def recognize(
 
     timings = dict(analysis.timings_ms)
     path = analysis.preprocess_path
-    fields = extract_fields(analysis.text, variant)
+    if variant.roi:
+        import roi
 
-    candidates, source = catalog.find_candidates(fields, variant.printed_codes, variant.smart_lookup)
+        fields = roi.extract(analysis.lines, variant)
+        candidates, source = roi.find_candidates(fields, catalog, variant)
+    else:
+        fields = extract_fields(analysis.text, variant)
+        candidates, source = catalog.find_candidates(fields, variant.printed_codes, variant.smart_lookup)
     if not candidates:
         return Result(None, 0, "UNIDENTIFIED", [], fields, path, source, timings)
 
@@ -424,6 +470,11 @@ def recognize(
     ranked = []
     for card in candidates:
         o = ocr_score(card, fields, resolved)
+        if variant.roi:
+            import roi
+
+            if roi.footer_confirms(card, fields, resolved):
+                o = 1.0  # sigla + número (+ total) impressos batem: identificação direta
         ref = reference_image(card)
         if ref is not None:
             similarity = float(np.dot(query, embedder.embed_cached(card["id"], ref)))

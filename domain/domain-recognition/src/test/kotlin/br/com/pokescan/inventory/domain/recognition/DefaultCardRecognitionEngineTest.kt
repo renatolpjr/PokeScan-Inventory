@@ -90,6 +90,53 @@ class DefaultCardRecognitionEngineTest {
         assertThat(result.confidenceScore).isAtLeast(85)
     }
 
+    @Test
+    fun `rodape com idioma usa o catalogo dele e confirma a carta direto`() = runTest {
+        val requested = mutableListOf<String>()
+        val engine = buildEngine(
+            ocrFields = OcrFields(
+                setCode = "CRI",
+                cardNumber = "041",
+                cardTotal = "086",
+                cardName = "Gourgeist ex",
+                languageCode = "en",
+                footerMatched = true,
+            ),
+            catalogCandidates = listOf(
+                CatalogCardCandidate("me04-041", "Gourgeist ex", "041", "me04", null, null, printedTotal = 86),
+            ),
+            // Foto ruim: o desempate visual sozinho não aprovaria.
+            visualScores = mapOf("me04-041" to 0.3f),
+            printedCodeMap = mapOf("CRI" to "me04"),
+            requestedLanguages = requested,
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b5", language = "pt"))
+
+        assertThat(requested).containsExactly("en")
+        assertThat(result.language).isEqualTo("en")
+        assertThat(result.bestTcgdexId).isEqualTo("me04-041")
+        assertThat(result.reviewStatus).isEqualTo(ReviewStatus.AUTO_APPROVED)
+    }
+
+    @Test
+    fun `idioma do rodape indisponivel comeca pelo configurado e tenta os outros catalogos`() = runTest {
+        val requested = mutableListOf<String>()
+        val engine = buildEngine(
+            ocrFields = OcrFields(setCode = "SVI", cardNumber = "012", languageCode = "fr", footerMatched = true),
+            catalogCandidates = emptyList(),
+            visualScores = emptyMap(),
+            requestedLanguages = requested,
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b6", language = "pt"))
+
+        // "fr" não está no aparelho: começa pelo configurado e, sem achar a coleção, tenta os demais.
+        assertThat(requested.first()).isEqualTo("pt")
+        assertThat(requested).containsExactly("pt", "en", "ja", "zh-tw")
+        assertThat(result.reviewStatus).isEqualTo(ReviewStatus.UNIDENTIFIED)
+    }
+
     private fun buildEngine(
         ocrFields: OcrFields,
         catalogCandidates: List<CatalogCardCandidate>,
@@ -99,6 +146,7 @@ class DefaultCardRecognitionEngineTest {
         fallbackProvider: RecordingFallbackProvider = RecordingFallbackProvider(),
         fallbackConfigured: Boolean = false,
         printedCodeMap: Map<String, String> = emptyMap(),
+        requestedLanguages: MutableList<String> = mutableListOf(),
     ): DefaultCardRecognitionEngine {
         val provider = object : VisionFallbackProvider {
             override val id: String = "test"
@@ -124,8 +172,10 @@ class DefaultCardRecognitionEngineTest {
                 override suspend fun extract(image: CroppedCardImage, language: String): OcrFields = ocrFields
             },
             catalog = object : CandidateCatalog {
-                override suspend fun findCandidates(fields: OcrFields, language: String): List<CatalogCardCandidate> =
-                    catalogCandidates
+                override suspend fun findCandidates(fields: OcrFields, language: String): List<CatalogCardCandidate> {
+                    requestedLanguages += language
+                    return catalogCandidates
+                }
 
                 override suspend fun resolveSetId(printedCode: String?): String? = printedCodeMap[printedCode]
             },
