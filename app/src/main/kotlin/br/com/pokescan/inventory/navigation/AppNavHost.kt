@@ -96,7 +96,9 @@ fun PokeScanAppRoot() {
             composable<InventarioRoute> {
                 InventoryRoute(
                     onOpenDetail = { navController.navigate(DetalheRoute(itemId = it)) },
-                    onOpenQuickReview = { navController.navigate(RevisaoRoute) { launchSingleTop = true } },
+                    // Revisão é uma aba: abrir como troca de aba (não empilhar sobre o Inventário),
+                    // senão voltar ao Inventário restaurava a pilha "Inventário → Revisão".
+                    onOpenQuickReview = { navController.navigateToTab(RevisaoRoute) },
                 )
             }
             composable<RevisaoRoute> {
@@ -134,18 +136,21 @@ private fun AppBottomBar(navController: NavHostController) {
             val selected = destination?.hierarchy?.any { it.hasRoute(item.routeClass) } == true
             NavigationBarItem(
                 selected = selected,
-                onClick = {
-                    navController.navigate(item.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onClick = { navController.navigateToTab(item.route) },
                 icon = { Icon(item.icon, contentDescription = item.contentDescription) },
                 label = { Text(item.label) },
             )
         }
+    }
+}
+
+/** Troca de aba da barra inferior: cada aba mantém (e restaura) o próprio histórico. */
+private fun NavHostController.navigateToTab(route: Any) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
     }
 }
