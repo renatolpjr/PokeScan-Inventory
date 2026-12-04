@@ -1,20 +1,13 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import br.com.pokescan.inventory.core.model.CardVersion
 import br.com.pokescan.inventory.core.model.Condition
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
 import br.com.pokescan.inventory.domain.inventory.ConfirmItemWithCandidateUseCase
 import br.com.pokescan.inventory.domain.inventory.DeleteInventoryItemUseCase
-import br.com.pokescan.inventory.domain.inventory.GetCardIdentityUseCase
-import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
-import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRepository
-import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRequest
-import br.com.pokescan.inventory.domain.inventory.GetInventoryItemByIdUseCase
 import br.com.pokescan.inventory.domain.inventory.InventoryBulkActionsUseCase
 import br.com.pokescan.inventory.domain.inventory.ListReviewCandidatesUseCase
 import br.com.pokescan.inventory.domain.inventory.MarkItemReviewedUseCase
@@ -26,13 +19,12 @@ import br.com.pokescan.inventory.domain.inventory.UpdateInventoryItemUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,8 +40,8 @@ class InventoryViewModel @Inject constructor(
     private val selecao = MutableStateFlow(SelectionState())
     private val processando = MutableStateFlow(false)
 
-    private val _eventos = MutableSharedFlow<String>()
-    val eventos = _eventos.asSharedFlow()
+    private val _eventos = eventChannel<InventoryEvent>()
+    val eventos = _eventos.receiveAsFlow()
 
     val uiState: StateFlow<InventoryUiState> = combine(
         observeInventoryBatchesUseCase.execute(),
@@ -88,9 +80,32 @@ class InventoryViewModel @Inject constructor(
         )
     }.stateIn(
         scope = viewModelScope,
+        // Eagerly (e não WhileSubscribed): as ações em lote leem uiState.value (ids visíveis e
+        // selecionados), que precisa estar atualizado mesmo entre recomposições.
         started = SharingStarted.Eagerly,
         initialValue = InventoryUiState(),
     )
+
+    fun onAction(action: InventoryAction) {
+        when (action) {
+            is InventoryAction.SelecionarAba -> selecionarAba(action.tab)
+            is InventoryAction.Buscar -> buscar(action.texto)
+            is InventoryAction.FiltrarIdioma -> filtrarIdioma(action.idioma)
+            is InventoryAction.FiltrarColecao -> filtrarColecao(action.colecao)
+            is InventoryAction.Agrupar -> agrupar(action.agrupamento)
+            InventoryAction.LimparFiltros -> limparFiltros()
+            InventoryAction.AlternarModoSelecao -> alternarModoSelecao()
+            InventoryAction.LimparSelecao -> limparSelecao()
+            is InventoryAction.AlternarItem -> alternarItem(action.itemId)
+            InventoryAction.SelecionarTodosVisiveis -> selecionarTodosVisiveis()
+            InventoryAction.MarcarSelecionadosRevisados -> marcarSelecionadosRevisados()
+            InventoryAction.ExcluirSelecionados -> excluirSelecionados()
+            InventoryAction.ReprocessarSelecionados -> reprocessarSelecionados()
+            is InventoryAction.AlterarCondicaoSelecionados -> alterarCondicaoSelecionados(action.condicao)
+            InventoryAction.ReprocessarTodasNaoIdentificadas -> reprocessarTodasNaoIdentificadas()
+            InventoryAction.ExcluirTodasNaoIdentificadas -> excluirTodasNaoIdentificadas()
+        }
+    }
 
     fun selecionarAba(tab: InventoryTab) = filtros.update { it.copy(tab = tab) }.also { limparSelecao() }
     fun buscar(texto: String) = filtros.update { it.copy(busca = texto) }
@@ -141,10 +156,10 @@ class InventoryViewModel @Inject constructor(
             processando.value = false
             resultado.onSuccess { count ->
                 limparSelecao()
-                _eventos.emit("$count carta(s) $acao")
+                _eventos.send(InventoryEvent.Mensagem("$count carta(s) $acao"))
             }.onFailure { error ->
                 if (error is kotlinx.coroutines.CancellationException) throw error
-                _eventos.emit("Falha: ${error.message ?: "erro desconhecido"}")
+                _eventos.send(InventoryEvent.Mensagem("Falha: ${error.message ?: "erro desconhecido"}"))
             }
         }
     }
@@ -222,8 +237,8 @@ class QuickReviewViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(QuickReviewUiState())
     val uiState = _uiState.asStateFlow()
 
-    private val _eventos = MutableSharedFlow<String>()
-    val eventos = _eventos.asSharedFlow()
+    private val _eventos = eventChannel<InventoryEvent>()
+    val eventos = _eventos.receiveAsFlow()
 
     /** Fila atual de pendentes ainda não tratados nesta sessão (sempre refiltrada). */
     private var pendentes: List<ScannedCardItem> = emptyList()
@@ -251,6 +266,17 @@ class QuickReviewViewModel @Inject constructor(
         }
     }
 
+    fun onAction(action: QuickReviewAction) {
+        when (action) {
+            is QuickReviewAction.IrPara -> irPara(action.posicao)
+            is QuickReviewAction.Confirmar -> confirmarCandidato(action.candidato)
+            QuickReviewAction.RejeitarEEditar -> rejeitarTodosEEditarManual()
+            QuickReviewAction.Pular -> pular()
+            QuickReviewAction.ExcluirAtual -> excluirAtual()
+            QuickReviewAction.ReprocessarAtual -> reprocessarAtual()
+        }
+    }
+
     fun confirmarCandidato(candidato: CandidatoRapidoUi) {
         val item = itemAtual() ?: return
         viewModelScope.launch {
@@ -269,7 +295,7 @@ class QuickReviewViewModel @Inject constructor(
             }
             resultado.onFailure { erro ->
                 if (erro is kotlinx.coroutines.CancellationException) throw erro
-                _eventos.emit("Não foi possível confirmar: ${erro.message ?: "erro desconhecido"}")
+                _eventos.send(InventoryEvent.Mensagem("Não foi possível confirmar: ${erro.message ?: "erro desconhecido"}"))
                 return@launch
             }
             _uiState.update { it.copy(confirmados = it.confirmados + 1) }
@@ -282,7 +308,7 @@ class QuickReviewViewModel @Inject constructor(
         viewModelScope.launch {
             updateInventoryItemUseCase.execute(item.copy(reviewStatus = ReviewStatus.NEEDS_REVIEW))
             _uiState.update { it.copy(pulados = it.pulados + 1) }
-            _eventos.emit("Rejeitado. Edite manualmente no detalhe da carta.")
+            _eventos.send(InventoryEvent.Mensagem("Rejeitado. Edite manualmente no detalhe da carta."))
             avancar(item.id)
         }
     }
@@ -294,11 +320,11 @@ class QuickReviewViewModel @Inject constructor(
             val resultado = runCatching { deleteInventoryItemUseCase.execute(item.id) }
             resultado.onFailure { erro ->
                 if (erro is kotlinx.coroutines.CancellationException) throw erro
-                _eventos.emit("Não foi possível excluir: ${erro.message ?: "erro desconhecido"}")
+                _eventos.send(InventoryEvent.Mensagem("Não foi possível excluir: ${erro.message ?: "erro desconhecido"}"))
                 return@launch
             }
             _uiState.update { it.copy(excluidos = it.excluidos + 1) }
-            _eventos.emit(MENSAGEM_EXCLUIDA)
+            _eventos.send(InventoryEvent.CartaRemovida(MENSAGEM_EXCLUIDA))
             avancar(item.id)
         }
     }
@@ -314,7 +340,7 @@ class QuickReviewViewModel @Inject constructor(
         val foto = item.localPhotoUri
         viewModelScope.launch {
             if (foto.isNullOrBlank()) {
-                _eventos.emit("Esta carta não tem foto para reprocessar.")
+                _eventos.send(InventoryEvent.Mensagem("Esta carta não tem foto para reprocessar."))
                 return@launch
             }
             val desde = System.currentTimeMillis() - 2_000L
@@ -322,15 +348,15 @@ class QuickReviewViewModel @Inject constructor(
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 .getOrDefault(0)
             if (enviados == 0) {
-                _eventos.emit("Não foi possível reprocessar esta carta.")
+                _eventos.send(InventoryEvent.Mensagem("Não foi possível reprocessar esta carta."))
                 return@launch
             }
             _uiState.update { it.copy(reprocessados = it.reprocessados + 1) }
-            _eventos.emit("Reprocessando a foto…")
+            _eventos.send(InventoryEvent.Mensagem("Reprocessando a foto…"))
             avancar(item.id)
             val observar = observeInventoryItemsUseCase ?: return@launch
             val novo = aguardarReprocessamento(observar, foto, desde)
-            _eventos.emit(MENSAGEM_REPROCESSADA + descreverReprocessamento(novo))
+            _eventos.send(InventoryEvent.Mensagem(MENSAGEM_REPROCESSADA + descreverReprocessamento(novo)))
         }
     }
 

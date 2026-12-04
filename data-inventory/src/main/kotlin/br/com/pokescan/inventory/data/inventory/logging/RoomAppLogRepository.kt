@@ -1,5 +1,8 @@
 package br.com.pokescan.inventory.data.inventory.logging
 
+import kotlinx.coroutines.CoroutineDispatcher
+import br.com.pokescan.inventory.core.common.PokeScanDispatchers
+import br.com.pokescan.inventory.core.common.Dispatcher
 import android.util.Log
 import br.com.pokescan.inventory.core.common.ClockProvider
 import br.com.pokescan.inventory.core.database.dao.AppLogDao
@@ -10,7 +13,6 @@ import br.com.pokescan.inventory.domain.inventory.logging.AppLogRepository
 import br.com.pokescan.inventory.domain.inventory.logging.LogLevel
 import br.com.pokescan.inventory.domain.inventory.logging.LogType
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -23,6 +25,7 @@ import javax.inject.Singleton
 class RoomAppLogRepository @Inject constructor(
     private val dao: AppLogDao,
     private val clock: ClockProvider,
+    @Dispatcher(PokeScanDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : AppLogRepository {
 
     private val inserts = AtomicInteger(0)
@@ -36,7 +39,7 @@ class RoomAppLogRepository @Inject constructor(
         tcgdexId: String?,
     ) {
         try {
-            withContext(Dispatchers.IO) {
+            withContext(ioDispatcher) {
                 dao.insert(
                     AppLogEntity(
                         timestamp = clock.now(),
@@ -75,7 +78,7 @@ class RoomAppLogRepository @Inject constructor(
             rows.mapNotNull { row -> parseType(row.type)?.let { it to row.total } }.toMap()
         }
 
-    override suspend fun clear() = withContext(Dispatchers.IO) { dao.deleteAll() }
+    override suspend fun clear() = withContext(ioDispatcher) { dao.deleteAll() }
 
     private fun AppLogEntity.toDomain() = AppLogEntry(
         id = id,

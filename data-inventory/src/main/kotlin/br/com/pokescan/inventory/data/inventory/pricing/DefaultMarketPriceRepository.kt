@@ -17,11 +17,11 @@ import br.com.pokescan.inventory.domain.inventory.pricing.MypCardsGateway
 import br.com.pokescan.inventory.domain.inventory.pricing.MypPriceResolver
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceResolution
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceTarget
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.CancellationException
 import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
 import br.com.pokescan.inventory.core.datastore.SettingsDataStore
 import br.com.pokescan.inventory.core.model.MarketPriceField
@@ -51,6 +51,7 @@ class DefaultMarketPriceRepository(
     private val settingsDataStore: SettingsDataStore,
     private val logger: AppLogger,
     private val clock: ClockProvider,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : MarketPriceRepository {
 
     private val store = RoomMypSetFormatStore(dao, clock)
@@ -64,7 +65,7 @@ class DefaultMarketPriceRepository(
     override fun observePrice(tcgdexId: String, languageCode: String): Flow<MarketPrice?> =
         dao.observePrice(tcgdexId, languageCode.lowercase()).map { it?.toDomain() }
 
-    override suspend fun refresh(tcgdexId: String, languageCode: String): MarketPrice? = withContext(Dispatchers.IO) {
+    override suspend fun refresh(tcgdexId: String, languageCode: String): MarketPrice? = withContext(ioDispatcher) {
         if (tcgdexId.isBlank() || tcgdexId == UNIDENTIFIED_ID) return@withContext null
         ensureSeeded()
         val lang = languageCode.lowercase()
@@ -130,7 +131,7 @@ class DefaultMarketPriceRepository(
         price
     }
 
-    override suspend fun refreshForItem(itemId: String): Double? = withContext(Dispatchers.IO) {
+    override suspend fun refreshForItem(itemId: String): Double? = withContext(ioDispatcher) {
         val item = itemDao.getById(itemId) ?: return@withContext null
         if (item.rarity.isNullOrBlank()) runCatching { ensureRarity(item.tcgdexId, item.languageCode) }
         val price = refresh(item.tcgdexId, item.languageCode) ?: return@withContext null
@@ -147,7 +148,7 @@ class DefaultMarketPriceRepository(
      * Raridade: as listas da TCGdex não trazem, então busca o detalhe da carta (1 chamada) e
      * grava no catálogo e nos itens sem raridade. Devolve true se a carta já tem raridade.
      */
-    suspend fun ensureRarity(tcgdexId: String, languageCode: String): Boolean = withContext(Dispatchers.IO) {
+    suspend fun ensureRarity(tcgdexId: String, languageCode: String): Boolean = withContext(ioDispatcher) {
         if (tcgdexId.isBlank() || tcgdexId == UNIDENTIFIED_ID) return@withContext true
         val catalogLang = catalogLanguage(languageCode)
         val cards = catalogDao.findCardInAllLanguages(tcgdexId)

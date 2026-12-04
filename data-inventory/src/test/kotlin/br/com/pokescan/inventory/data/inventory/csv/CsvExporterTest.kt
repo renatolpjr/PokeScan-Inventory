@@ -5,7 +5,6 @@ import br.com.pokescan.inventory.core.model.CsvMode
 import br.com.pokescan.inventory.core.model.CsvSeparator
 import br.com.pokescan.inventory.core.model.ExportSettings
 import br.com.pokescan.inventory.core.model.PriceFormat
-import br.com.pokescan.inventory.core.model.ProductStatus
 import com.google.common.truth.Truth.assertThat
 import java.nio.charset.StandardCharsets
 import org.junit.Test

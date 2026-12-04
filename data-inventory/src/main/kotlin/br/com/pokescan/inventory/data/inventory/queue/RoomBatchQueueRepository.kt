@@ -105,10 +105,6 @@ class RoomBatchQueueRepository @Inject constructor(
         )
     }
 
-    override suspend fun resetProcessingToPending(batchId: String, updatedAt: Long) {
-        scanQueueDao.resetProcessingToPending(batchId, updatedAt)
-    }
-
     override fun observeQueueStats(batchId: String): Flow<QueueStats> {
         return scanQueueDao.observeStats(batchId).map {
             QueueStats(

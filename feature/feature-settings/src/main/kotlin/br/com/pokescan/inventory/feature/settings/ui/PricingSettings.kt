@@ -33,9 +33,9 @@ import br.com.pokescan.inventory.domain.inventory.pricing.MypCardsTokenRepositor
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateScheduler
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateState
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -54,27 +54,27 @@ class PricingSettingsViewModel @Inject constructor(
     val precoNoCsv = settingsRepository.observeCsvMarketPrice()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MarketPriceField.AVG)
 
-    private val _eventos = MutableSharedFlow<String>()
-    val eventos = _eventos.asSharedFlow()
+    private val _eventos = Channel<String>(Channel.BUFFERED)
+    val eventos = _eventos.receiveAsFlow()
 
     fun salvarToken(token: String) {
         viewModelScope.launch {
             runCatching { tokenRepository.save(token) }
-                .onSuccess { _eventos.emit("Token do MYP Cards salvo com criptografia.") }
-                .onFailure { _eventos.emit("Não foi possível salvar o token.") }
+                .onSuccess { _eventos.send("Token do MYP Cards salvo com criptografia.") }
+                .onFailure { _eventos.send("Não foi possível salvar o token.") }
         }
     }
 
     fun removerToken() {
         viewModelScope.launch {
             runCatching { tokenRepository.clear() }
-            _eventos.emit("Token do MYP Cards removido.")
+            _eventos.send("Token do MYP Cards removido.")
         }
     }
 
     fun atualizarTodos() {
         scheduler.updateInventoryPrices(force = true)
-        viewModelScope.launch { _eventos.emit("Atualizando os preços do inventário em segundo plano.") }
+        viewModelScope.launch { _eventos.send("Atualizando os preços do inventário em segundo plano.") }
     }
 
     fun escolherPrecoNoCsv(campo: MarketPriceField) {

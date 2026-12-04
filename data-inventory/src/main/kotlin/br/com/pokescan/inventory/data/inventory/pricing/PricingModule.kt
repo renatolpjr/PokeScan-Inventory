@@ -1,5 +1,8 @@
 package br.com.pokescan.inventory.data.inventory.pricing
 
+import br.com.pokescan.inventory.core.common.Dispatcher
+import br.com.pokescan.inventory.core.common.PokeScanDispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import android.content.Context
 import br.com.pokescan.inventory.core.common.ClockProvider
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
@@ -99,6 +102,7 @@ object PricingModule {
         logger: AppLogger,
         tokens: SecretStoreMypCardsTokenRepository,
         clock: ClockProvider,
+        @Dispatcher(PokeScanDispatchers.IO) ioDispatcher: CoroutineDispatcher,
     ): DefaultMarketPriceRepository = DefaultMarketPriceRepository(
         context = context,
         dao = dao,
@@ -109,6 +113,7 @@ object PricingModule {
         settingsDataStore = settingsDataStore,
         logger = logger,
         clock = clock,
+        ioDispatcher = ioDispatcher,
     )
 
     @Provides

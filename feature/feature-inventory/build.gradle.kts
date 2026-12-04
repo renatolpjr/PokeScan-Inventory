@@ -7,9 +7,13 @@ plugins {
 
 android {
     namespace = "br.com.pokescan.inventory.feature.inventory"
+
+    // Testes de UI Compose rodam na JVM com Robolectric (sem emulador).
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
 
 dependencies {
+    implementation(project(":core-designsystem"))
     implementation(project(":core-model"))
     implementation(project(":core-common"))
     implementation(project(":domain-inventory"))
@@ -33,4 +37,10 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    debugImplementation(libs.androidx.compose.ui.tooling)
 }

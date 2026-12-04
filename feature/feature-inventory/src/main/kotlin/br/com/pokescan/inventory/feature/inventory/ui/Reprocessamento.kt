@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Início da mensagem de reprocessamento no detalhe (a tela volta ao Inventário depois dela). */
+/** Início da mensagem com o resultado do reprocessamento. */
 internal const val MENSAGEM_REPROCESSADA = "Reprocessada: "
 
 /**

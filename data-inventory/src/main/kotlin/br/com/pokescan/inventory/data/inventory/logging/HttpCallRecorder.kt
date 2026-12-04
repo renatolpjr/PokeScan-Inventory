@@ -1,13 +1,15 @@
 package br.com.pokescan.inventory.data.inventory.logging
 
+import br.com.pokescan.inventory.core.common.ApplicationScope
+import kotlinx.coroutines.CoroutineDispatcher
+import br.com.pokescan.inventory.core.common.PokeScanDispatchers
+import br.com.pokescan.inventory.core.common.Dispatcher
 import br.com.pokescan.inventory.core.network.HttpCallLog
 import br.com.pokescan.inventory.core.network.HttpCallLogInterceptor
 import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
 import br.com.pokescan.inventory.domain.inventory.logging.LogLevel
 import br.com.pokescan.inventory.domain.inventory.logging.LogType
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -17,9 +19,11 @@ import javax.inject.Singleton
  * Registros, com requisição, resposta (até 4 KB) e tempo. Grava fora da thread da chamada.
  */
 @Singleton
-class HttpCallRecorder @Inject constructor(private val logger: AppLogger) {
-
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+class HttpCallRecorder @Inject constructor(
+    private val logger: AppLogger,
+    @ApplicationScope private val scope: CoroutineScope,
+    @Dispatcher(PokeScanDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+) {
 
     fun interceptor(service: String): HttpCallLogInterceptor =
         HttpCallLogInterceptor(service = service) { call -> record(call) }
@@ -32,7 +36,7 @@ class HttpCallRecorder @Inject constructor(private val logger: AppLogger) {
             !call.success -> LogLevel.AVISO
             else -> LogLevel.INFO
         }
-        scope.launch {
+        scope.launch(ioDispatcher) {
             logger.log(
                 level = level,
                 type = typeOf(call),

@@ -29,10 +29,9 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -69,11 +68,34 @@ class CardDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CardDetailUiState())
     val uiState = _uiState.asStateFlow()
 
-    private val _eventos = MutableSharedFlow<String>()
-    val eventos = _eventos.asSharedFlow()
+    private val _eventos = eventChannel<InventoryEvent>()
+    val eventos = _eventos.receiveAsFlow()
 
     init {
         carregar()
+    }
+
+    fun onAction(action: CardDetailAction) {
+        when (action) {
+            is CardDetailAction.AtualizarNome -> atualizarNome(action.valor)
+            is CardDetailAction.AtualizarColecao -> atualizarColecao(action.valor)
+            is CardDetailAction.EscolherColecao -> escolherColecao(action.colecao)
+            CardDetailAction.FecharSugestoesColecao -> fecharSugestoesColecao()
+            is CardDetailAction.AtualizarNumero -> atualizarNumero(action.valor)
+            is CardDetailAction.AtualizarRaridade -> atualizarRaridade(action.valor)
+            is CardDetailAction.AtualizarIdioma -> atualizarIdioma(action.valor)
+            is CardDetailAction.AtualizarCondicao -> atualizarCondicao(action.valor)
+            is CardDetailAction.AtualizarQuantidade -> atualizarQuantidade(action.valor)
+            is CardDetailAction.AtualizarSku -> atualizarSku(action.valor)
+            is CardDetailAction.AtualizarPreco -> atualizarPreco(action.valor)
+            is CardDetailAction.EscolherCarta -> escolherCarta(action.carta)
+            CardDetailAction.DescartarOpcoesCarta -> descartarOpcoesCarta()
+            is CardDetailAction.ResponderSubstituicao -> responderSubstituicao(action.substituir)
+            CardDetailAction.Reprocessar -> reprocessar()
+            CardDetailAction.Salvar -> salvarEdicao()
+            CardDetailAction.MarcarRevisado -> marcarRevisado()
+            CardDetailAction.Excluir -> excluirCarta()
+        }
     }
 
     fun atualizarNome(valor: String) {
@@ -227,7 +249,7 @@ class CardDetailViewModel @Inject constructor(
         val item = itemOriginal ?: return
         val foto = item.localPhotoUri
         if (foto.isNullOrBlank()) {
-            viewModelScope.launch { _eventos.emit("Esta carta não tem foto para reprocessar.") }
+            viewModelScope.launch { _eventos.send(InventoryEvent.Mensagem("Esta carta não tem foto para reprocessar.")) }
             return
         }
         if (_uiState.value.reprocessando) return
@@ -239,11 +261,11 @@ class CardDetailViewModel @Inject constructor(
                 .getOrDefault(0)
             if (enviados == 0) {
                 _uiState.update { it.copy(reprocessando = false) }
-                _eventos.emit("Não foi possível reprocessar esta carta.")
+                _eventos.send(InventoryEvent.Mensagem("Não foi possível reprocessar esta carta."))
                 return@launch
             }
             val novo = aguardarReprocessamento(observeInventoryItemsUseCase, foto, desde)
-            _eventos.emit(MENSAGEM_REPROCESSADA + descreverReprocessamento(novo))
+            _eventos.send(InventoryEvent.CartaRemovida(MENSAGEM_REPROCESSADA + descreverReprocessamento(novo)))
         }
     }
 
@@ -269,7 +291,7 @@ class CardDetailViewModel @Inject constructor(
                     raridade = it.raridade.ifBlank { salvo.rarity.orEmpty() },
                 )
             }
-            salvo.price?.let { _eventos.emit("Preço de venda atualizado: ${formatarReais(it)}") }
+            salvo.price?.let { _eventos.send(InventoryEvent.Mensagem("Preço de venda atualizado: ${formatarReais(it)}")) }
         }
     }
 
@@ -280,7 +302,7 @@ class CardDetailViewModel @Inject constructor(
             val quantidade = estado.quantidade.toIntOrNull()?.coerceAtLeast(1) ?: 1
             val preco = parsePreco(estado.preco)
             if (estado.preco.isNotBlank() && preco == null) {
-                _eventos.emit("Preço inválido: use o formato 12,50 ou 1.234,56")
+                _eventos.send(InventoryEvent.Mensagem("Preço inválido: use o formato 12,50 ou 1.234,56"))
                 return@launch
             }
             val skuEditado = original.skuManuallyEdited || estado.sku.trim() != original.sku
@@ -310,7 +332,7 @@ class CardDetailViewModel @Inject constructor(
             resultado.onSuccess { idFinal ->
                 if (idFinal != original.id) {
                     // SKU igual a outro item do lote: o estoque foi somado nele e este item deixou de existir.
-                    _eventos.emit(MENSAGEM_MESCLADA)
+                    _eventos.send(InventoryEvent.CartaRemovida(MENSAGEM_MESCLADA))
                     return@launch
                 }
                 // Total digitado ("036/103") numa coleção sem total no catálogo (PokéWallet):
@@ -333,10 +355,10 @@ class CardDetailViewModel @Inject constructor(
                         sugestao = if (salvo.reviewStatus == ReviewStatus.CONFIRMED) null else it.sugestao,
                     )
                 }
-                _eventos.emit("Alterações salvas com sucesso")
+                _eventos.send(InventoryEvent.Mensagem("Alterações salvas com sucesso"))
             }.onFailure { erro ->
                 if (erro is CancellationException) throw erro
-                _eventos.emit("Não foi possível salvar: ${erro.message ?: "erro desconhecido"}")
+                _eventos.send(InventoryEvent.Mensagem("Não foi possível salvar: ${erro.message ?: "erro desconhecido"}"))
             }
         }
     }
@@ -345,14 +367,14 @@ class CardDetailViewModel @Inject constructor(
         viewModelScope.launch {
             markItemReviewedUseCase.execute(itemId)
             _uiState.update { it.copy(reviewStatus = ReviewStatus.CONFIRMED, sugestao = null) }
-            _eventos.emit("Carta marcada como revisada")
+            _eventos.send(InventoryEvent.Mensagem("Carta marcada como revisada"))
         }
     }
 
     fun excluirCarta() {
         viewModelScope.launch {
             deleteInventoryItemUseCase.execute(itemId)
-            _eventos.emit(MENSAGEM_EXCLUIDA)
+            _eventos.send(InventoryEvent.CartaRemovida(MENSAGEM_EXCLUIDA))
         }
     }
 
@@ -360,7 +382,7 @@ class CardDetailViewModel @Inject constructor(
         viewModelScope.launch {
             val item = getInventoryItemByIdUseCase.execute(itemId)
             if (item == null) {
-                _eventos.emit("Carta não encontrada")
+                _eventos.send(InventoryEvent.Mensagem("Carta não encontrada"))
                 _uiState.update { it.copy(carregando = false) }
                 return@launch
             }

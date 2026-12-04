@@ -60,13 +60,11 @@ interface BatchQueueRepository {
         lastError: String?,
         updatedAt: Long,
     )
-    suspend fun resetProcessingToPending(batchId: String, updatedAt: Long)
     fun observeQueueStats(batchId: String): Flow<QueueStats>
 }
 
 interface BatchWorkScheduler {
     suspend fun enqueueBatch(batchId: String)
-    suspend fun pauseBatch(batchId: String)
     suspend fun resumeBatch(batchId: String)
     fun observeBatchWork(batchId: String): Flow<BatchWorkState>
 }

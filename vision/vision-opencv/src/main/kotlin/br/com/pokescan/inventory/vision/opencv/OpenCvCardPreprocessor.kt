@@ -8,7 +8,6 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import br.com.pokescan.inventory.domain.recognition.CardPreprocessor
 import br.com.pokescan.inventory.domain.recognition.model.CroppedCardImage
-import br.com.pokescan.inventory.domain.recognition.model.PreprocessPath
 import br.com.pokescan.inventory.domain.recognition.model.RecognitionInput
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers

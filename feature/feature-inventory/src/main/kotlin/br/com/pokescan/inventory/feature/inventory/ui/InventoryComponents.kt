@@ -31,7 +31,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,7 +39,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.ui.text.style.TextOverflow
 import br.com.pokescan.inventory.domain.inventory.CardIdentity
 import br.com.pokescan.inventory.core.model.Condition
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,18 +51,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,188 +71,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
-@Composable
-fun InventoryRoute(
-    onOpenDetail: (String) -> Unit,
-    onOpenQuickReview: () -> Unit,
-    modifier: Modifier = Modifier,
-    onOpenCatalog: () -> Unit = {},
-    viewModel: InventoryViewModel = hiltViewModel(),
-    progressViewModel: PriceProgressViewModel = hiltViewModel(),
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val atualizacaoPrecos by progressViewModel.estado.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-    var confirmarExclusao by rememberSaveable { mutableStateOf<String?>(null) }
-
-    LaunchedEffect(Unit) {
-        viewModel.eventos.collect { snackbarHostState.showSnackbar(it) }
-    }
-
-    if (state.carregando) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Carregando inventário...")
-        }
-        return
-    }
-
-    Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${state.totalCartas} cartas", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "${state.totalPendentesRevisao} pendentes de revisão",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        if (state.totalPendentesRevisao > 0) {
-                            Button(onClick = onOpenQuickReview) { Text("Revisão rápida") }
-                        }
-                    }
-                }
-            }
-            if (atualizacaoPrecos.running) {
-                item(key = "progresso-precos") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        PriceUpdateBanner(atualizacaoPrecos, Modifier.padding(12.dp))
-                    }
-                }
-            }
-
-            stickyHeader {
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        InventoryTabs(state, onSelect = viewModel::selecionarAba)
-                        if (state.selecionando) {
-                            SelectionBar(
-                                state = state,
-                                onSelectAll = viewModel::selecionarTodosVisiveis,
-                                onClose = viewModel::limparSelecao,
-                                onMarkReviewed = viewModel::marcarSelecionadosRevisados,
-                                onReprocess = viewModel::reprocessarSelecionados,
-                                onCondition = viewModel::alterarCondicaoSelecionados,
-                                onDelete = { confirmarExclusao = "selecionadas" },
-                            )
-                        } else {
-                            FilterBar(
-                                state = state,
-                                onSearch = viewModel::buscar,
-                                onLanguage = viewModel::filtrarIdioma,
-                                onCollection = viewModel::filtrarColecao,
-                                onGrouping = viewModel::agrupar,
-                                onClear = viewModel::limparFiltros,
-                                onSelectMode = viewModel::alternarModoSelecao,
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (state.filtros.tab == InventoryTab.NAO_IDENTIFICADAS && state.idsVisiveis.isNotEmpty() && !state.selecionando) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                "Cartas que o app não reconheceu ficam separadas aqui. Reprocesse depois de " +
-                                    "sincronizar o catálogo, ou exclua as fotos ruins.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                            state.resumoMotivos.forEach { (sugestao, quantidade) ->
-                                SugestaoCard(
-                                    sugestao = sugestao,
-                                    quantidade = quantidade,
-                                    onOpenCatalog = onOpenCatalog,
-                                    // Editar é por carta: no resumo, só o atalho do catálogo faz sentido.
-                                    onEdit = null,
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = viewModel::reprocessarTodasNaoIdentificadas, enabled = !state.processando) {
-                                    Text("Reprocessar todas")
-                                }
-                                OutlinedButton(onClick = { confirmarExclusao = "nao_identificadas" }, enabled = !state.processando) {
-                                    Text("Excluir todas")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (state.secoes.isEmpty()) {
-                item {
-                    Text(
-                        state.mensagemVazia,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(vertical = 32.dp),
-                    )
-                }
-            }
-
-            state.secoes.forEach { secao ->
-                if (secao.nomeLote.isNotEmpty()) {
-                    item(key = "header:${secao.batchId}") {
-                        Text(
-                            text = "${secao.nomeLote} (${secao.itens.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
-                }
-                items(secao.itens, key = { it.id }) { item ->
-                    InventoryItemRow(
-                        item = item,
-                        selecionando = state.selecionando,
-                        selecionado = item.id in state.selecionados,
-                        onClick = {
-                            if (state.selecionando) viewModel.alternarItem(item.id) else onOpenDetail(item.id)
-                        },
-                        onLongClick = { viewModel.alternarItem(item.id) },
-                    )
-                }
-            }
-        }
-
-        SnackbarHost(hostState = snackbarHostState, modifier = Modifier.align(Alignment.BottomCenter))
-    }
-
-    confirmarExclusao?.let { alvo ->
-        val quantidade = if (alvo == "selecionadas") state.selecionados.size else state.idsVisiveis.size
-        AlertDialog(
-            onDismissRequest = { confirmarExclusao = null },
-            title = { Text("Excluir $quantidade carta(s)?") },
-            text = { Text("Os itens saem do inventário. Esta ação não pode ser desfeita.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmarExclusao = null
-                    if (alvo == "selecionadas") viewModel.excluirSelecionados() else viewModel.excluirTodasNaoIdentificadas()
-                }) { Text("Excluir") }
-            },
-            dismissButton = { TextButton(onClick = { confirmarExclusao = null }) { Text("Cancelar") } },
-        )
-    }
-}
 
 @Composable
-private fun InventoryTabs(state: InventoryUiState, onSelect: (InventoryTab) -> Unit) {
+internal fun InventoryTabs(state: InventoryUiState, onSelect: (InventoryTab) -> Unit) {
     val tabs = InventoryTab.entries
     ScrollableTabRow(
         selectedTabIndex = tabs.indexOf(state.filtros.tab),
@@ -276,7 +92,7 @@ private fun InventoryTabs(state: InventoryUiState, onSelect: (InventoryTab) -> U
 }
 
 @Composable
-private fun FilterBar(
+internal fun FilterBar(
     state: InventoryUiState,
     onSearch: (String) -> Unit,
     onLanguage: (String?) -> Unit,
@@ -332,7 +148,7 @@ private fun FilterBar(
 }
 
 @Composable
-private fun <T> DropdownChip(
+internal fun <T> DropdownChip(
     label: String,
     active: Boolean,
     options: List<T>,
@@ -362,7 +178,7 @@ private fun <T> DropdownChip(
 }
 
 @Composable
-private fun SelectionBar(
+internal fun SelectionBar(
     state: InventoryUiState,
     onSelectAll: () -> Unit,
     onClose: () -> Unit,
@@ -415,7 +231,7 @@ private fun SelectionBar(
 
 /** O motivo de a carta não ter sido identificada e o que fazer, com o botão da ação sugerida. */
 @Composable
-private fun SugestaoCard(
+internal fun SugestaoCard(
     sugestao: SugestaoReconhecimento,
     onOpenCatalog: () -> Unit,
     onEdit: (() -> Unit)?,
@@ -447,7 +263,7 @@ private fun SugestaoCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun InventoryItemRow(
+internal fun InventoryItemRow(
     item: InventoryCardListItem,
     selecionando: Boolean,
     selecionado: Boolean,
@@ -505,208 +321,9 @@ private fun InventoryItemRow(
     }
 }
 
-@Composable
-fun CardDetailRoute(
-    onBack: () -> Unit,
-    onDeleted: () -> Unit,
-    modifier: Modifier = Modifier,
-    onOpenCatalog: () -> Unit = {},
-    viewModel: CardDetailViewModel = hiltViewModel(),
-    priceViewModel: CardPriceViewModel = hiltViewModel(),
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val precoMercado by priceViewModel.uiState.collectAsStateWithLifecycle()
-    val atualizacaoEmLote by priceViewModel.atualizacaoEmLote.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-    var confirmarExclusao by rememberSaveable { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        priceViewModel.aplicado.collect { valor ->
-            if (valor != null) {
-                viewModel.aplicarPrecoDeMercado()
-            } else {
-                snackbarHostState.showSnackbar("Sem preço do MYP Cards para preencher o preço de venda.")
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        viewModel.eventos.collect { mensagem ->
-            snackbarHostState.showSnackbar(mensagem)
-            // Reprocessada: o item antigo foi substituído pelo novo reconhecimento.
-            if (mensagem == MENSAGEM_EXCLUIDA || mensagem == MENSAGEM_MESCLADA || mensagem.startsWith(MENSAGEM_REPROCESSADA)) {
-                onDeleted()
-            }
-        }
-    }
-
-    Scaffold(snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { padding ->
-        if (state.carregando) {
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Carregando detalhe...")
-            }
-            return@Scaffold
-        }
-
-        LazyColumn(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                AsyncImage(
-                    model = state.imagemUri,
-                    contentDescription = "Imagem ampliada da carta ${state.nome}",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(280.dp),
-                )
-            }
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text("Confiança do reconhecimento: ${state.confianca}%", modifier = Modifier.weight(1f))
-                    if (state.temFoto) {
-                        BotaoReprocessar(reprocessando = state.reprocessando, onClick = viewModel::reprocessar)
-                    }
-                }
-                if (state.reprocessando) {
-                    Text("Reprocessando a foto… o resultado aparece em instantes.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            state.sugestao?.let { sugestao ->
-                item {
-                    // Aqui já é a tela de edição: o botão "Editar manualmente" seria redundante.
-                    SugestaoCard(sugestao = sugestao, onOpenCatalog = onOpenCatalog, onEdit = null)
-                }
-            }
-            state.identidade?.let { identidade -> item { IdentidadeCard(identidade, state.fonteDados) } }
-            item { HorizontalDivider() }
-            item { CampoTexto("Nome da carta", state.nome, viewModel::atualizarNome) }
-            item {
-                CampoColecao(
-                    valor = state.colecao,
-                    sugestoes = state.sugestoesColecao,
-                    onValueChange = viewModel::atualizarColecao,
-                    onEscolher = viewModel::escolherColecao,
-                    onFechar = viewModel::fecharSugestoesColecao,
-                )
-            }
-            item {
-                CampoNumero(
-                    valor = state.numero,
-                    buscando = state.buscandoCarta,
-                    aviso = state.avisoBusca,
-                    onValueChange = viewModel::atualizarNumero,
-                )
-            }
-            item { CampoTexto("Raridade", state.raridade, viewModel::atualizarRaridade) }
-            item { CampoTexto("Idioma", state.idioma, viewModel::atualizarIdioma) }
-            item { CampoTexto("Condição", state.condicao, viewModel::atualizarCondicao) }
-            item { CampoTexto("Quantidade", state.quantidade, viewModel::atualizarQuantidade) }
-            item { CampoTexto("SKU", state.sku, viewModel::atualizarSku) }
-            item {
-                Column {
-                    CampoTexto("Preço de venda", state.preco, viewModel::atualizarPreco)
-                    if (state.precoDoMercado) {
-                        Text(
-                            "Preenchido pelo MYP Cards (acompanha as atualizações de preço). " +
-                                "Se você digitar outro valor, ele passa a ser fixo.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-            item { PrecoMercadoCard(precoMercado, priceViewModel::atualizar, atualizacaoEmLote) }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = viewModel::salvarEdicao,
-                        enabled = state.podeSalvar,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Salvar") }
-                    OutlinedButton(
-                        onClick = viewModel::marcarRevisado,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Marcar revisado") }
-                }
-            }
-            item {
-                OutlinedButton(
-                    onClick = { confirmarExclusao = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = state.podeExcluir,
-                ) {
-                    Text("Excluir carta")
-                }
-            }
-            item {
-                TextButton(
-                    onClick = onBack,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Voltar") }
-            }
-        }
-    }
-
-    if (state.opcoesCarta.isNotEmpty()) {
-        EscolherCartaDialog(
-            opcoes = state.opcoesCarta,
-            onEscolher = viewModel::escolherCarta,
-            onCancelar = viewModel::descartarOpcoesCarta,
-        )
-    }
-
-    state.substituicao?.let { pendente ->
-        AlertDialog(
-            onDismissRequest = { viewModel.responderSubstituicao(substituir = false) },
-            title = { Text("Usar os dados do catálogo?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("A carta ${pendente.carta.fullNumber} trocaria o que você digitou:")
-                    pendente.trocas.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.responderSubstituicao(substituir = true) }) { Text("Substituir") }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.responderSubstituicao(substituir = false) }) { Text("Manter o meu") }
-            },
-        )
-    }
-
-    if (confirmarExclusao) {
-        AlertDialog(
-            onDismissRequest = { confirmarExclusao = false },
-            title = { Text("Excluir carta") },
-            text = { Text("Tem certeza que deseja excluir esta carta? Esta ação não pode ser desfeita.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmarExclusao = false
-                    viewModel.excluirCarta()
-                }) {
-                    Text("Excluir")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmarExclusao = false }) {
-                    Text("Cancelar")
-                }
-            },
-        )
-    }
-}
-
 /** Numeração completa, sigla e coleção oficiais (catálogo da TCGdex). */
 @Composable
-private fun IdentidadeCard(identidade: CardIdentity, fonteDados: String? = null) {
+internal fun IdentidadeCard(identidade: CardIdentity, fonteDados: String? = null) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -725,60 +342,10 @@ private fun IdentidadeCard(identidade: CardIdentity, fonteDados: String? = null)
 }
 
 @Composable
-private fun ItemIdentidade(rotulo: String, valor: String?, modifier: Modifier = Modifier) {
+internal fun ItemIdentidade(rotulo: String, valor: String?, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text(rotulo, style = MaterialTheme.typography.labelMedium)
         Text(valor ?: "—", style = MaterialTheme.typography.titleSmall)
-    }
-}
-
-@Composable
-fun QuickReviewRoute(
-    onOpenDetail: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    onOpenCatalog: () -> Unit = {},
-    viewModel: QuickReviewViewModel = hiltViewModel(),
-) {
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    LaunchedEffect(Unit) {
-        viewModel.eventos.collect { mensagem -> snackbarHostState.showSnackbar(mensagem) }
-    }
-
-    Scaffold(snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { padding ->
-        when {
-            state.carregando -> Box(
-                modifier = modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center,
-            ) { Text("Carregando revisão rápida...") }
-
-            state.finalizado || state.fila.isEmpty() -> Column(
-                modifier = modifier.fillMaxSize().padding(padding).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("Revisão finalizada", style = MaterialTheme.typography.headlineSmall)
-                Text("Confirmadas: ${state.confirmados}")
-                Text("Enviadas para edição manual: ${state.pulados}")
-                if (state.excluidos > 0) Text("Excluídas: ${state.excluidos}")
-                if (state.reprocessados > 0) Text("Enviadas para reprocessar: ${state.reprocessados}")
-            }
-
-            else -> ReviewCarousel(
-                state = state,
-                modifier = modifier.fillMaxSize().padding(padding),
-                onPage = viewModel::irPara,
-                onConfirm = viewModel::confirmarCandidato,
-                onEdit = { itemId ->
-                    onOpenDetail(itemId)
-                    viewModel.rejeitarTodosEEditarManual()
-                },
-                onNext = viewModel::pular,
-                onDelete = viewModel::excluirAtual,
-                onOpenCatalog = onOpenCatalog,
-                onReprocess = viewModel::reprocessarAtual,
-            )
-        }
     }
 }
 
@@ -787,7 +354,7 @@ fun QuickReviewRoute(
  * navegar). Embaixo, as candidatas do catálogo — um toque confirma.
  */
 @Composable
-private fun ReviewCarousel(
+internal fun ReviewCarousel(
     state: QuickReviewUiState,
     modifier: Modifier,
     onPage: (Int) -> Unit,
@@ -952,7 +519,7 @@ private fun ReviewCarousel(
 }
 
 @Composable
-private fun BadgeConfianca(indicador: IndicadorConfianca) {
+internal fun BadgeConfianca(indicador: IndicadorConfianca) {
     val (texto, cor) = when (indicador) {
         IndicadorConfianca.ALTA -> "Alta" to MaterialTheme.colorScheme.primary
         IndicadorConfianca.REVISAR -> "Revisar" to MaterialTheme.colorScheme.tertiary
@@ -971,7 +538,7 @@ private fun BadgeConfianca(indicador: IndicadorConfianca) {
 }
 
 @Composable
-private fun CampoTexto(label: String, value: String, onValueChange: (String) -> Unit) {
+internal fun CampoTexto(label: String, value: String, onValueChange: (String) -> Unit) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,

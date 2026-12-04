@@ -1,6 +1,5 @@
-package br.com.pokescan.inventory.ui.theme
+package br.com.pokescan.inventory.core.designsystem
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme

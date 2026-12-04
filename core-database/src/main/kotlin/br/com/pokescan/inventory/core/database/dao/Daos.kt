@@ -127,12 +127,6 @@ interface ScannedCardItemDao {
     @Query("SELECT * FROM scanned_card_items WHERE reviewStatus IN ('NEEDS_REVIEW', 'UNIDENTIFIED') ORDER BY createdAt DESC")
     fun observePendingReviewItems(): Flow<List<ScannedCardItemEntity>>
 
-    @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId ORDER BY createdAt DESC")
-    fun observeItemsByBatch(batchId: String): Flow<List<ScannedCardItemEntity>>
-
-    @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId AND reviewStatus = :reviewStatus ORDER BY createdAt DESC")
-    fun observeItemsByReviewStatus(batchId: String, reviewStatus: String): Flow<List<ScannedCardItemEntity>>
-
     @Query("SELECT * FROM scanned_card_items WHERE id = :itemId LIMIT 1")
     suspend fun getById(itemId: String): ScannedCardItemEntity?
 
@@ -276,9 +270,6 @@ interface CatalogDao {
     @Upsert
     suspend fun upsertCards(cards: List<CatalogCardEntity>)
 
-    @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND localId = :localId AND lang = :lang LIMIT 1")
-    suspend fun findCardBySetAndLocalId(setId: String, localId: String, lang: String): CatalogCardEntity?
-
     @Query("SELECT * FROM catalog_cards WHERE lang = :lang AND name LIKE '%' || :name || '%' ORDER BY name")
     fun searchCardsByName(lang: String, name: String): Flow<List<CatalogCardEntity>>
 
@@ -379,9 +370,6 @@ interface PrintedCodeMapDao {
     @Upsert
     suspend fun upsert(items: List<PrintedCodeMapEntity>)
 
-    @Query("SELECT * FROM printed_code_map WHERE lang = :lang")
-    suspend fun listByLanguage(lang: String): List<PrintedCodeMapEntity>
-
     @Query("SELECT setId FROM printed_code_map WHERE printedCode = :printedCode AND lang = :lang LIMIT 1")
     suspend fun resolveSetId(printedCode: String, lang: String): String?
 }
@@ -415,9 +403,6 @@ interface ScanQueueDao {
     @Query("SELECT * FROM scan_queue_entries WHERE batchId = :batchId ORDER BY orderIndex")
     suspend fun listByBatch(batchId: String): List<ScanQueueEntryEntity>
 
-    @Query("SELECT * FROM scan_queue_entries WHERE batchId = :batchId AND status = :status ORDER BY orderIndex")
-    fun observeByBatchAndStatus(batchId: String, status: String): Flow<List<ScanQueueEntryEntity>>
-
     @Query("SELECT * FROM scan_queue_entries WHERE batchId = :batchId AND status IN (:status1, :status2) ORDER BY orderIndex")
     suspend fun listByTwoStatuses(batchId: String, status1: String, status2: String): List<ScanQueueEntryEntity>
 
@@ -441,15 +426,6 @@ interface ScanQueueDao {
         lastError: String?,
         updatedAt: Long,
     )
-
-    @Query(
-        """
-        UPDATE scan_queue_entries
-        SET status = 'PENDING', updatedAt = :updatedAt
-        WHERE batchId = :batchId AND status = 'PROCESSING'
-        """,
-    )
-    suspend fun resetProcessingToPending(batchId: String, updatedAt: Long)
 
     @Query(
         """
@@ -526,9 +502,6 @@ interface MarketPriceDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSetFormatsIfAbsent(entities: List<MypSetFormatEntity>)
 
-    @Query("SELECT COUNT(*) FROM myp_set_formats WHERE source = 'SEED'")
-    suspend fun countSeedFormats(): Int
-
     @Query("SELECT * FROM market_prices WHERE tcgdexId = :tcgdexId AND languageCode = :languageCode LIMIT 1")
     suspend fun getPrice(tcgdexId: String, languageCode: String): MarketPriceEntity?
 
@@ -540,9 +513,6 @@ interface MarketPriceDao {
 
     @Query("SELECT * FROM market_prices")
     fun observeAllPrices(): Flow<List<MarketPriceEntity>>
-
-    @Query("SELECT * FROM market_prices")
-    suspend fun listAllPrices(): List<MarketPriceEntity>
 
     @Query("SELECT * FROM market_prices WHERE tcgdexId = :tcgdexId AND languageCode = :languageCode LIMIT 1")
     fun observePrice(tcgdexId: String, languageCode: String): Flow<MarketPriceEntity?>
@@ -591,9 +561,6 @@ interface CardDataDao {
 
     @Upsert
     suspend fun upsert(entity: CardDataCacheEntity)
-
-    @Query("SELECT COUNT(*) FROM card_data_cache WHERE origin = :origin")
-    suspend fun countByOrigin(origin: String): Int
 
     @Query("SELECT * FROM api_quota_state WHERE api = :api LIMIT 1")
     suspend fun getQuota(api: String): ApiQuotaStateEntity?

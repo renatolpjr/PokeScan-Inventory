@@ -11,7 +11,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,10 +25,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import br.com.pokescan.inventory.domain.inventory.carddata.BackupStatus
 import br.com.pokescan.inventory.domain.inventory.carddata.CardDataBackupSettings
+import br.com.pokescan.inventory.core.designsystem.ObserveAsEvents
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -45,21 +45,21 @@ class CardDataSettingsViewModel @Inject constructor(
     val status = backupSettings.observeStatus()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val _eventos = MutableSharedFlow<String>()
-    val eventos = _eventos.asSharedFlow()
+    private val _eventos = Channel<String>(Channel.BUFFERED)
+    val eventos = _eventos.receiveAsFlow()
 
     fun salvarChave(chave: String) {
         viewModelScope.launch {
             runCatching { backupSettings.saveKey(chave.trim()) }
-                .onSuccess { _eventos.emit("Chave da PokéWallet salva com criptografia.") }
-                .onFailure { _eventos.emit("Não foi possível salvar a chave.") }
+                .onSuccess { _eventos.send("Chave da PokéWallet salva com criptografia.") }
+                .onFailure { _eventos.send("Não foi possível salvar a chave.") }
         }
     }
 
     fun removerChave() {
         viewModelScope.launch {
             runCatching { backupSettings.clearKey() }
-            _eventos.emit("Chave da PokéWallet removida dos Ajustes.")
+            _eventos.send("Chave da PokéWallet removida dos Ajustes.")
         }
     }
 }
@@ -71,7 +71,7 @@ fun CardDataSourcesSection(
     viewModel: CardDataSettingsViewModel = hiltViewModel(),
 ) {
     val status by viewModel.status.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { viewModel.eventos.collect { onMensagem(it) } }
+    ObserveAsEvents(viewModel.eventos) { onMensagem(it) }
     CardDataSourcesContent(status, onSalvar = viewModel::salvarChave, onRemover = viewModel::removerChave)
 }
 

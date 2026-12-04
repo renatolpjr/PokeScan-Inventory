@@ -28,13 +28,12 @@ import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateScheduler
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -64,8 +63,8 @@ class CardPriceViewModel @Inject constructor(
     private val buscando = MutableStateFlow(false)
 
     /** Preço de venda aplicado ao item pelo botão "Atualizar preço" (null = nada aplicado). */
-    private val _aplicado = MutableSharedFlow<Double?>()
-    val aplicado = _aplicado.asSharedFlow()
+    private val _aplicado = eventChannel<Double?>()
+    val aplicado = _aplicado.receiveAsFlow()
 
     /** Atualização em lote em andamento (mostra a barra de progresso). */
     val atualizacaoEmLote = scheduler.observeState()
@@ -94,7 +93,7 @@ class CardPriceViewModel @Inject constructor(
             try {
                 // Busca o preço e grava no item o campo escolhido em Ajustes (mínimo, médio...).
                 val valor = runCatching { marketPriceRepository.refreshForItem(itemId) }.getOrNull()
-                _aplicado.emit(valor)
+                _aplicado.send(valor)
             } finally {
                 buscando.value = false
             }

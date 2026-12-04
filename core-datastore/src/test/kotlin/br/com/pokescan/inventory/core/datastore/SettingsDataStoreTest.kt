@@ -10,14 +10,20 @@ import br.com.pokescan.inventory.core.model.PriceFormat
 import br.com.pokescan.inventory.core.model.ProductStatus
 import br.com.pokescan.inventory.core.model.RecognitionSettings
 import com.google.common.truth.Truth.assertThat
-import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsDataStoreTest {
+
+    /** Pasta nova a cada teste: um caminho fixo guardava valores entre execuções (no Windows também). */
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
     @Test
     fun `retorna padroes`() = runTest {
         val sut = newStore("defaults.preferences_pb")
@@ -89,7 +95,7 @@ class SettingsDataStoreTest {
 
     private fun newStore(fileName: String): SettingsDataStore {
         val store = PreferenceDataStoreFactory.create(
-            produceFile = { File("/home/ubuntu/.tmp/$fileName") },
+            produceFile = { tempFolder.root.resolve(fileName) },
         )
         return SettingsDataStore(store)
     }
