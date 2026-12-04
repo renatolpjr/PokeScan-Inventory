@@ -10,11 +10,17 @@ import br.com.pokescan.inventory.domain.recognition.model.OcrFields
 import br.com.pokescan.inventory.domain.recognition.model.RecognitionInput
 import br.com.pokescan.inventory.domain.recognition.model.RecognitionResult
 import com.google.common.truth.Truth.assertThat
-import java.io.File
 import kotlinx.coroutines.test.runTest
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class EngineRecognitionStageTest {
+
+    /** Pasta nova a cada teste: um caminho fixo guardava valores entre execuções (no Windows também). */
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
 
     @Test
     fun `adapta resultado do motor para StageRecognitionResult`() = runTest {
@@ -52,7 +58,7 @@ class EngineRecognitionStageTest {
 
     private fun newSettingsStore(fileName: String): SettingsDataStore {
         val store = PreferenceDataStoreFactory.create(
-            produceFile = { File("/home/ubuntu/.tmp/$fileName") },
+            produceFile = { tempFolder.root.resolve(fileName) },
         )
         return SettingsDataStore(store)
     }
