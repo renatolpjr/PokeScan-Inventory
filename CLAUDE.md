@@ -50,6 +50,21 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
   `PokeScanDatabaseMigrationTest` valida cada passo e a preservação dos dados.
 - Testes com DataStore: arquivo em `TemporaryFolder`, nunca caminho fixo (guarda valores entre execuções).
 
+## Interface (design system em `core-designsystem`)
+- Skills de UI em `.claude/skills/`: `mobile-android-design` (wshobson/agents, MIT), `edge-to-edge`,
+  `jetpack-compose-performance` e `adaptive` (android/skills, Apache 2.0). Consulte antes de mexer em telas.
+- Tema próprio (`PokeScanTheme`): paleta índigo suave gerada da semente `#4F5BD5` (`Color.kt`),
+  tipografia do sistema com pesos ajustados (`Type.kt`, `TextStyle.tabular` para números), cantos
+  6/10/14/20/28 dp (`Shape.kt`), `Spacing` (grade de 4 dp) e `PokeScanTheme.statusColors`
+  (sucesso/atenção). `dynamicColor` é **falso** por padrão (identidade do app).
+- Componentes: `SectionCard`, `SectionHeader`, `StatusPill`, `EmptyState`, `LoadingState`. Prefira-os
+  a `Card`/textos soltos.
+- Edge-to-edge: o `Scaffold` raiz só aplica a barra inferior; cada destino (exceto Captura) passa por
+  `StatusBarSafe`. A Captura desenha a câmera sob a barra de status, força tema escuro e ícones claros.
+  `adjustResize` + `imePadding()` nas telas com campos (detalhe, Ajustes).
+- Animações discretas: `animateItem()` nas listas, `animateColorAsState`/`animateFloatAsState` em
+  seleção e progresso, fade de 180 ms entre telas. Nada de animação contínua.
+
 ## Como o reconhecimento funciona
 1. `BatchScanWorker` (WorkManager + Hilt) processa a fila; `EngineRecognitionStage` chama o
    `DefaultCardRecognitionEngine`.

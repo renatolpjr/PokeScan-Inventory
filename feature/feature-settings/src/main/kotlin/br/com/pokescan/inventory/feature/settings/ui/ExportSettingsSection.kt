@@ -1,5 +1,9 @@
 package br.com.pokescan.inventory.feature.settings.ui
 
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.Icons
+import br.com.pokescan.inventory.core.designsystem.SectionHeader
+import br.com.pokescan.inventory.core.designsystem.Spacing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,8 +52,8 @@ internal fun ExportSection(
     onAlterar: ((ExportSettings) -> ExportSettings) -> Unit,
     onExportar: () -> Unit,
 ) {
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Exportação CSV UPSERT (36 colunas)", style = MaterialTheme.typography.titleMedium)
+    Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        SectionHeader(title = "Exportação CSV UPSERT (36 colunas)", icon = Icons.Outlined.FileDownload)
 
         Text("Conteúdo", style = MaterialTheme.typography.titleSmall)
         Opcao(

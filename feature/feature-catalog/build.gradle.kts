@@ -11,6 +11,7 @@ android {
 
 dependencies {
     implementation(project(":domain-inventory"))
+    implementation(project(":core-designsystem"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

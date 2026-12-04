@@ -1,5 +1,9 @@
 package br.com.pokescan.inventory.feature.settings.ui
 
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.draw.clip
+import br.com.pokescan.inventory.core.designsystem.Spacing
+import br.com.pokescan.inventory.core.designsystem.tabular
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -399,9 +403,12 @@ private fun LinhaRegistro(entrada: AppLogEntry, onAbrir: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onAbrir),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(Spacing.m), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconeNivel(entrada.level, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
@@ -414,12 +421,14 @@ private fun LinhaRegistro(entrada: AppLogEntry, onAbrir: () -> Unit) {
                 )
                 Text(
                     Instant.ofEpochMilli(entrada.timestamp).atZone(ZoneId.systemDefault()).format(HORA),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.tabular,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
                 "${entrada.type.label} · ${entrada.message}",
                 style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

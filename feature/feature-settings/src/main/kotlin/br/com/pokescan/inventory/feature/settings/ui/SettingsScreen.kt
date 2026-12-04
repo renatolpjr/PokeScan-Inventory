@@ -1,5 +1,14 @@
 package br.com.pokescan.inventory.feature.settings.ui
 
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.Icons
+import br.com.pokescan.inventory.core.designsystem.SectionHeader
+import br.com.pokescan.inventory.core.designsystem.Spacing
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,7 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Card
+import br.com.pokescan.inventory.core.designsystem.SectionCard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -186,13 +195,21 @@ fun SettingsRoute(
             modifier = modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                // Campos de chave/token: com o teclado aberto, a rolagem alcança o campo.
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Reconhecimento", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Ajustes",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(start = Spacing.xs, bottom = Spacing.xs),
+            )
+            SectionCard {
+                Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    SectionHeader(title = "Reconhecimento", icon = Icons.Outlined.CenterFocusStrong)
                     Text(
                         "Aprovar sozinha a partir de ${state.limiteAprovacao}% de confiança",
                         style = MaterialTheme.typography.bodyLarge,
@@ -213,9 +230,9 @@ fun SettingsRoute(
                 }
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Privacidade e LGPD", style = MaterialTheme.typography.titleMedium)
+            SectionCard {
+                Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                    SectionHeader(title = "Privacidade e LGPD", icon = Icons.Outlined.Shield)
                     Text(
                         "Quando o fallback de baixa confiança está ligado e consentido, imagens de baixa confiança podem ser enviadas para serviço externo de visão generativa. " +
                             "Sem esse consentimento, o reconhecimento permanece local no aparelho.",
@@ -235,7 +252,7 @@ fun SettingsRoute(
                 }
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
+            SectionCard {
                 ApiKeySection(
                     configurada = state.apiKeyConfigurada,
                     onSalvar = viewModel::salvarApiKey,
@@ -243,7 +260,7 @@ fun SettingsRoute(
                 )
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
+            SectionCard {
                 PricingSection(
                     tokenConfigurado = tokenConfigurado,
                     atualizacao = atualizacao,
@@ -257,11 +274,11 @@ fun SettingsRoute(
                 )
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
+            SectionCard {
                 CardDataSourcesSection(onMensagem = { msg -> snackbar.showSnackbar(msg) })
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
+            SectionCard {
                 ExportSection(
                     opcoes = opcoesCsv,
                     exportando = state.exportando,
@@ -270,9 +287,9 @@ fun SettingsRoute(
                 )
             }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Registros", style = MaterialTheme.typography.titleMedium)
+            SectionCard {
+                Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+                    SectionHeader(title = "Registros", icon = Icons.Outlined.ReceiptLong)
                     Text(
                         "Histórico de preços, dados das cartas, reconhecimento, catálogo e exportação, " +
                             "com filtros e pesquisa.",
@@ -295,8 +312,8 @@ private fun ApiKeySection(
 ) {
     // remember (não rememberSaveable): a API key não deve ir para o estado salvo da Activity.
     var chave by remember { mutableStateOf("") }
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("API key do Gemini (opcional)", style = MaterialTheme.typography.titleMedium)
+    Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        SectionHeader(title = "API key do Gemini (opcional)", icon = Icons.Outlined.Key)
         Text(
             if (configurada) {
                 "Chave configurada e armazenada com criptografia (Android Keystore)."

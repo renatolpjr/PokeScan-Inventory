@@ -1,5 +1,9 @@
 package br.com.pokescan.inventory.feature.settings.ui
 
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.Icons
+import br.com.pokescan.inventory.core.designsystem.SectionHeader
+import br.com.pokescan.inventory.core.designsystem.Spacing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -84,8 +88,8 @@ private fun CardDataSourcesContent(
     // remember (não rememberSaveable): a chave não deve ir para o estado salvo da Activity.
     var chave by remember { mutableStateOf("") }
     val uriHandler = LocalUriHandler.current
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Dados das cartas", style = MaterialTheme.typography.titleMedium)
+    Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        SectionHeader(title = "Dados das cartas", icon = Icons.Outlined.Storage)
         Text(
             "Ordem de consulta: catálogo no aparelho (válido por 30 dias) → TCGdex (até 4 s) → " +
                 "PokéWallet, só quando a TCGdex falha ou não tem a carta (ou a raridade).",

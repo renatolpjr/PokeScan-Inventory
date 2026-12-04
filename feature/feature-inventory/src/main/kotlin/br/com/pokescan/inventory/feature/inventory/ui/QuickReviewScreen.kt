@@ -1,6 +1,17 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import br.com.pokescan.inventory.core.designsystem.LoadingState
+import br.com.pokescan.inventory.core.designsystem.SectionCard
+import br.com.pokescan.inventory.core.designsystem.Spacing
+import br.com.pokescan.inventory.core.designsystem.tabular
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,20 +69,42 @@ internal fun QuickReviewScreen(
 ) {
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { padding ->
         when {
-            state.carregando -> Box(
-                modifier = modifier.fillMaxSize().padding(padding),
-                contentAlignment = Alignment.Center,
-            ) { Text("Carregando revisão rápida...") }
+            state.carregando -> LoadingState("Carregando revisão rápida...", modifier.padding(padding))
 
             state.finalizado || state.fila.isEmpty() -> Column(
-                modifier = modifier.fillMaxSize().padding(padding).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(Spacing.xl),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Spacing.m, Alignment.CenterVertically),
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .clip(CircleShape)
+                        .background(PokeScanTheme.statusColors.successContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.TaskAlt,
+                        contentDescription = null,
+                        tint = PokeScanTheme.statusColors.onSuccessContainer,
+                        modifier = Modifier.size(40.dp),
+                    )
+                }
                 Text("Revisão finalizada", style = MaterialTheme.typography.headlineSmall)
-                Text("Confirmadas: ${state.confirmados}")
-                Text("Enviadas para edição manual: ${state.pulados}")
-                if (state.excluidos > 0) Text("Excluídas: ${state.excluidos}")
-                if (state.reprocessados > 0) Text("Enviadas para reprocessar: ${state.reprocessados}")
+                SectionCard(modifier = Modifier.padding(top = Spacing.s)) {
+                    Column(
+                        modifier = Modifier.padding(Spacing.l),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                    ) {
+                        LinhaResumo("Confirmadas: ${state.confirmados}")
+                        LinhaResumo("Enviadas para edição manual: ${state.pulados}")
+                        if (state.excluidos > 0) LinhaResumo("Excluídas: ${state.excluidos}")
+                        if (state.reprocessados > 0) LinhaResumo("Enviadas para reprocessar: ${state.reprocessados}")
+                    }
+                }
             }
 
             else -> ReviewCarousel(
@@ -90,6 +123,11 @@ internal fun QuickReviewScreen(
             )
         }
     }
+}
+
+@Composable
+private fun LinhaResumo(texto: String) {
+    Text(texto, style = MaterialTheme.typography.bodyLarge.tabular)
 }
 
 @ThemePreviews

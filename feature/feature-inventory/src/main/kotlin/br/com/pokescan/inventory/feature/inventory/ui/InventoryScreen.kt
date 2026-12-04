@@ -1,6 +1,18 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Inventory2
+import br.com.pokescan.inventory.core.designsystem.EmptyState
+import br.com.pokescan.inventory.core.designsystem.LoadingState
+import br.com.pokescan.inventory.core.designsystem.SectionCard
+import br.com.pokescan.inventory.core.designsystem.Spacing
+import br.com.pokescan.inventory.core.designsystem.tabular
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,49 +98,33 @@ internal fun InventoryScreen(
     var confirmarExclusao by rememberSaveable { mutableStateOf<String?>(null) }
 
     if (state.carregando) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Carregando inventário...")
-        }
+        LoadingState("Carregando inventário...", modifier)
         return
     }
 
     Box(modifier = modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.s),
         ) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${state.totalCartas} cartas", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "${state.totalPendentesRevisao} pendentes de revisão",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        if (state.totalPendentesRevisao > 0) {
-                            Button(onClick = onOpenQuickReview) { Text("Revisão rápida") }
-                        }
-                    }
-                }
+            item(key = "resumo") {
+                ResumoInventario(state = state, onOpenQuickReview = onOpenQuickReview)
             }
             if (atualizacaoPrecos.running) {
                 item(key = "progresso-precos") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        PriceUpdateBanner(atualizacaoPrecos, Modifier.padding(12.dp))
+                    SectionCard(modifier = Modifier.animateItem()) {
+                        PriceUpdateBanner(atualizacaoPrecos, Modifier.padding(Spacing.l))
                     }
                 }
             }
 
-            stickyHeader {
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            stickyHeader(key = "filtros") {
+                Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(top = Spacing.xs, bottom = Spacing.s),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.s),
+                    ) {
                         InventoryTabs(state, onSelect = { onAction(InventoryAction.SelecionarAba(it)) })
                         if (state.selecionando) {
                             SelectionBar(
@@ -156,9 +152,12 @@ internal fun InventoryScreen(
             }
 
             if (state.filtros.tab == InventoryTab.NAO_IDENTIFICADAS && state.idsVisiveis.isNotEmpty() && !state.selecionando) {
-                item {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "nao-identificadas") {
+                    SectionCard(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.animateItem(),
+                    ) {
+                        Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
                             Text(
                                 "Cartas que o app não reconheceu ficam separadas aqui. Reprocesse depois de " +
                                     "sincronizar o catálogo, ou exclua as fotos ruins.",
@@ -188,11 +187,11 @@ internal fun InventoryScreen(
             }
 
             if (state.secoes.isEmpty()) {
-                item {
-                    Text(
-                        state.mensagemVazia,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(vertical = 32.dp),
+                item(key = "vazio") {
+                    EmptyState(
+                        title = state.mensagemVazia,
+                        icon = Icons.Outlined.Inventory2,
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -202,9 +201,11 @@ internal fun InventoryScreen(
                     item(key = "header:${secao.batchId}") {
                         Text(
                             text = "${secao.nomeLote} (${secao.itens.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 8.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .animateItem()
+                                .padding(top = Spacing.m, start = Spacing.xs),
                         )
                     }
                 }
@@ -217,6 +218,8 @@ internal fun InventoryScreen(
                             if (state.selecionando) onAction(InventoryAction.AlternarItem(item.id)) else onOpenDetail(item.id)
                         },
                         onLongClick = { onAction(InventoryAction.AlternarItem(item.id)) },
+                        // Entrada/saída e reordenação suaves (filtros, exclusões, reconhecimento).
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -239,6 +242,38 @@ internal fun InventoryScreen(
             },
             dismissButton = { TextButton(onClick = { confirmarExclusao = null }) { Text("Cancelar") } },
         )
+    }
+}
+
+/** Resumo no topo: total de cartas, pendências e o atalho para a revisão rápida. */
+@Composable
+private fun ResumoInventario(state: InventoryUiState, onOpenQuickReview: () -> Unit) {
+    SectionCard(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+        Row(
+            modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    "${state.totalCartas} cartas",
+                    style = MaterialTheme.typography.headlineSmall.tabular,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                    "${state.totalPendentesRevisao} pendentes de revisão",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                )
+            }
+            AnimatedVisibility(
+                visible = state.totalPendentesRevisao > 0,
+                enter = fadeIn() + scaleIn(initialScale = 0.9f),
+                exit = fadeOut() + scaleOut(targetScale = 0.9f),
+            ) {
+                Button(onClick = onOpenQuickReview) { Text("Revisão rápida") }
+            }
+        }
     }
 }
 
