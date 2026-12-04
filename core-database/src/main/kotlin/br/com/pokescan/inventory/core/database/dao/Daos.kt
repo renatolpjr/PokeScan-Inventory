@@ -9,6 +9,8 @@ import br.com.pokescan.inventory.core.database.entity.CatalogCardEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetWithCardCount
 import br.com.pokescan.inventory.core.database.entity.InventoryBatchEntity
+import br.com.pokescan.inventory.core.database.entity.MarketPriceEntity
+import br.com.pokescan.inventory.core.database.entity.MypSetFormatEntity
 import br.com.pokescan.inventory.core.database.entity.PrintedCodeMapEntity
 import br.com.pokescan.inventory.core.database.entity.RecognitionCandidateEntity
 import br.com.pokescan.inventory.core.database.entity.ScanQueueEntryEntity
@@ -275,6 +277,13 @@ interface CatalogDao {
     suspend fun findCardsByLocalIdsAndPrintedTotal(localIds: List<String>, printedTotal: Int, lang: String): List<CatalogCardEntity>
 
     /** Sigla oficial impressa (ex.: SVI) gravada pela sincronização do catálogo. */
+    /** A mesma carta em todos os idiomas sincronizados (o id da TCGdex é igual entre idiomas). */
+    @Query("SELECT * FROM catalog_cards WHERE id = :cardId")
+    suspend fun findCardInAllLanguages(cardId: String): List<CatalogCardEntity>
+
+    @Query("SELECT * FROM catalog_sets WHERE id = :setId")
+    suspend fun findSetInAllLanguages(setId: String): List<CatalogSetEntity>
+
     @Query("SELECT id FROM catalog_sets WHERE printedCode = :printedCode LIMIT 1")
     suspend fun findSetIdByPrintedCode(printedCode: String): String?
 
@@ -420,4 +429,38 @@ suspend fun ScannedCardItemDao.upsertSummingStock(
         localPhotoUri = localPhotoUri, confidenceScore = confidenceScore, reviewStatus = reviewStatus,
         createdAt = createdAt, updatedAt = updatedAt, recognitionIssue = recognitionIssue,
     )
+}
+
+@Dao
+interface MarketPriceDao {
+    @Query("SELECT * FROM myp_set_formats WHERE setId = :setId LIMIT 1")
+    suspend fun getSetFormat(setId: String): MypSetFormatEntity?
+
+    @Upsert
+    suspend fun upsertSetFormat(entity: MypSetFormatEntity)
+
+    /** Sementes não sobrescrevem o que já foi aprendido no aparelho. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertSetFormatsIfAbsent(entities: List<MypSetFormatEntity>)
+
+    @Query("SELECT COUNT(*) FROM myp_set_formats WHERE source = 'SEED'")
+    suspend fun countSeedFormats(): Int
+
+    @Query("SELECT * FROM market_prices WHERE tcgdexId = :tcgdexId AND languageCode = :languageCode LIMIT 1")
+    suspend fun getPrice(tcgdexId: String, languageCode: String): MarketPriceEntity?
+
+    @Query("SELECT mypProductId FROM market_prices WHERE tcgdexId = :tcgdexId AND mypProductId IS NOT NULL LIMIT 1")
+    suspend fun getKnownProductId(tcgdexId: String): Long?
+
+    @Upsert
+    suspend fun upsertPrice(entity: MarketPriceEntity)
+
+    @Query("SELECT * FROM market_prices")
+    fun observeAllPrices(): Flow<List<MarketPriceEntity>>
+
+    @Query("SELECT * FROM market_prices")
+    suspend fun listAllPrices(): List<MarketPriceEntity>
+
+    @Query("SELECT * FROM market_prices WHERE tcgdexId = :tcgdexId AND languageCode = :languageCode LIMIT 1")
+    fun observePrice(tcgdexId: String, languageCode: String): Flow<MarketPriceEntity?>
 }

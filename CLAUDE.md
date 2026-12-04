@@ -70,6 +70,26 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
 - Coil 3 precisa de `coil-network-okhttp` para carregar URLs.
 - `android.util.*` nos testes JVM retorna valores padrão (`unitTests.isReturnDefaultValues`).
 
+## Preços (MYP Cards) — fase 6
+- API pública `https://mypcards.com/api/v1/` (doc: https://mypcards.github.io/mypcards-api/).
+  Sem token: **10 req/min por rota**; com `X-Api-Token`: 60. Atribuição visível ao MYP Cards é
+  obrigatória onde os preços aparecem (detalhe da carta e Configurações já mostram).
+- Código da carta: `pokemon_<sigla>_<num>/<total>` em Base64 em `GET /pokemon/precos/{b64}`.
+  O formato muda por coleção (`cri_041/086`, `tr_028/82`, `n2_026` sem total, `s8B` com
+  maiúscula, até `pokemomn_` com erro de digitação) e a sigla pode diferir da TCGdex (RO→TR).
+- `MypPriceResolver` (domain-inventory/pricing): produto já conhecido → formato aprendido da
+  coleção → busca por nome (`/pokemon/carta/{nome}`, devolve o código exato) → variações
+  `041/86` (a mais comum: 143 de 183 coleções), `041/086`, `41/86`, `41/086`, sem total. Cada acerto grava o formato em
+  `myp_set_formats`; semente validada (183 coleções) em
+  `data-inventory/src/main/assets/mypcards_sets.json`, gerada por `tools/mypcards/build_seed.py`.
+  Detalhes e resultados: `docs/fases/fase6_precos.md`.
+- Preço salvo em `market_prices` (tcgdexId + idioma): mínimo/médio do MYP (PT+EN); máximo =
+  maior "menor preço" entre as impressões, nunca abaixo do médio (a API não dá o máximo real).
+  Japonês/chinês usam só as ofertas daquele idioma. CSV: coluna `price` usa o preço manual ou,
+  se vazio, o campo do MYP escolhido em Configurações (padrão: médio).
+- `PriceUpdateWorker`: roda após cada lote reconhecido e pelo botão em Configurações; preços
+  valem 7 dias. Logcat: tag `PokeScanPrices`.
+
 ## Validação do reconhecimento (`tools/recognition-eval`)
 Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com fotos simuladas.
 Último resultado (`RESULTADOS.md`): variante "proposta" acerta 90,8% (pt), 74,1% (en),

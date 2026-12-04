@@ -8,6 +8,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import br.com.pokescan.inventory.core.database.dao.BatchDao
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
+import br.com.pokescan.inventory.core.database.dao.MarketPriceDao
 import br.com.pokescan.inventory.core.database.dao.PrintedCodeMapDao
 import br.com.pokescan.inventory.core.database.dao.RecognitionCandidateDao
 import br.com.pokescan.inventory.core.database.dao.ScanQueueDao
@@ -16,6 +17,8 @@ import br.com.pokescan.inventory.core.database.dao.VisionEmbeddingDao
 import br.com.pokescan.inventory.core.database.entity.CatalogCardEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
 import br.com.pokescan.inventory.core.database.entity.InventoryBatchEntity
+import br.com.pokescan.inventory.core.database.entity.MarketPriceEntity
+import br.com.pokescan.inventory.core.database.entity.MypSetFormatEntity
 import br.com.pokescan.inventory.core.database.entity.PrintedCodeMapEntity
 import br.com.pokescan.inventory.core.database.entity.RecognitionCandidateEntity
 import br.com.pokescan.inventory.core.database.entity.ScanQueueEntryEntity
@@ -33,8 +36,10 @@ import org.json.JSONArray
         RecognitionCandidateEntity::class,
         VisionEmbeddingEntity::class,
         ScanQueueEntryEntity::class,
+        MypSetFormatEntity::class,
+        MarketPriceEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -46,6 +51,7 @@ abstract class PokeScanDatabase : RoomDatabase() {
     abstract fun recognitionCandidateDao(): RecognitionCandidateDao
     abstract fun visionEmbeddingDao(): VisionEmbeddingDao
     abstract fun scanQueueDao(): ScanQueueDao
+    abstract fun marketPriceDao(): MarketPriceDao
 
     companion object {
         /**
@@ -55,6 +61,34 @@ abstract class PokeScanDatabase : RoomDatabase() {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE scanned_card_items ADD COLUMN recognitionIssue TEXT")
+            }
+        }
+
+        /** v3: preços do MYP Cards e formatos de código aprendidos por coleção. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `myp_set_formats` (
+                        `setId` TEXT NOT NULL, `editionCode` TEXT, `codePrefix` TEXT,
+                        `numberWidth` INTEGER, `totalSuffix` TEXT, `lowercaseLetters` INTEGER NOT NULL,
+                        `successes` INTEGER NOT NULL,
+                        `failures` INTEGER NOT NULL, `source` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`setId`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `market_prices` (
+                        `tcgdexId` TEXT NOT NULL, `languageCode` TEXT NOT NULL, `status` TEXT NOT NULL,
+                        `minPrice` REAL, `avgPrice` REAL, `maxPrice` REAL, `currency` TEXT NOT NULL,
+                        `mypProductId` INTEGER, `mypCardCode` TEXT, `productUrl` TEXT, `detail` TEXT,
+                        `fetchedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`tcgdexId`, `languageCode`)
+                    )
+                    """.trimIndent(),
+                )
             }
         }
     }

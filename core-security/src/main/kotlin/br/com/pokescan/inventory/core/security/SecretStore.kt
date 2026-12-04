@@ -14,28 +14,31 @@ interface SecureStorage {
 class SecretStore(
     private val storage: SecureStorage,
     private val cryptoManager: CryptoManager,
+    /** Nome da entrada; permite guardar mais de um segredo (Gemini, token do MYP Cards). */
+    private val secretKey: String = DEFAULT_SECRET_KEY,
 ) {
-    private val hasKeyFlow = MutableStateFlow(storage.contains(SECRET_KEY))
+    private val hasKeyFlow = MutableStateFlow(storage.contains(secretKey))
 
     fun save(value: String) {
-        storage.put(SECRET_KEY, cryptoManager.encrypt(value))
+        storage.put(secretKey, cryptoManager.encrypt(value))
         hasKeyFlow.value = true
     }
 
     fun read(): String? {
-        val encrypted = storage.get(SECRET_KEY) ?: return null
+        val encrypted = storage.get(secretKey) ?: return null
         return cryptoManager.decrypt(encrypted)
     }
 
     fun delete() {
-        storage.remove(SECRET_KEY)
+        storage.remove(secretKey)
         hasKeyFlow.value = false
     }
 
     fun observeHasKey(): Flow<Boolean> = hasKeyFlow.asStateFlow()
 
-    private companion object {
-        private const val SECRET_KEY = "encrypted_api_key"
+    companion object {
+        const val DEFAULT_SECRET_KEY = "encrypted_api_key"
+        const val MYP_CARDS_TOKEN_KEY = "encrypted_mypcards_token"
     }
 }
 

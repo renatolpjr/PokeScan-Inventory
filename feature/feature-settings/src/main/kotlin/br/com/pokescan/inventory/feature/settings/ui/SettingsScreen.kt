@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -141,8 +143,12 @@ class SettingsViewModel @Inject constructor(
 fun SettingsRoute(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
+    pricingViewModel: PricingSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val tokenConfigurado by pricingViewModel.tokenConfigurado.collectAsStateWithLifecycle()
+    val atualizacao by pricingViewModel.atualizacao.collectAsStateWithLifecycle()
+    val precoNoCsv by pricingViewModel.precoNoCsv.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     // O usuário escolhe onde salvar (Downloads, Drive...): filesDir não é acessível a ele.
     val exportLauncher = rememberLauncherForActivityResult(
@@ -152,12 +158,16 @@ fun SettingsRoute(
     LaunchedEffect(Unit) {
         viewModel.eventos.collect { msg -> snackbar.showSnackbar(msg) }
     }
+    LaunchedEffect(Unit) {
+        pricingViewModel.eventos.collect { msg -> snackbar.showSnackbar(msg) }
+    }
 
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
         Column(
             modifier = modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -188,6 +198,18 @@ fun SettingsRoute(
                     configurada = state.apiKeyConfigurada,
                     onSalvar = viewModel::salvarApiKey,
                     onRemover = viewModel::removerApiKey,
+                )
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                PricingSection(
+                    tokenConfigurado = tokenConfigurado,
+                    atualizacao = atualizacao,
+                    precoNoCsv = precoNoCsv,
+                    onSalvarToken = pricingViewModel::salvarToken,
+                    onRemoverToken = pricingViewModel::removerToken,
+                    onAtualizarTodos = pricingViewModel::atualizarTodos,
+                    onEscolherPrecoNoCsv = pricingViewModel::escolherPrecoNoCsv,
                 )
             }
 

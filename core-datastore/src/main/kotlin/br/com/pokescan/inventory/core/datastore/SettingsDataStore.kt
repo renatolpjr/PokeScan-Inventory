@@ -13,6 +13,7 @@ import br.com.pokescan.inventory.core.model.CatalogSettings
 import br.com.pokescan.inventory.core.model.Condition
 import br.com.pokescan.inventory.core.model.CsvMode
 import br.com.pokescan.inventory.core.model.ExportSettings
+import br.com.pokescan.inventory.core.model.MarketPriceField
 import br.com.pokescan.inventory.core.model.PriceFormat
 import br.com.pokescan.inventory.core.model.ProductStatus
 import br.com.pokescan.inventory.core.model.RecognitionSettings
@@ -30,6 +31,9 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
             priceFormat = PriceFormat.valueOf(prefs[Keys.PRICE_FORMAT] ?: PriceFormat.BR.name),
             csvIncludeBom = prefs[Keys.CSV_INCLUDE_BOM] ?: true,
             csvMode = CsvMode.valueOf(prefs[Keys.CSV_MODE] ?: CsvMode.ENXUTO.name),
+            csvMarketPrice = prefs[Keys.CSV_MARKET_PRICE]
+                ?.let { runCatching { MarketPriceField.valueOf(it) }.getOrNull() }
+                ?: MarketPriceField.AVG,
         )
     }
 
@@ -63,7 +67,12 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
             prefs[Keys.PRICE_FORMAT] = value.priceFormat.name
             prefs[Keys.CSV_INCLUDE_BOM] = value.csvIncludeBom
             prefs[Keys.CSV_MODE] = value.csvMode.name
+            prefs[Keys.CSV_MARKET_PRICE] = value.csvMarketPrice.name
         }
+    }
+
+    suspend fun setCsvMarketPrice(value: MarketPriceField) {
+        store.edit { prefs -> prefs[Keys.CSV_MARKET_PRICE] = value.name }
     }
 
     suspend fun updateCatalogSettings(value: CatalogSettings) {
@@ -101,6 +110,7 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
         val PRICE_FORMAT = stringPreferencesKey("priceFormat")
         val CSV_INCLUDE_BOM = booleanPreferencesKey("csvIncludeBom")
         val CSV_MODE = stringPreferencesKey("csvMode")
+        val CSV_MARKET_PRICE = stringPreferencesKey("csvMarketPrice")
         val CATALOG_LANGUAGE = stringPreferencesKey("catalogLanguage")
         val CATALOG_AUTO_SYNC = booleanPreferencesKey("catalogAutoSync")
         val DEFAULT_CONDITION = stringPreferencesKey("defaultCondition")

@@ -502,8 +502,10 @@ fun CardDetailRoute(
     modifier: Modifier = Modifier,
     onOpenCatalog: () -> Unit = {},
     viewModel: CardDetailViewModel = hiltViewModel(),
+    priceViewModel: CardPriceViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val precoMercado by priceViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmarExclusao by rememberSaveable { mutableStateOf(false) }
 
@@ -562,6 +564,7 @@ fun CardDetailRoute(
             item { CampoTexto("Quantidade", state.quantidade, viewModel::atualizarQuantidade) }
             item { CampoTexto("SKU", state.sku, viewModel::atualizarSku) }
             item { CampoTexto("Preço", state.preco, viewModel::atualizarPreco) }
+            item { PrecoMercadoCard(precoMercado, priceViewModel::atualizar) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(

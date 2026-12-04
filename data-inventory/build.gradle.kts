@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":core-datastore"))
     implementation(project(":core-database"))
     implementation(project(":core-security"))
+    implementation(project(":core-network"))
     implementation(project(":data-recognition"))
     implementation(project(":data-catalog"))
 
@@ -24,6 +25,8 @@ dependencies {
     implementation(libs.androidx.hilt.work)
     implementation(libs.hilt.android)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.retrofit)
+    implementation(libs.okhttp)
 
     ksp(libs.hilt.compiler)
     ksp(libs.androidx.hilt.compiler)

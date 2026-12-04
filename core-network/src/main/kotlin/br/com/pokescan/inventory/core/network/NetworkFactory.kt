@@ -41,13 +41,40 @@ object NetworkFactory {
             .build()
     }
 
-    fun createApi(baseUrl: String, client: OkHttpClient): TcgdexApi {
+    fun createApi(baseUrl: String, client: OkHttpClient): TcgdexApi =
+        retrofit(baseUrl, client).create(TcgdexApi::class.java)
+
+    const val MYP_CARDS_BASE_URL = "https://mypcards.com/api/v1/"
+
+    /**
+     * Cliente do MYP Cards. [tokenProvider] devolve o token opcional (header `X-Api-Token`, que
+     * sobe o limite de 10 para 60 requisições por minuto); é lido a cada requisição.
+     */
+    fun createMypCardsApi(
+        client: OkHttpClient,
+        tokenProvider: () -> String?,
+        baseUrl: String = MYP_CARDS_BASE_URL,
+    ): MypCardsApi {
+        val withToken = client.newBuilder()
+            .addInterceptor { chain ->
+                val token = tokenProvider()?.trim()?.takeIf { it.isNotEmpty() }
+                val request = if (token == null) {
+                    chain.request()
+                } else {
+                    chain.request().newBuilder().header("X-Api-Token", token).build()
+                }
+                chain.proceed(request)
+            }
+            .build()
+        return retrofit(baseUrl, withToken).create(MypCardsApi::class.java)
+    }
+
+    private fun retrofit(baseUrl: String, client: OkHttpClient): Retrofit {
         val json = Json { ignoreUnknownKeys = true }
         return Retrofit.Builder()
             .baseUrl(baseUrl)
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
-            .create(TcgdexApi::class.java)
     }
 }

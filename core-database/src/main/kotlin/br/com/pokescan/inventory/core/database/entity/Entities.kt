@@ -207,3 +207,49 @@ data class CatalogSetWithCardCount(
     @Embedded val set: CatalogSetEntity,
     val syncedCards: Int,
 )
+
+/**
+ * O que o app aprendeu sobre uma coleção da TCGdex no MYP Cards: a sigla da edição lá e o
+ * formato do código das cartas (`pokemon_cri_041/086`, `pokemon_tr_028/82`...).
+ * `source` = SEED (validado e embarcado no app) ou LEARNED (aprendido nas consultas).
+ */
+@Entity(tableName = "myp_set_formats")
+data class MypSetFormatEntity(
+    @PrimaryKey val setId: String,
+    val editionCode: String? = null,
+    val codePrefix: String? = null,
+    /** Largura do número com zeros à esquerda; null = desconhecida. */
+    val numberWidth: Int? = null,
+    /** Ex.: "/086"; "" = código sem total; null = desconhecido. */
+    val totalSuffix: String? = null,
+    /** O número tem letras minúsculas no MYP (`tg11`, `swsh103`). */
+    val lowercaseLetters: Boolean = false,
+    val successes: Int = 0,
+    val failures: Int = 0,
+    val source: String = "LEARNED",
+    val updatedAt: Long,
+)
+
+/**
+ * Preço de mercado de uma carta (por idioma), em BRL, vindo do MYP Cards.
+ * `status`: FOUND, NOT_FOUND (carta não achada no MYP) ou ERROR (falha temporária).
+ */
+@Entity(
+    tableName = "market_prices",
+    primaryKeys = ["tcgdexId", "languageCode"],
+)
+data class MarketPriceEntity(
+    val tcgdexId: String,
+    val languageCode: String,
+    val status: String,
+    val minPrice: Double? = null,
+    val avgPrice: Double? = null,
+    val maxPrice: Double? = null,
+    val currency: String = "BRL",
+    val mypProductId: Long? = null,
+    val mypCardCode: String? = null,
+    val productUrl: String? = null,
+    /** Como foi encontrada (id, formato aprendido, busca por nome...) ou as tentativas feitas. */
+    val detail: String? = null,
+    val fetchedAt: Long,
+)

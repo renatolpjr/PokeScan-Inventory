@@ -6,6 +6,7 @@ data class ExportSettings(
     val priceFormat: PriceFormat = PriceFormat.BR,
     val csvIncludeBom: Boolean = true,
     val csvMode: CsvMode = CsvMode.ENXUTO,
+    val csvMarketPrice: MarketPriceField = MarketPriceField.AVG,
 )
 
 data class CatalogSettings(

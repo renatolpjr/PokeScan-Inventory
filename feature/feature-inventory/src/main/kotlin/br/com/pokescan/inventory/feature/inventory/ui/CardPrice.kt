@@ -1,0 +1,137 @@
+package br.com.pokescan.inventory.feature.inventory.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import br.com.pokescan.inventory.domain.inventory.GetInventoryItemByIdUseCase
+import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
+import br.com.pokescan.inventory.domain.inventory.pricing.MarketPrice
+import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceRepository
+import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceStatus
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import javax.inject.Inject
+
+data class CardPriceUiState(
+    val disponivel: Boolean = false,
+    val buscando: Boolean = false,
+    val preco: MarketPrice? = null,
+)
+
+/** Preço de mercado (MYP Cards) da carta aberta no detalhe. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class CardPriceViewModel @Inject constructor(
+    private val getInventoryItemByIdUseCase: GetInventoryItemByIdUseCase,
+    private val marketPriceRepository: MarketPriceRepository,
+    savedStateHandle: SavedStateHandle,
+) : ViewModel() {
+
+    private val itemId: String = checkNotNull(savedStateHandle["itemId"])
+    private val chave = MutableStateFlow<Pair<String, String>?>(null)
+    private val buscando = MutableStateFlow(false)
+
+    val uiState = combine(
+        chave.flatMapLatest { k -> if (k == null) flowOf(null) else marketPriceRepository.observePrice(k.first, k.second) },
+        chave,
+        buscando,
+    ) { preco, k, busy -> CardPriceUiState(disponivel = k != null, buscando = busy, preco = preco) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CardPriceUiState())
+
+    init {
+        viewModelScope.launch {
+            val item = getInventoryItemByIdUseCase.execute(itemId) ?: return@launch
+            if (item.tcgdexId.isBlank() || item.tcgdexId == UNIDENTIFIED_ID) return@launch
+            chave.value = item.tcgdexId to item.languageCode
+        }
+    }
+
+    fun atualizar() {
+        val k = chave.value ?: return
+        if (buscando.value) return
+        viewModelScope.launch {
+            buscando.value = true
+            try {
+                runCatching { marketPriceRepository.refresh(k.first, k.second) }
+            } finally {
+                buscando.value = false
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PrecoMercadoCard(state: CardPriceUiState, onAtualizar: () -> Unit) {
+    if (!state.disponivel) return
+    val uriHandler = LocalUriHandler.current
+    val preco = state.preco
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Preço de mercado (NM)", style = MaterialTheme.typography.titleMedium)
+            when {
+                preco == null -> Text("Ainda não consultado.")
+                preco.status == MarketPriceStatus.FOUND -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                        ValorPreco("Mínimo", preco.min, Modifier.weight(1f))
+                        ValorPreco("Médio", preco.avg, Modifier.weight(1f))
+                        ValorPreco("Máximo", preco.max, Modifier.weight(1f))
+                    }
+                    Text("Atualizado em ${formatarData(preco.fetchedAt)}", style = MaterialTheme.typography.bodySmall)
+                }
+                preco.status == MarketPriceStatus.NOT_FOUND ->
+                    Text("Carta não encontrada no MYP Cards (ou sem ofertas neste idioma).")
+                else -> Text("Não foi possível consultar agora. Tente de novo mais tarde.")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onAtualizar, enabled = !state.buscando, modifier = Modifier.weight(1f)) {
+                    Text(if (state.buscando) "Consultando…" else "Atualizar preço")
+                }
+            }
+            // Atribuição exigida pelos termos da API do MYP Cards.
+            TextButton(onClick = { uriHandler.openUri(preco?.productUrl ?: MYP_CARDS_URL) }) {
+                Text("Fonte: MYP Cards (mypcards.com)")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ValorPreco(rotulo: String, valor: Double?, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(rotulo, style = MaterialTheme.typography.labelMedium)
+        Text(valor?.let(::formatarReais) ?: "—", style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+internal fun formatarReais(valor: Double): String =
+    NumberFormat.getCurrencyInstance(Locale("pt", "BR")).format(valor)
+
+private fun formatarData(millis: Long): String =
+    SimpleDateFormat("dd/MM/yyyy HH:mm", Locale("pt", "BR")).format(Date(millis))
+
+private const val MYP_CARDS_URL = "https://mypcards.com"

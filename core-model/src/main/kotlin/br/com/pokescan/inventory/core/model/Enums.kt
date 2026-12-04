@@ -16,4 +16,7 @@ enum class CsvMode { ENXUTO, COMPLETO }
 
 enum class PriceFormat { BR, US }
 
+/** Qual preço do MYP Cards vai para a coluna `price` do CSV quando o preço manual está vazio. */
+enum class MarketPriceField { NONE, MIN, AVG, MAX }
+
 enum class ProductStatus { DRAFT, ACTIVE, INACTIVE }

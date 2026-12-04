@@ -16,6 +16,7 @@ import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
 import br.com.pokescan.inventory.domain.inventory.QueueEntrySnapshot
 import br.com.pokescan.inventory.domain.inventory.RecognitionStage
 import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
+import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateScheduler
 import br.com.pokescan.inventory.domain.inventory.UpsertScannedCardUseCase
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -34,6 +35,7 @@ class BatchScanWorker @AssistedInject constructor(
     private val notificationFactory: BatchScanNotificationFactory,
     private val clockProvider: ClockProvider,
     private val settingsDataStore: SettingsDataStore,
+    private val priceUpdateScheduler: PriceUpdateScheduler,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -117,6 +119,8 @@ class BatchScanWorker @AssistedInject constructor(
 
         val hasRecoverable = queueRepository.getEntriesByStatuses(batchId, setOf(QueueStatus.FAILED))
             .any { it.attempts < MAX_ATTEMPTS }
+        // Cartas novas no inventário: busca os preços (MYP Cards) em segundo plano.
+        if (processed > 0) priceUpdateScheduler.updateInventoryPrices(force = false)
         return if (hasRecoverable) Result.retry() else Result.success()
     }
 
