@@ -47,7 +47,7 @@ import org.json.JSONArray
         CardDataCacheEntity::class,
         ApiQuotaStateEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -66,7 +66,25 @@ abstract class PokeScanDatabase : RoomDatabase() {
     companion object {
         /** Todas as migrações, em ordem. Use esta lista no builder e nos testes. */
         val ALL_MIGRATIONS: Array<Migration> by lazy {
-            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        }
+
+        /**
+         * v6: nome latino das cartas japonesas/chinesas. `catalog_cards.latinName` (calculado na
+         * sincronização) e `scanned_card_items.originalName` (o nome em ideogramas; `name` passa a
+         * ser o latino). As colunas entram vazias: o `LatinNameBackfill` preenche catálogo e itens já
+         * salvos na abertura do app (o cálculo usa o dicionário do asset, fora do alcance do SQL).
+         * Itens japoneses/chineses já guardam aqui o nome impresso, para não perdê-lo.
+         */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE catalog_cards ADD COLUMN latinName TEXT")
+                db.execSQL("ALTER TABLE scanned_card_items ADD COLUMN originalName TEXT")
+                db.execSQL(
+                    "UPDATE scanned_card_items SET originalName = name " +
+                        "WHERE languageCode IN ('ja', 'zh-tw', 'zh-cn', 'zh', 'ko', 'th') AND tcgdexId NOT LIKE 'pw-%'",
+                )
+            }
         }
 
         /**

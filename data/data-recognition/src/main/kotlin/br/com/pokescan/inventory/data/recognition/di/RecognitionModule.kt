@@ -13,6 +13,8 @@ import br.com.pokescan.inventory.data.catalog.PrintedCodeResolver
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.data.recognition.RoomCandidateCatalog
 import br.com.pokescan.inventory.data.recognition.TcgdexImageProvider
+import br.com.pokescan.inventory.data.recognition.naming.AndroidLatinNames
+import br.com.pokescan.inventory.domain.inventory.naming.LatinNameResolver
 import br.com.pokescan.inventory.domain.recognition.CandidateCatalog
 import br.com.pokescan.inventory.domain.recognition.CandidateEmbeddingCache
 import br.com.pokescan.inventory.data.recognition.RoomCandidateEmbeddingCache
@@ -93,8 +95,14 @@ object RecognitionProvidesModule {
 
     @Provides
     @Singleton
-    fun provideCatalogSyncManager(api: TcgdexApi, catalogDao: CatalogDao): CatalogSyncManager =
-        CatalogSyncManager(api, catalogDao)
+    fun provideCatalogSyncManager(api: TcgdexApi, catalogDao: CatalogDao, latinNames: LatinNameResolver): CatalogSyncManager =
+        CatalogSyncManager(api, catalogDao, latinName = { name -> latinNames.resolve(name)?.value })
+
+    /** Nomes latinos das cartas japonesas/chinesas (dicionário `latin_names.tsv`, lido no 1º uso). */
+    @Provides
+    @Singleton
+    fun provideLatinNameResolver(@ApplicationContext context: Context): LatinNameResolver =
+        AndroidLatinNames.resolver(context)
 
     @Provides
     @Singleton

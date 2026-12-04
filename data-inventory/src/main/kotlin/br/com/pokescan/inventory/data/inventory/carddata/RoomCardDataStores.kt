@@ -59,8 +59,10 @@ class RoomCardDataCache(
         val cards = catalogDao.findCardInAllLanguages(tcgdexId)
         val card = cards.firstOrNull { it.lang == languageCode } ?: cards.firstOrNull() ?: return null
         val identity = identity(card)
-        // A PokéWallet indexa em inglês: o nome em inglês ajuda quando não há sigla.
+        // A PokéWallet indexa em inglês: o nome em inglês ajuda quando não há sigla. Japonês/chinês
+        // sem a carta em inglês no catálogo: o nome latino calculado (v6).
         val englishName = cards.firstOrNull { it.lang == "en" }?.name
+            ?: card.latinName?.takeIf { it.isNotBlank() }
         return CardLookupKey(
             setCode = identity.first,
             number = card.localId,

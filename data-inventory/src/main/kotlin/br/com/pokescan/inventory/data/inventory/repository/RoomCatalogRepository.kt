@@ -35,7 +35,15 @@ class RoomCatalogRepository @Inject constructor(
 
     override fun observeCards(language: String, setId: String): Flow<List<CatalogCardInfo>> =
         catalogDao.observeCardsBySet(setId, language).map { cards ->
-            cards.map { CatalogCardInfo(id = it.id, localId = it.localId, name = it.name, imageBaseUrl = it.imageBase) }
+            cards.map {
+                CatalogCardInfo(
+                    id = it.id,
+                    localId = it.localId,
+                    name = it.latinName?.takeIf(String::isNotBlank) ?: it.name,
+                    imageBaseUrl = it.imageBase,
+                    originalName = it.name.takeIf { _ -> !it.latinName.isNullOrBlank() },
+                )
+            }
         }
 
     override fun observeSyncStatus(): Flow<CatalogSyncStatus> =

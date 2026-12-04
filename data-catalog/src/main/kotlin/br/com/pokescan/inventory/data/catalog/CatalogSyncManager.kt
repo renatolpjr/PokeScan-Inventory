@@ -23,6 +23,8 @@ fun interface CatalogSyncProgress {
 class CatalogSyncManager(
     private val api: TcgdexApi,
     private val catalogDao: CatalogDao,
+    /** Nome em letras latinas para nomes em japonês/chinês (null = já é latino). */
+    private val latinName: (String) -> String? = { null },
 ) {
     /** Sincroniza todas as coleções do idioma. Retorna quantas falharam (as demais são gravadas). */
     suspend fun sync(language: String, progress: CatalogSyncProgress = CatalogSyncProgress { _, _, _ -> }): Int {
@@ -65,6 +67,7 @@ class CatalogSyncManager(
                     setName = detail.name,
                     imageBase = card.image,
                     syncedAt = syncedAt,
+                    latinName = latinName(card.name),
                 )
             },
         )

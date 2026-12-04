@@ -127,6 +127,7 @@ class DefaultSettingsRepository @Inject constructor(
             price = price,
             comparePrice = null,
             costPrice = costPrice,
+            originalName = originalName,
         )
     }
 }

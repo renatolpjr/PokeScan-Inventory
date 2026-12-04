@@ -9,6 +9,9 @@ import br.com.pokescan.inventory.domain.inventory.CardNumberInput
 import br.com.pokescan.inventory.domain.inventory.CatalogSources
 import br.com.pokescan.inventory.domain.inventory.ManualCardLookup
 import br.com.pokescan.inventory.domain.inventory.SetSuggestion
+import br.com.pokescan.inventory.domain.inventory.naming.LatinNameData
+import br.com.pokescan.inventory.domain.inventory.naming.LatinNameResolver
+import br.com.pokescan.inventory.domain.inventory.naming.LatinScript
 import br.com.pokescan.inventory.domain.recognition.CandidateCatalog
 import br.com.pokescan.inventory.domain.recognition.model.OcrFields
 import javax.inject.Inject
@@ -24,6 +27,7 @@ import javax.inject.Inject
 class RoomManualCardLookup @Inject constructor(
     private val catalogDao: CatalogDao,
     private val candidateCatalog: CandidateCatalog,
+    private val latinNames: LatinNameResolver = LatinNameResolver(LatinNameData.EMPTY),
 ) : ManualCardLookup {
 
     override suspend fun searchSets(query: String, language: String, limit: Int): List<SetSuggestion> {
@@ -87,7 +91,12 @@ class RoomManualCardLookup @Inject constructor(
         return CardMatch(
             tcgdexId = id,
             language = language,
-            name = if (CatalogSources.isPokeWallet(id)) CatalogSources.cleanPokeWalletName(name) else name,
+            name = when {
+                CatalogSources.isPokeWallet(id) -> CatalogSources.cleanPokeWalletName(name)
+                !latinName.isNullOrBlank() -> latinName!!
+                else -> latinNames.latinOrSelf(name)
+            },
+            originalName = name.takeIf { LatinScript.needsLatin(it) },
             setId = setId,
             setName = set?.name ?: setName,
             setCode = code?.uppercase(),

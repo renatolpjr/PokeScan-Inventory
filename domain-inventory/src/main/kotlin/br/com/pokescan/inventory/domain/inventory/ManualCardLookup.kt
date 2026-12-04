@@ -29,6 +29,8 @@ data class CardMatch(
     val fullNumber: String,
     val rarity: String?,
     val imageUrl: String?,
+    /** Nome impresso em ideogramas/kana quando [name] é a versão latina. */
+    val originalName: String? = null,
 )
 
 /**

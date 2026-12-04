@@ -12,6 +12,8 @@ data class ReviewCandidateOption(
     val colecao: String?,
     val raridade: String?,
     val imagemUrl: String?,
+    /** Nome impresso em ideogramas/kana quando [nome] é a versão latina (cartas japonesas/chinesas). */
+    val nomeOriginal: String? = null,
 )
 
 interface InventoryRepository {

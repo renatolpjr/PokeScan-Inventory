@@ -1,5 +1,6 @@
 package br.com.pokescan.inventory.data.inventory.pricing
 
+import br.com.pokescan.inventory.domain.inventory.naming.LatinNameResolver
 import br.com.pokescan.inventory.core.common.Dispatcher
 import br.com.pokescan.inventory.core.common.PokeScanDispatchers
 import kotlinx.coroutines.CoroutineDispatcher
@@ -103,6 +104,7 @@ object PricingModule {
         tokens: SecretStoreMypCardsTokenRepository,
         clock: ClockProvider,
         @Dispatcher(PokeScanDispatchers.IO) ioDispatcher: CoroutineDispatcher,
+        latinNames: LatinNameResolver,
     ): DefaultMarketPriceRepository = DefaultMarketPriceRepository(
         context = context,
         dao = dao,
@@ -114,6 +116,7 @@ object PricingModule {
         logger = logger,
         clock = clock,
         ioDispatcher = ioDispatcher,
+        latinNames = latinNames,
     )
 
     @Provides

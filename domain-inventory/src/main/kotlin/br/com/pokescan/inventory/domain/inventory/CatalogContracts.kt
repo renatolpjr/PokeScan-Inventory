@@ -27,6 +27,8 @@ data class CatalogCardInfo(
     val name: String,
     /** URL base da imagem na TCGdex (sem `/low.webp`); null se a carta não tem imagem. */
     val imageBaseUrl: String?,
+    /** Nome impresso em ideogramas/kana quando [name] é a versão latina. */
+    val originalName: String? = null,
 )
 
 /** WAITING_QUOTA: sincronização pela PokéWallet pausada até a cota liberar ([CatalogSyncStatus.resumeAt]). */

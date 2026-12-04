@@ -82,6 +82,8 @@ data class CardDetailUiState(
     val itemId: String = "",
     val imagemUri: String? = null,
     val nome: String = "",
+    /** Nome impresso em japonês/chinês (o [nome] é sempre em letras latinas). */
+    val nomeOriginal: String? = null,
     val colecao: String = "",
     val numero: String = "",
     val raridade: String = "",

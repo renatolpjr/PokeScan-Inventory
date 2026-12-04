@@ -398,6 +398,7 @@ class CardDetailViewModel @Inject constructor(
                     imagemUri = item.localPhotoUri ?: item.tcgdexImageUrl,
                     temFoto = !item.localPhotoUri.isNullOrBlank(),
                     nome = item.name,
+                    nomeOriginal = item.originalName,
                     colecao = item.expansion ?: identidade?.setName.orEmpty(),
                     numero = numeroCompleto(item.cardNumber, identidade?.fullNumber),
                     raridade = item.rarity.orEmpty(),
@@ -487,6 +488,7 @@ internal fun conflitosComDigitados(estado: CardDetailUiState, carta: CardMatch, 
 internal fun preencherComCarta(estado: CardDetailUiState, carta: CardMatch, manter: Set<CampoDigitado>): CardDetailUiState =
     estado.copy(
         nome = if (CampoDigitado.NOME in manter && estado.nome.isNotBlank()) estado.nome else carta.name,
+        nomeOriginal = carta.originalName,
         colecao = carta.setName ?: estado.colecao,
         colecaoId = carta.setId,
         numero = carta.fullNumber,

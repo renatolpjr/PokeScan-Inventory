@@ -196,7 +196,13 @@ internal fun CardDetailScreen(
                     modifier = Modifier.padding(top = Spacing.s),
                 )
             }
-            item { CampoTexto("Nome da carta", state.nome) { onAction(CardDetailAction.AtualizarNome(it)) } }
+            item {
+                CampoTexto(
+                    label = "Nome da carta",
+                    value = state.nome,
+                    supportingText = state.nomeOriginal?.let { "Nome impresso: $it" },
+                ) { onAction(CardDetailAction.AtualizarNome(it)) }
+            }
             item {
                 CampoColecao(
                     valor = state.colecao,

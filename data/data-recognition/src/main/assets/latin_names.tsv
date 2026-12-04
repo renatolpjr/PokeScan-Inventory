@@ -1,0 +1,1378 @@
+# Gerado por tools/latin-names/build_latin_names.py. Fontes: PokéAPI e TCGdex (ja, zh-tw, id).
+S	1	Bulbasaur	フシギダネ	妙蛙种子|妙蛙種子
+S	2	Ivysaur	フシギソウ	妙蛙草
+S	3	Venusaur	フシギバナ	妙蛙花
+S	4	Charmander	ヒトカゲ	小火龍|小火龙
+S	5	Charmeleon	リザード	火恐龍|火恐龙
+S	6	Charizard	リザードン	喷火龙|噴火龍
+S	7	Squirtle	ゼニガメ	傑尼龜|杰尼龟
+S	8	Wartortle	カメール	卡咪龜|卡咪龟
+S	9	Blastoise	カメックス	水箭龜|水箭龟
+S	10	Caterpie	キャタピー	綠毛蟲|绿毛虫
+S	11	Metapod	トランセル	鐵甲蛹|铁甲蛹
+S	12	Butterfree	バタフリー	巴大蝶
+S	13	Weedle	ビードル	独角虫|獨角蟲
+S	14	Kakuna	コクーン	鐵殼蛹|铁壳蛹
+S	15	Beedrill	スピアー	大針蜂|大针蜂
+S	16	Pidgey	ポッポ	波波
+S	17	Pidgeotto	ピジョン	比比鳥|比比鸟
+S	18	Pidgeot	ピジョット	大比鳥|大比鸟
+S	19	Rattata	コラッタ	小拉达|小拉達
+S	20	Raticate	ラッタ	拉达|拉達
+S	21	Spearow	オニスズメ	烈雀
+S	22	Fearow	オニドリル	大嘴雀
+S	23	Ekans	アーボ	阿柏蛇
+S	24	Arbok	アーボック	阿柏怪
+S	25	Pikachu	ピカチュウ	皮卡丘
+S	26	Raichu	ライチュウ	雷丘
+S	27	Sandshrew	サンド	穿山鼠
+S	28	Sandslash	サンドパン	穿山王
+S	29	Nidoran♀	ニドラン♀	尼多兰|尼多蘭
+S	30	Nidorina	ニドリーナ	尼多娜
+S	31	Nidoqueen	ニドクイン	尼多后
+S	32	Nidoran♂	ニドラン♂	尼多朗
+S	33	Nidorino	ニドリーノ	尼多力諾|尼多力诺
+S	34	Nidoking	ニドキング	尼多王
+S	35	Clefairy	ピッピ	皮皮
+S	36	Clefable	ピクシー	皮可西
+S	37	Vulpix	ロコン	六尾
+S	38	Ninetales	キュウコン	九尾
+S	39	Jigglypuff	プリン	胖丁
+S	40	Wigglytuff	プクリン	胖可丁
+S	41	Zubat	ズバット	超音蝠
+S	42	Golbat	ゴルバット	大嘴蝠
+S	43	Oddish	ナゾノクサ	走路草
+S	44	Gloom	クサイハナ	臭臭花
+S	45	Vileplume	ラフレシア	霸王花
+S	46	Paras	パラス	派拉斯
+S	47	Parasect	パラセクト	派拉斯特
+S	48	Venonat	コンパン	毛球
+S	49	Venomoth	モルフォン	摩魯蛾|摩鲁蛾
+S	50	Diglett	ディグダ	地鼠
+S	51	Dugtrio	ダグトリオ	三地鼠
+S	52	Meowth	ニャース	喵喵
+S	53	Persian	ペルシアン	猫老大|貓老大
+S	54	Psyduck	コダック	可达鸭|可達鴨
+S	55	Golduck	ゴルダック	哥达鸭|哥達鴨
+S	56	Mankey	マンキー	猴怪
+S	57	Primeape	オコリザル	火暴猴|火爆猴
+S	58	Growlithe	ガーディ	卡蒂狗
+S	59	Arcanine	ウインディ	風速狗|风速狗
+S	60	Poliwag	ニョロモ	蚊香蝌蚪
+S	61	Poliwhirl	ニョロゾ	蚊香君
+S	62	Poliwrath	ニョロボン	蚊香泳士
+S	63	Abra	ケーシィ	凯西|凱西
+S	64	Kadabra	ユンゲラー	勇基拉
+S	65	Alakazam	フーディン	胡地
+S	66	Machop	ワンリキー	腕力
+S	67	Machoke	ゴーリキー	豪力
+S	68	Machamp	カイリキー	怪力
+S	69	Bellsprout	マダツボミ	喇叭芽
+S	70	Weepinbell	ウツドン	口呆花
+S	71	Victreebel	ウツボット	大食花
+S	72	Tentacool	メノクラゲ	玛瑙水母|瑪瑙水母
+S	73	Tentacruel	ドククラゲ	毒刺水母
+S	74	Geodude	イシツブテ	小拳石
+S	75	Graveler	ゴローン	隆隆石
+S	76	Golem	ゴローニャ	隆隆岩
+S	77	Ponyta	ポニータ	小火馬|小火马
+S	78	Rapidash	ギャロップ	烈焰馬|烈焰马
+S	79	Slowpoke	ヤドン	呆呆兽|呆呆獸
+S	80	Slowbro	ヤドラン	呆壳兽|呆殼獸
+S	81	Magnemite	コイル	小磁怪
+S	82	Magneton	レアコイル	三合一磁怪
+S	83	Farfetch’d	カモネギ	大葱鸭|大蔥鴨
+S	84	Doduo	ドードー	嘟嘟
+S	85	Dodrio	ドードリオ	嘟嘟利
+S	86	Seel	パウワウ	小海狮|小海獅
+S	87	Dewgong	ジュゴン	白海狮|白海獅
+S	88	Grimer	ベトベター	臭泥
+S	89	Muk	ベトベトン	臭臭泥
+S	90	Shellder	シェルダー	大舌貝|大舌贝
+S	91	Cloyster	パルシェン	刺甲貝|刺甲贝
+S	92	Gastly	ゴース	鬼斯
+S	93	Haunter	ゴースト	鬼斯通
+S	94	Gengar	ゲンガー	耿鬼
+S	95	Onix	イワーク	大岩蛇
+S	96	Drowzee	スリープ	催眠貘
+S	97	Hypno	スリーパー	引夢貘人|引梦貘人
+S	98	Krabby	クラブ	大鉗蟹|大钳蟹
+S	99	Kingler	キングラー	巨鉗蟹|巨钳蟹
+S	100	Voltorb	ビリリダマ	霹雳电球|霹靂電球
+S	101	Electrode	マルマイン	頑皮雷彈|顽皮雷弹
+S	102	Exeggcute	タマタマ	蛋蛋
+S	103	Exeggutor	ナッシー	椰蛋树|椰蛋樹
+S	104	Cubone	カラカラ	卡拉卡拉
+S	105	Marowak	ガラガラ	嘎啦嘎啦
+S	106	Hitmonlee	サワムラー	飛腿郎|飞腿郎
+S	107	Hitmonchan	エビワラー	快拳郎
+S	108	Lickitung	ベロリンガ	大舌头|大舌頭
+S	109	Koffing	ドガース	瓦斯弹|瓦斯彈
+S	110	Weezing	マタドガス	双弹瓦斯|雙彈瓦斯
+S	111	Rhyhorn	サイホーン	独角犀牛|獨角犀牛
+S	112	Rhydon	サイドン	鑽角犀獸|钻角犀兽
+S	113	Chansey	ラッキー	吉利蛋
+S	114	Tangela	モンジャラ	蔓藤怪
+S	115	Kangaskhan	ガルーラ	袋兽|袋獸
+S	116	Horsea	タッツー	墨海馬|墨海马
+S	117	Seadra	シードラ	海刺龍|海刺龙
+S	118	Goldeen	トサキント	角金魚|角金鱼
+S	119	Seaking	アズマオウ	金魚王|金鱼王
+S	120	Staryu	ヒトデマン	海星星
+S	121	Starmie	スターミー	宝石海星|寶石海星
+S	122	Mr. Mime	バリヤード	魔墙人偶|魔牆人偶
+S	123	Scyther	ストライク	飛天螳螂|飞天螳螂
+S	124	Jynx	ルージュラ	迷唇姐
+S	125	Electabuzz	エレブー	电击兽|電擊獸
+S	126	Magmar	ブーバー	鴨嘴火獸|鸭嘴火兽
+S	127	Pinsir	カイロス	凯罗斯|凱羅斯
+S	128	Tauros	ケンタロス	肯泰罗|肯泰羅
+S	129	Magikarp	コイキング	鯉魚王|鲤鱼王
+S	130	Gyarados	ギャラドス	暴鯉龍|暴鲤龙
+S	131	Lapras	ラプラス	拉普拉斯
+S	132	Ditto	メタモン	百变怪|百變怪
+S	133	Eevee	イーブイ	伊布
+S	134	Vaporeon	シャワーズ	水伊布
+S	135	Jolteon	サンダース	雷伊布
+S	136	Flareon	ブースター	火伊布
+S	137	Porygon	ポリゴン	多边兽|多邊獸
+S	138	Omanyte	オムナイト	菊石兽|菊石獸
+S	139	Omastar	オムスター	多刺菊石兽|多刺菊石獸
+S	140	Kabuto	カブト	化石盔
+S	141	Kabutops	カブトプス	鐮刀盔|镰刀盔
+S	142	Aerodactyl	プテラ	化石翼龍|化石翼龙
+S	143	Snorlax	カビゴン	卡比兽|卡比獸
+S	144	Articuno	フリーザー	急冻鸟|急凍鳥
+S	145	Zapdos	サンダー	閃電鳥|闪电鸟
+S	146	Moltres	ファイヤー	火焰鳥|火焰鸟
+S	147	Dratini	ミニリュウ	迷你龍|迷你龙
+S	148	Dragonair	ハクリュー	哈克龍|哈克龙
+S	149	Dragonite	カイリュー	快龍|快龙
+S	150	Mewtwo	ミュウツー	超夢|超梦
+S	151	Mew	ミュウ	夢幻|梦幻
+S	152	Chikorita	チコリータ	菊草叶|菊草葉
+S	153	Bayleef	ベイリーフ	月桂叶|月桂葉
+S	154	Meganium	メガニウム	大竺葵
+S	155	Cyndaquil	ヒノアラシ	火球鼠
+S	156	Quilava	マグマラシ	火岩鼠
+S	157	Typhlosion	バクフーン	火暴兽|火爆獸
+S	158	Totodile	ワニノコ	小鋸鱷|小锯鳄
+S	159	Croconaw	アリゲイツ	蓝鳄|藍鱷
+S	160	Feraligatr	オーダイル	大力鱷|大力鳄
+S	161	Sentret	オタチ	尾立
+S	162	Furret	オオタチ	大尾立
+S	163	Hoothoot	ホーホー	咕咕
+S	164	Noctowl	ヨルノズク	猫头夜鹰|貓頭夜鷹
+S	165	Ledyba	レディバ	芭瓢虫|芭瓢蟲
+S	166	Ledian	レディアン	安瓢虫|安瓢蟲
+S	167	Spinarak	イトマル	圆丝蛛|圓絲蛛
+S	168	Ariados	アリアドス	阿利多斯
+S	169	Crobat	クロバット	叉字蝠
+S	170	Chinchou	チョンチー	灯笼鱼|燈籠魚
+S	171	Lanturn	ランターン	电灯怪|電燈怪
+S	172	Pichu	ピチュー	皮丘
+S	173	Cleffa	ピィ	皮宝宝|皮寶寶
+S	174	Igglybuff	ププリン	宝宝丁|寶寶丁
+S	175	Togepi	トゲピー	波克比
+S	176	Togetic	トゲチック	波克基古
+S	177	Natu	ネイティ	天然雀
+S	178	Xatu	ネイティオ	天然鳥|天然鸟
+S	179	Mareep	メリープ	咩利羊
+S	180	Flaaffy	モココ	茸茸羊
+S	181	Ampharos	デンリュウ	电龙|電龍
+S	182	Bellossom	キレイハナ	美丽花|美麗花
+S	183	Marill	マリル	玛力露|瑪力露
+S	184	Azumarill	マリルリ	玛力露丽|瑪力露麗
+S	185	Sudowoodo	ウソッキー	树才怪|樹才怪
+S	186	Politoed	ニョロトノ	蚊香蛙皇
+S	187	Hoppip	ハネッコ	毽子草
+S	188	Skiploom	ポポッコ	毽子花
+S	189	Jumpluff	ワタッコ	毽子棉
+S	190	Aipom	エイパム	長尾怪手|长尾怪手
+S	191	Sunkern	ヒマナッツ	向日种子|向日種子
+S	192	Sunflora	キマワリ	向日花怪
+S	193	Yanma	ヤンヤンマ	蜻蜻蜓
+S	194	Wooper	ウパー	乌波|烏波
+S	195	Quagsire	ヌオー	沼王
+S	196	Espeon	エーフィ	太阳伊布|太陽伊布
+S	197	Umbreon	ブラッキー	月亮伊布
+S	198	Murkrow	ヤミカラス	黑暗鴉|黑暗鸦
+S	199	Slowking	ヤドキング	呆呆王
+S	200	Misdreavus	ムウマ	夢妖|梦妖
+S	201	Unown	アンノーン	未知图腾|未知圖騰
+S	202	Wobbuffet	ソーナンス	果然翁
+S	203	Girafarig	キリンリキ	麒麟奇
+S	204	Pineco	クヌギダマ	榛果球
+S	205	Forretress	フォレトス	佛烈托斯
+S	206	Dunsparce	ノコッチ	土龍弟弟|土龙弟弟
+S	207	Gligar	グライガー	天蝎|天蠍
+S	208	Steelix	ハガネール	大鋼蛇|大钢蛇
+S	209	Snubbull	ブルー	布魯|布鲁
+S	210	Granbull	グランブル	布魯皇|布鲁皇
+S	211	Qwilfish	ハリーセン	千針魚|千针鱼
+S	212	Scizor	ハッサム	巨鉗螳螂|巨钳螳螂
+S	213	Shuckle	ツボツボ	壶壶|壺壺
+S	214	Heracross	ヘラクロス	赫拉克罗斯|赫拉克羅斯
+S	215	Sneasel	ニューラ	狃拉
+S	216	Teddiursa	ヒメグマ	熊宝宝|熊寶寶
+S	217	Ursaring	リングマ	圈圈熊
+S	218	Slugma	マグマッグ	熔岩虫|熔岩蟲
+S	219	Magcargo	マグカルゴ	熔岩蜗牛|熔岩蝸牛
+S	220	Swinub	ウリムー	小山猪|小山豬
+S	221	Piloswine	イノムー	長毛豬|长毛猪
+S	222	Corsola	サニーゴ	太阳珊瑚|太陽珊瑚
+S	223	Remoraid	テッポウオ	鐵炮魚|铁炮鱼
+S	224	Octillery	オクタン	章魚桶|章鱼桶
+S	225	Delibird	デリバード	信使鳥|信使鸟
+S	226	Mantine	マンタイン	巨翅飛魚|巨翅飞鱼
+S	227	Skarmory	エアームド	盔甲鳥|盔甲鸟
+S	228	Houndour	デルビル	戴魯比|戴鲁比
+S	229	Houndoom	ヘルガー	黑魯加|黑鲁加
+S	230	Kingdra	キングドラ	刺龍王|刺龙王
+S	231	Phanpy	ゴマゾウ	小小象
+S	232	Donphan	ドンファン	頓甲|顿甲
+S	233	Porygon2	ポリゴン2	多边兽2型|多邊獸II
+S	234	Stantler	オドシシ	惊角鹿|驚角鹿
+S	235	Smeargle	ドーブル	图图犬|圖圖犬
+S	236	Tyrogue	バルキー	无畏小子|無畏小子
+S	237	Hitmontop	カポエラー	战舞郎|戰舞郎
+S	238	Smoochum	ムチュール	迷唇娃
+S	239	Elekid	エレキッド	电击怪|電擊怪
+S	240	Magby	ブビィ	鴨嘴寶寶|鸭嘴宝宝
+S	241	Miltank	ミルタンク	大奶罐
+S	242	Blissey	ハピナス	幸福蛋
+S	243	Raikou	ライコウ	雷公
+S	244	Entei	エンテイ	炎帝
+S	245	Suicune	スイクン	水君
+S	246	Larvitar	ヨーギラス	幼基拉斯
+S	247	Pupitar	サナギラス	沙基拉斯
+S	248	Tyranitar	バンギラス	班基拉斯
+S	249	Lugia	ルギア	洛奇亚|洛奇亞
+S	250	Ho-Oh	ホウオウ	凤王|鳳王
+S	251	Celebi	セレビィ	时拉比|時拉比
+S	252	Treecko	キモリ	木守宫|木守宮
+S	253	Grovyle	ジュプトル	森林蜥蜴
+S	254	Sceptile	ジュカイン	蜥蜴王
+S	255	Torchic	アチャモ	火稚雞|火稚鸡
+S	256	Combusken	ワカシャモ	力壮鸡|力壯雞
+S	257	Blaziken	バシャーモ	火焰雞|火焰鸡
+S	258	Mudkip	ミズゴロウ	水跃鱼|水躍魚
+S	259	Marshtomp	ヌマクロー	沼跃鱼|沼躍魚
+S	260	Swampert	ラグラージ	巨沼怪
+S	261	Poochyena	ポチエナ	土狼犬
+S	262	Mightyena	グラエナ	大狼犬
+S	263	Zigzagoon	ジグザグマ	蛇紋熊|蛇纹熊
+S	264	Linoone	マッスグマ	直冲熊|直衝熊
+S	265	Wurmple	ケムッソ	刺尾虫|刺尾蟲
+S	266	Silcoon	カラサリス	甲壳茧|甲殼繭
+S	267	Beautifly	アゲハント	狩猎凤蝶|狩獵鳳蝶
+S	268	Cascoon	マユルド	盾甲繭|盾甲茧
+S	269	Dustox	ドクケイル	毒粉蛾
+S	270	Lotad	ハスボー	莲叶童子|蓮葉童子
+S	271	Lombre	ハスブレロ	莲帽小童|蓮帽小童
+S	272	Ludicolo	ルンパッパ	乐天河童|樂天河童
+S	273	Seedot	タネボー	橡实果|橡實果
+S	274	Nuzleaf	コノハナ	長鼻葉|长鼻叶
+S	275	Shiftry	ダーテング	狡猾天狗
+S	276	Taillow	スバメ	傲骨燕
+S	277	Swellow	オオスバメ	大王燕
+S	278	Wingull	キャモメ	長翅鷗|长翅鸥
+S	279	Pelipper	ペリッパー	大嘴鷗|大嘴鸥
+S	280	Ralts	ラルトス	拉魯拉絲|拉鲁拉丝
+S	281	Kirlia	キルリア	奇魯莉安|奇鲁莉安
+S	282	Gardevoir	サーナイト	沙奈朵
+S	283	Surskit	アメタマ	溜溜糖球
+S	284	Masquerain	アメモース	雨翅蛾
+S	285	Shroomish	キノココ	蘑蘑菇
+S	286	Breloom	キノガッサ	斗笠菇
+S	287	Slakoth	ナマケロ	懒人獭|懶人獺
+S	288	Vigoroth	ヤルキモノ	过动猿|過動猿
+S	289	Slaking	ケッキング	請假王|请假王
+S	290	Nincada	ツチニン	土居忍士
+S	291	Ninjask	テッカニン	鐵面忍者|铁面忍者
+S	292	Shedinja	ヌケニン	脫殼忍者|脱壳忍者
+S	293	Whismur	ゴニョニョ	咕妞妞
+S	294	Loudred	ドゴーム	吼爆弹|吼爆彈
+S	295	Exploud	バクオング	爆音怪
+S	296	Makuhita	マクノシタ	幕下力士
+S	297	Hariyama	ハリテヤマ	鐵掌力士|铁掌力士
+S	298	Azurill	ルリリ	露力丽|露力麗
+S	299	Nosepass	ノズパス	朝北鼻
+S	300	Skitty	エネコ	向尾喵
+S	301	Delcatty	エネコロロ	优雅猫|優雅貓
+S	302	Sableye	ヤミラミ	勾魂眼
+S	303	Mawile	クチート	大嘴娃
+S	304	Aron	ココドラ	可可多拉
+S	305	Lairon	コドラ	可多拉
+S	306	Aggron	ボスゴドラ	波士可多拉
+S	307	Meditite	アサナン	玛沙那|瑪沙那
+S	308	Medicham	チャーレム	恰雷姆
+S	309	Electrike	ラクライ	落雷兽|落雷獸
+S	310	Manectric	ライボルト	雷电兽|雷電獸
+S	311	Plusle	プラスル	正电拍拍|正電拍拍
+S	312	Minun	マイナン	負電拍拍|负电拍拍
+S	313	Volbeat	バルビート	电萤虫|電螢蟲
+S	314	Illumise	イルミーゼ	甜甜萤|甜甜螢
+S	315	Roselia	ロゼリア	毒蔷薇|毒薔薇
+S	316	Gulpin	ゴクリン	溶食兽|溶食獸
+S	317	Swalot	マルノーム	吞食兽|吞食獸
+S	318	Carvanha	キバニア	利牙魚|利牙鱼
+S	319	Sharpedo	サメハダー	巨牙鯊|巨牙鲨
+S	320	Wailmer	ホエルコ	吼吼鯨|吼吼鲸
+S	321	Wailord	ホエルオー	吼鯨王|吼鲸王
+S	322	Numel	ドンメル	呆火駝|呆火驼
+S	323	Camerupt	バクーダ	喷火驼|噴火駝
+S	324	Torkoal	コータス	煤炭龜|煤炭龟
+S	325	Spoink	バネブー	跳跳猪|跳跳豬
+S	326	Grumpig	ブーピッグ	噗噗猪|噗噗豬
+S	327	Spinda	パッチール	晃晃斑
+S	328	Trapinch	ナックラー	大顎蟻|大颚蚁
+S	329	Vibrava	ビブラーバ	超音波幼虫|超音波幼蟲
+S	330	Flygon	フライゴン	沙漠蜻蜓
+S	331	Cacnea	サボネア	刺球仙人掌
+S	332	Cacturne	ノクタス	夢歌仙人掌|梦歌仙人掌
+S	333	Swablu	チルット	青綿鳥|青绵鸟
+S	334	Altaria	チルタリス	七夕青鳥|七夕青鸟
+S	335	Zangoose	ザングース	猫鼬斩|貓鼬斬
+S	336	Seviper	ハブネーク	飯匙蛇|饭匙蛇
+S	337	Lunatone	ルナトーン	月石
+S	338	Solrock	ソルロック	太阳岩|太陽岩
+S	339	Barboach	ドジョッチ	泥泥鰍|泥泥鳅
+S	340	Whiscash	ナマズン	鯰魚王|鲶鱼王
+S	341	Corphish	ヘイガニ	龍蝦小兵|龙虾小兵
+S	342	Crawdaunt	シザリガー	鐵螯龍蝦|铁螯龙虾
+S	343	Baltoy	ヤジロン	天秤偶
+S	344	Claydol	ネンドール	念力土偶
+S	345	Lileep	リリーラ	触手百合|觸手百合
+S	346	Cradily	ユレイドル	搖籃百合|摇篮百合
+S	347	Anorith	アノプス	太古羽虫|太古羽蟲
+S	348	Armaldo	アーマルド	太古盔甲
+S	349	Feebas	ヒンバス	丑丑鱼|醜醜魚
+S	350	Milotic	ミロカロス	美納斯|美纳斯
+S	351	Castform	ポワルン	飄浮泡泡|飘浮泡泡
+S	352	Kecleon	カクレオン	变隐龙|變隱龍
+S	353	Shuppet	カゲボウズ	怨影娃娃
+S	354	Banette	ジュペッタ	詛咒娃娃|诅咒娃娃
+S	355	Duskull	ヨマワル	夜巡灵|夜巡靈
+S	356	Dusclops	サマヨール	彷徨夜灵|彷徨夜靈
+S	357	Tropius	トロピウス	热带龙|熱帶龍
+S	358	Chimecho	チリーン	風鈴鈴|风铃铃
+S	359	Absol	アブソル	阿勃梭魯|阿勃梭鲁
+S	360	Wynaut	ソーナノ	小果然
+S	361	Snorunt	ユキワラシ	雪童子
+S	362	Glalie	オニゴーリ	冰鬼护|冰鬼護
+S	363	Spheal	タマザラシ	海豹球
+S	364	Sealeo	トドグラー	海魔狮|海魔獅
+S	365	Walrein	トドゼルガ	帝牙海狮|帝牙海獅
+S	366	Clamperl	パールル	珍珠貝|珍珠贝
+S	367	Huntail	ハンテール	猎斑鱼|獵斑魚
+S	368	Gorebyss	サクラビス	樱花鱼|櫻花魚
+S	369	Relicanth	ジーランス	古空棘魚|古空棘鱼
+S	370	Luvdisc	ラブカス	愛心魚|爱心鱼
+S	371	Bagon	タツベイ	宝贝龙|寶貝龍
+S	372	Shelgon	コモルー	甲壳龙|甲殼龍
+S	373	Salamence	ボーマンダ	暴飛龍|暴飞龙
+S	374	Beldum	ダンバル	鐵啞鈴|铁哑铃
+S	375	Metang	メタング	金属怪|金屬怪
+S	376	Metagross	メタグロス	巨金怪
+S	377	Regirock	レジロック	雷吉洛克
+S	378	Regice	レジアイス	雷吉艾斯
+S	379	Registeel	レジスチル	雷吉斯奇魯|雷吉斯奇鲁
+S	380	Latias	ラティアス	拉帝亚斯|拉帝亞斯
+S	381	Latios	ラティオス	拉帝欧斯|拉帝歐斯
+S	382	Kyogre	カイオーガ	盖欧卡|蓋歐卡
+S	383	Groudon	グラードン	固拉多
+S	384	Rayquaza	レックウザ	烈空坐
+S	385	Jirachi	ジラーチ	基拉祈
+S	386	Deoxys	デオキシス	代欧奇希斯|代歐奇希斯
+S	387	Turtwig	ナエトル	草苗龜|草苗龟
+S	388	Grotle	ハヤシガメ	树林龟|樹林龜
+S	389	Torterra	ドダイトス	土台龜|土台龟
+S	390	Chimchar	ヒコザル	小火焰猴
+S	391	Monferno	モウカザル	猛火猴
+S	392	Infernape	ゴウカザル	烈焰猴
+S	393	Piplup	ポッチャマ	波加曼
+S	394	Prinplup	ポッタイシ	波皇子
+S	395	Empoleon	エンペルト	帝王拿波
+S	396	Starly	ムックル	姆克儿|姆克兒
+S	397	Staravia	ムクバード	姆克鳥|姆克鸟
+S	398	Staraptor	ムクホーク	姆克鷹|姆克鹰
+S	399	Bidoof	ビッパ	大牙狸
+S	400	Bibarel	ビーダル	大尾狸
+S	401	Kricketot	コロボーシ	圆法师|圓法師
+S	402	Kricketune	コロトック	音箱蟀
+S	403	Shinx	コリンク	小猫怪|小貓怪
+S	404	Luxio	ルクシオ	勒克猫|勒克貓
+S	405	Luxray	レントラー	伦琴猫|倫琴貓
+S	406	Budew	スボミー	含羞苞
+S	407	Roserade	ロズレイド	罗丝雷朵|羅絲雷朵
+S	408	Cranidos	ズガイドス	头盖龙|頭蓋龍
+S	409	Rampardos	ラムパルド	战槌龙|戰槌龍
+S	410	Shieldon	タテトプス	盾甲龍|盾甲龙
+S	411	Bastiodon	トリデプス	护城龙|護城龍
+S	412	Burmy	ミノムッチ	結草兒|结草儿
+S	413	Wormadam	ミノマダム	結草貴婦|结草贵妇
+S	414	Mothim	ガーメイル	紳士蛾|绅士蛾
+S	415	Combee	ミツハニー	三蜜蜂
+S	416	Vespiquen	ビークイン	蜂女王
+S	417	Pachirisu	パチリス	帕奇利兹|帕奇利茲
+S	418	Buizel	ブイゼル	泳圈鼬
+S	419	Floatzel	フローゼル	浮潛鼬|浮潜鼬
+S	420	Cherubi	チェリンボ	樱花宝|櫻花寶
+S	421	Cherrim	チェリム	樱花儿|櫻花兒
+S	422	Shellos	カラナクシ	无壳海兔|無殼海兔
+S	423	Gastrodon	トリトドン	海兔兽|海兔獸
+S	424	Ambipom	エテボース	双尾怪手|雙尾怪手
+S	425	Drifloon	フワンテ	飄飄球|飘飘球
+S	426	Drifblim	フワライド	随风球|隨風球
+S	427	Buneary	ミミロル	卷卷耳|捲捲耳
+S	428	Lopunny	ミミロップ	長耳兔|长耳兔
+S	429	Mismagius	ムウマージ	夢妖魔|梦妖魔
+S	430	Honchkrow	ドンカラス	乌鸦头头|烏鴉頭頭
+S	431	Glameow	ニャルマー	魅力喵
+S	432	Purugly	ブニャット	东施喵|東施喵
+S	433	Chingling	リーシャン	鈴鐺響|铃铛响
+S	434	Stunky	スカンプー	臭鼬噗
+S	435	Skuntank	スカタンク	坦克臭鼬
+S	436	Bronzor	ドーミラー	銅鏡怪|铜镜怪
+S	437	Bronzong	ドータクン	青銅鐘|青铜钟
+S	438	Bonsly	ウソハチ	盆才怪
+S	439	Mime Jr.	マネネ	魔尼尼
+S	440	Happiny	ピンプク	小福蛋
+S	441	Chatot	ペラップ	聒噪鳥|聒噪鸟
+S	442	Spiritomb	ミカルゲ	花岩怪
+S	443	Gible	フカマル	圆陆鲨|圓陸鯊
+S	444	Gabite	ガバイト	尖牙陆鲨|尖牙陸鯊
+S	445	Garchomp	ガブリアス	烈咬陆鲨|烈咬陸鯊
+S	446	Munchlax	ゴンベ	小卡比兽|小卡比獸
+S	447	Riolu	リオル	利欧路|利歐路
+S	448	Lucario	ルカリオ	路卡利欧|路卡利歐
+S	449	Hippopotas	ヒポポタス	沙河馬|沙河马
+S	450	Hippowdon	カバルドン	河馬獸|河马兽
+S	451	Skorupi	スコルピ	鉗尾蠍|钳尾蝎
+S	452	Drapion	ドラピオン	龍王蠍|龙王蝎
+S	453	Croagunk	グレッグル	不良蛙
+S	454	Toxicroak	ドクロッグ	毒骷蛙
+S	455	Carnivine	マスキッパ	尖牙笼|尖牙籠
+S	456	Finneon	ケイコウオ	荧光鱼|螢光魚
+S	457	Lumineon	ネオラント	霓虹魚|霓虹鱼
+S	458	Mantyke	タマンタ	小球飛魚|小球飞鱼
+S	459	Snover	ユキカブリ	雪笠怪
+S	460	Abomasnow	ユキノオー	暴雪王
+S	461	Weavile	マニューラ	玛狃拉|瑪狃拉
+S	462	Magnezone	ジバコイル	自爆磁怪
+S	463	Lickilicky	ベロベルト	大舌舔
+S	464	Rhyperior	ドサイドン	超甲狂犀
+S	465	Tangrowth	モジャンボ	巨蔓藤
+S	466	Electivire	エレキブル	电击魔兽|電擊魔獸
+S	467	Magmortar	ブーバーン	鴨嘴炎獸|鸭嘴炎兽
+S	468	Togekiss	トゲキッス	波克基斯
+S	469	Yanmega	メガヤンマ	远古巨蜓|遠古巨蜓
+S	470	Leafeon	リーフィア	叶伊布|葉伊布
+S	471	Glaceon	グレイシア	冰伊布
+S	472	Gliscor	グライオン	天蝎王|天蠍王
+S	473	Mamoswine	マンムー	象牙猪|象牙豬
+S	474	Porygon-Z	ポリゴンZ	多边兽乙型|多邊獸Z
+S	475	Gallade	エルレイド	艾路雷朵
+S	476	Probopass	ダイノーズ	大朝北鼻
+S	477	Dusknoir	ヨノワール	黑夜魔灵|黑夜魔靈
+S	478	Froslass	ユキメノコ	雪妖女
+S	479	Rotom	ロトム	洛托姆
+S	480	Uxie	ユクシー	由克希
+S	481	Mesprit	エムリット	艾姆利多
+S	482	Azelf	アグノム	亚克诺姆|亞克諾姆
+S	483	Dialga	ディアルガ	帝牙卢卡|帝牙盧卡
+S	484	Palkia	パルキア	帕路奇亚|帕路奇亞
+S	485	Heatran	ヒードラン	席多蓝恩|席多藍恩
+S	486	Regigigas	レジギガス	雷吉奇卡斯
+S	487	Giratina	ギラティナ	騎拉帝納|骑拉帝纳
+S	488	Cresselia	クレセリア	克雷色利亚|克雷色利亞
+S	489	Phione	フィオネ	霏欧纳|霏歐納
+S	490	Manaphy	マナフィ	玛纳霏|瑪納霏
+S	491	Darkrai	ダークライ	达克莱伊|達克萊伊
+S	492	Shaymin	シェイミ	謝米|谢米
+S	493	Arceus	アルセウス	阿尔宙斯|阿爾宙斯
+S	494	Victini	ビクティニ	比克提尼
+S	495	Snivy	ツタージャ	藤藤蛇
+S	496	Servine	ジャノビー	青藤蛇
+S	497	Serperior	ジャローダ	君主蛇
+S	498	Tepig	ポカブ	暖暖猪|暖暖豬
+S	499	Pignite	チャオブー	炒炒猪|炒炒豬
+S	500	Emboar	エンブオー	炎武王
+S	501	Oshawott	ミジュマル	水水獭|水水獺
+S	502	Dewott	フタチマル	双刃丸|雙刃丸
+S	503	Samurott	ダイケンキ	大剑鬼|大劍鬼
+S	504	Patrat	ミネズミ	探探鼠
+S	505	Watchog	ミルホッグ	步哨鼠
+S	506	Lillipup	ヨーテリー	小約克|小约克
+S	507	Herdier	ハーデリア	哈約克|哈约克
+S	508	Stoutland	ムーランド	長毛狗|长毛狗
+S	509	Purrloin	チョロネコ	扒手猫|扒手貓
+S	510	Liepard	レパルダス	酷豹
+S	511	Pansage	ヤナップ	花椰猴
+S	512	Simisage	ヤナッキー	花椰猿
+S	513	Pansear	バオップ	爆香猴
+S	514	Simisear	バオッキー	爆香猿
+S	515	Panpour	ヒヤップ	冷水猴
+S	516	Simipour	ヒヤッキー	冷水猿
+S	517	Munna	ムンナ	食夢夢|食梦梦
+S	518	Musharna	ムシャーナ	夢夢蝕|梦梦蚀
+S	519	Pidove	マメパト	豆豆鴿|豆豆鸽
+S	520	Tranquill	ハトーボー	咕咕鴿|咕咕鸽
+S	521	Unfezant	ケンホロウ	高傲雉雞|高傲雉鸡
+S	522	Blitzle	シママ	斑斑馬|斑斑马
+S	523	Zebstrika	ゼブライカ	雷电斑马|雷電斑馬
+S	524	Roggenrola	ダンゴロ	石丸子
+S	525	Boldore	ガントル	地幔岩
+S	526	Gigalith	ギガイアス	庞岩怪|龐岩怪
+S	527	Woobat	コロモリ	滚滚蝙蝠|滾滾蝙蝠
+S	528	Swoobat	ココロモリ	心蝙蝠
+S	529	Drilbur	モグリュー	螺釘地鼠|螺钉地鼠
+S	530	Excadrill	ドリュウズ	龍頭地鼠|龙头地鼠
+S	531	Audino	タブンネ	差不多娃娃
+S	532	Timburr	ドッコラー	搬运小匠|搬運小匠
+S	533	Gurdurr	ドテッコツ	鐵骨土人|铁骨土人
+S	534	Conkeldurr	ローブシン	修建老匠
+S	535	Tympole	オタマロ	圆蝌蚪|圓蝌蚪
+S	536	Palpitoad	ガマガル	蓝蟾蜍|藍蟾蜍
+S	537	Seismitoad	ガマゲロゲ	蟾蜍王
+S	538	Throh	ナゲキ	投摔鬼
+S	539	Sawk	ダゲキ	打击鬼|打擊鬼
+S	540	Sewaddle	クルミル	虫宝包|蟲寶包
+S	541	Swadloon	クルマユ	宝包茧|寶包繭
+S	542	Leavanny	ハハコモリ	保姆虫|保母蟲
+S	543	Venipede	フシデ	百足蜈蚣
+S	544	Whirlipede	ホイーガ	車輪毬|车轮球
+S	545	Scolipede	ペンドラー	蜈蚣王
+S	546	Cottonee	モンメン	木棉球
+S	547	Whimsicott	エルフーン	風妖精|风妖精
+S	548	Petilil	チュリネ	百合根娃娃
+S	549	Lilligant	ドレディア	裙儿小姐|裙兒小姐
+S	550	Basculin	バスラオ	野蛮鲈鱼|野蠻鱸魚
+S	551	Sandile	メグロコ	黑眼鱷|黑眼鳄
+S	552	Krokorok	ワルビル	混混鱷|混混鳄
+S	553	Krookodile	ワルビアル	流氓鱷|流氓鳄
+S	554	Darumaka	ダルマッカ	火紅不倒翁|火红不倒翁
+S	555	Darmanitan	ヒヒダルマ	达摩狒狒|達摩狒狒
+S	556	Maractus	マラカッチ	沙鈴仙人掌|沙铃仙人掌
+S	557	Dwebble	イシズマイ	石居蟹
+S	558	Crustle	イワパレス	岩殿居蟹
+S	559	Scraggy	ズルッグ	滑滑小子
+S	560	Scrafty	ズルズキン	头巾混混|頭巾混混
+S	561	Sigilyph	シンボラー	象征鸟|象徵鳥
+S	562	Yamask	デスマス	哭哭面具
+S	563	Cofagrigus	デスカーン	死神棺|迭失棺
+S	564	Tirtouga	プロトーガ	原盖海龟|原蓋海龜
+S	565	Carracosta	アバゴーラ	肋骨海龜|肋骨海龟
+S	566	Archen	アーケン	始祖小鳥|始祖小鸟
+S	567	Archeops	アーケオス	始祖大鳥|始祖大鸟
+S	568	Trubbish	ヤブクロン	破破袋
+S	569	Garbodor	ダストダス	灰塵山|灰尘山
+S	570	Zorua	ゾロア	索罗亚|索羅亞
+S	571	Zoroark	ゾロアーク	索罗亚克|索羅亞克
+S	572	Minccino	チラーミィ	泡沫栗鼠
+S	573	Cinccino	チラチーノ	奇諾栗鼠|奇诺栗鼠
+S	574	Gothita	ゴチム	哥德宝宝|哥德寶寶
+S	575	Gothorita	ゴチミル	哥德小童
+S	576	Gothitelle	ゴチルゼル	哥德小姐
+S	577	Solosis	ユニラン	单卵细胞球|單卵細胞球
+S	578	Duosion	ダブラン	双卵细胞球|雙卵細胞球
+S	579	Reuniclus	ランクルス	人造細胞卵|人造细胞卵
+S	580	Ducklett	コアルヒー	鴨寶寶|鸭宝宝
+S	581	Swanna	スワンナ	舞天鵝|舞天鹅
+S	582	Vanillite	バニプッチ	迷你冰
+S	583	Vanillish	バニリッチ	多多冰
+S	584	Vanilluxe	バイバニラ	双倍多多冰|雙倍多多冰
+S	585	Deerling	シキジカ	四季鹿
+S	586	Sawsbuck	メブキジカ	萌芽鹿
+S	587	Emolga	エモンガ	电飞鼠|電飛鼠
+S	588	Karrablast	カブルモ	盖盖虫|蓋蓋蟲
+S	589	Escavalier	シュバルゴ	騎士蝸牛|骑士蜗牛
+S	590	Foongus	タマゲタケ	哎呀球菇
+S	591	Amoonguss	モロバレル	敗露球菇|败露球菇
+S	592	Frillish	プルリル	輕飄飄|轻飘飘
+S	593	Jellicent	ブルンゲル	胖嘟嘟
+S	594	Alomomola	ママンボウ	保姆曼波|保母曼波
+S	595	Joltik	バチュル	电电虫|電電蟲
+S	596	Galvantula	デンチュラ	电蜘蛛|電蜘蛛
+S	597	Ferroseed	テッシード	种子铁球|種子鐵球
+S	598	Ferrothorn	ナットレイ	坚果哑铃|堅果啞鈴
+S	599	Klink	ギアル	齒輪兒|齿轮儿
+S	600	Klang	ギギアル	齒輪組|齿轮组
+S	601	Klinklang	ギギギアル	齒輪怪|齿轮怪
+S	602	Tynamo	シビシラス	麻麻小魚|麻麻小鱼
+S	603	Eelektrik	シビビール	麻麻鰻|麻麻鳗
+S	604	Eelektross	シビルドン	麻麻鰻魚王|麻麻鳗鱼王
+S	605	Elgyem	リグレー	小灰怪
+S	606	Beheeyem	オーベム	大宇怪
+S	607	Litwick	ヒトモシ	烛光灵|燭光靈
+S	608	Lampent	ランプラー	灯火幽灵|燈火幽靈
+S	609	Chandelure	シャンデラ	水晶灯火灵|水晶燈火靈
+S	610	Axew	キバゴ	牙牙
+S	611	Fraxure	オノンド	斧牙龍|斧牙龙
+S	612	Haxorus	オノノクス	双斧战龙|雙斧戰龍
+S	613	Cubchoo	クマシュン	喷嚏熊|噴嚏熊
+S	614	Beartic	ツンベアー	冻原熊|凍原熊
+S	615	Cryogonal	フリージオ	几何雪花|幾何雪花
+S	616	Shelmet	チョボマキ	小嘴蜗|小嘴蝸
+S	617	Accelgor	アギルダー	敏捷虫|敏捷蟲
+S	618	Stunfisk	マッギョ	泥巴魚|泥巴鱼
+S	619	Mienfoo	コジョフー	功夫鼬
+S	620	Mienshao	コジョンド	师父鼬|師父鼬
+S	621	Druddigon	クリムガン	赤面龍|赤面龙
+S	622	Golett	ゴビット	泥偶小人
+S	623	Golurk	ゴルーグ	泥偶巨人
+S	624	Pawniard	コマタナ	駒刀小兵|驹刀小兵
+S	625	Bisharp	キリキザン	劈斩司令|劈斬司令
+S	626	Bouffalant	バッフロン	爆炸头水牛|爆炸頭水牛
+S	627	Rufflet	ワシボン	毛头小鹰|毛頭小鷹
+S	628	Braviary	ウォーグル	勇士雄鷹|勇士雄鹰
+S	629	Vullaby	バルチャイ	禿鷹丫頭|秃鹰丫头
+S	630	Mandibuzz	バルジーナ	禿鷹娜|秃鹰娜
+S	631	Heatmor	クイタラン	熔蚁兽|熔蟻獸
+S	632	Durant	アイアント	鐵蟻|铁蚁
+S	633	Deino	モノズ	单首龙|單首龍
+S	634	Zweilous	ジヘッド	双首暴龙|雙首暴龍
+S	635	Hydreigon	サザンドラ	三首恶龙|三首惡龍
+S	636	Larvesta	メラルバ	燃烧虫|燃燒蟲
+S	637	Volcarona	ウルガモス	火神蛾
+S	638	Cobalion	コバルオン	勾帕路翁
+S	639	Terrakion	テラキオン	代拉基翁
+S	640	Virizion	ビリジオン	毕力吉翁|畢力吉翁
+S	641	Tornadus	トルネロス	龍捲雲|龙卷云
+S	642	Thundurus	ボルトロス	雷电云|雷電雲
+S	643	Reshiram	レシラム	莱希拉姆|萊希拉姆
+S	644	Zekrom	ゼクロム	捷克罗姆|捷克羅姆
+S	645	Landorus	ランドロス	土地云|土地雲
+S	646	Kyurem	キュレム	酋雷姆
+S	647	Keldeo	ケルディオ	凯路迪欧|凱路迪歐
+S	648	Meloetta	メロエッタ	美洛耶塔
+S	649	Genesect	ゲノセクト	盖诺赛克特|蓋諾賽克特
+S	650	Chespin	ハリマロン	哈力栗
+S	651	Quilladin	ハリボーグ	胖胖哈力
+S	652	Chesnaught	ブリガロン	布里卡隆
+S	653	Fennekin	フォッコ	火狐狸
+S	654	Braixen	テールナー	長尾火狐|长尾火狐
+S	655	Delphox	マフォクシー	妖火紅狐|妖火红狐
+S	656	Froakie	ケロマツ	呱呱泡蛙
+S	657	Frogadier	ゲコガシラ	呱头蛙|呱頭蛙
+S	658	Greninja	ゲッコウガ	甲賀忍蛙|甲贺忍蛙
+S	659	Bunnelby	ホルビー	掘掘兔
+S	660	Diggersby	ホルード	掘地兔
+S	661	Fletchling	ヤヤコマ	小箭雀
+S	662	Fletchinder	ヒノヤコマ	火箭雀
+S	663	Talonflame	ファイアロー	烈箭鷹|烈箭鹰
+S	664	Scatterbug	コフキムシ	粉蝶虫|粉蝶蟲
+S	665	Spewpa	コフーライ	粉蝶蛹
+S	666	Vivillon	ビビヨン	彩粉蝶
+S	667	Litleo	シシコ	小狮狮|小獅獅
+S	668	Pyroar	カエンジシ	火炎狮|火炎獅
+S	669	Flabébé	フラベベ	花蓓蓓
+S	670	Floette	フラエッテ	花叶蒂|花葉蒂
+S	671	Florges	フラージェス	花洁夫人|花潔夫人
+S	672	Skiddo	メェークル	坐騎小羊|坐骑小羊
+S	673	Gogoat	ゴーゴート	坐騎山羊|坐骑山羊
+S	674	Pancham	ヤンチャム	頑皮熊貓|顽皮熊猫
+S	675	Pangoro	ゴロンダ	流氓熊貓|霸道熊猫
+S	676	Furfrou	トリミアン	多丽米亚|多麗米亞
+S	677	Espurr	ニャスパー	妙喵
+S	678	Meowstic	ニャオニクス	超能妙喵
+S	679	Honedge	ヒトツキ	独剑鞘|獨劍鞘
+S	680	Doublade	ニダンギル	双剑鞘|雙劍鞘
+S	681	Aegislash	ギルガルド	坚盾剑怪|堅盾劍怪
+S	682	Spritzee	シュシュプ	粉香香
+S	683	Aromatisse	フレフワン	芳香精
+S	684	Swirlix	ペロッパフ	綿綿泡芙|绵绵泡芙
+S	685	Slurpuff	ペロリーム	胖甜妮
+S	686	Inkay	マーイーカ	好啦魷|好啦鱿
+S	687	Malamar	カラマネロ	乌贼王|烏賊王
+S	688	Binacle	カメテテ	龜腳腳|龟脚脚
+S	689	Barbaracle	ガメノデス	龜足巨鎧|龟足巨铠
+S	690	Skrelp	クズモー	垃垃藻
+S	691	Dragalge	ドラミドロ	毒藻龍|毒藻龙
+S	692	Clauncher	ウデッポウ	鐵臂槍蝦|铁臂枪虾
+S	693	Clawitzer	ブロスター	鋼炮臂蝦|钢炮臂虾
+S	694	Helioptile	エリキテル	伞电蜥|傘電蜥
+S	695	Heliolisk	エレザード	光电伞蜥|光電傘蜥
+S	696	Tyrunt	チゴラス	宝宝暴龙|寶寶暴龍
+S	697	Tyrantrum	ガチゴラス	怪顎龍|怪颚龙
+S	698	Amaura	アマルス	冰雪龍|冰雪龙
+S	699	Aurorus	アマルルガ	冰雪巨龍|冰雪巨龙
+S	700	Sylveon	ニンフィア	仙子伊布
+S	701	Hawlucha	ルチャブル	摔角鷹人|摔角鹰人
+S	702	Dedenne	デデンネ	咚咚鼠
+S	703	Carbink	メレシー	小碎鑽|小碎钻
+S	704	Goomy	ヌメラ	黏黏宝|黏黏寶
+S	705	Sliggoo	ヌメイル	黏美儿|黏美兒
+S	706	Goodra	ヌメルゴン	黏美龍|黏美龙
+S	707	Klefki	クレッフィ	鑰圈兒|钥圈儿
+S	708	Phantump	ボクレー	小木灵|小木靈
+S	709	Trevenant	オーロット	朽木妖
+S	710	Pumpkaboo	バケッチャ	南瓜精
+S	711	Gourgeist	パンプジン	南瓜怪人
+S	712	Bergmite	カチコール	冰宝|冰寶
+S	713	Avalugg	クレベース	冰岩怪
+S	714	Noibat	オンバット	嗡蝠
+S	715	Noivern	オンバーン	音波龍|音波龙
+S	716	Xerneas	ゼルネアス	哲尔尼亚斯|哲爾尼亞斯
+S	717	Yveltal	イベルタル	伊裴尔塔尔|伊裴爾塔爾
+S	718	Zygarde	ジガルデ	基格尔德|基格爾德
+S	719	Diancie	ディアンシー	蒂安希
+S	720	Hoopa	フーパ	胡帕
+S	721	Volcanion	ボルケニオン	波尔凯尼恩|波爾凱尼恩
+S	722	Rowlet	モクロー	木木枭|木木梟
+S	723	Dartrix	フクスロー	投羽枭|投羽梟
+S	724	Decidueye	ジュナイパー	狙射树枭|狙射樹梟
+S	725	Litten	ニャビー	火斑喵
+S	726	Torracat	ニャヒート	炎热喵|炎熱喵
+S	727	Incineroar	ガオガエン	炽焰咆哮虎|熾焰咆哮虎
+S	728	Popplio	アシマリ	球球海狮|球球海獅
+S	729	Brionne	オシャマリ	花漾海狮|花漾海獅
+S	730	Primarina	アシレーヌ	西狮海壬|西獅海壬
+S	731	Pikipek	ツツケラ	小笃儿|小篤兒
+S	732	Trumbeak	ケララッパ	喇叭啄鳥|喇叭啄鸟
+S	733	Toucannon	ドデカバシ	銃嘴大鳥|铳嘴大鸟
+S	734	Yungoos	ヤングース	猫鼬少|貓鼬少
+S	735	Gumshoos	デカグース	猫鼬探长|貓鼬探長
+S	736	Grubbin	アゴジムシ	強顎雞母蟲|强颚鸡母虫
+S	737	Charjabug	デンヂムシ	虫电宝|蟲電寶
+S	738	Vikavolt	クワガノン	鍬農炮蟲|锹农炮虫
+S	739	Crabrawler	マケンカニ	好勝蟹|好胜蟹
+S	740	Crabominable	ケケンカニ	好勝毛蟹|好胜毛蟹
+S	741	Oricorio	オドリドリ	花舞鳥|花舞鸟
+S	742	Cutiefly	アブリー	萌虻
+S	743	Ribombee	アブリボン	蝶結萌虻|蝶结萌虻
+S	744	Rockruff	イワンコ	岩狗狗
+S	745	Lycanroc	ルガルガン	鬃岩狼人
+S	746	Wishiwashi	ヨワシ	弱丁魚|弱丁鱼
+S	747	Mareanie	ヒドイデ	好坏星|好壞星
+S	748	Toxapex	ドヒドイデ	超坏星|超壞星
+S	749	Mudbray	ドロバンコ	泥驢仔|泥驴仔
+S	750	Mudsdale	バンバドロ	重泥挽馬|重泥挽马
+S	751	Dewpider	シズクモ	滴蛛
+S	752	Araquanid	オニシズクモ	滴蛛霸
+S	753	Fomantis	カリキリ	伪螳草|偽螳草
+S	754	Lurantis	ラランテス	兰螳花|蘭螳花
+S	755	Morelull	ネマシュ	睡睡菇
+S	756	Shiinotic	マシェード	灯罩夜菇|燈罩夜菇
+S	757	Salandit	ヤトウモリ	夜盗火蜥|夜盜火蜥
+S	758	Salazzle	エンニュート	焰后蜥
+S	759	Stufful	ヌイコグマ	童偶熊
+S	760	Bewear	キテルグマ	穿着熊|穿著熊
+S	761	Bounsweet	アマカジ	甜竹竹
+S	762	Steenee	アママイコ	甜舞妮
+S	763	Tsareena	アマージョ	甜冷美后
+S	764	Comfey	キュワワー	花疗环环|花療環環
+S	765	Oranguru	ヤレユータン	智挥猩|智揮猩
+S	766	Passimian	ナゲツケサル	投掷猴|投擲猴
+S	767	Wimpod	コソクムシ	胆小虫|膽小蟲
+S	768	Golisopod	グソクムシャ	具甲武者
+S	769	Sandygast	スナバァ	沙丘娃
+S	770	Palossand	シロデスナ	噬沙堡爷|噬沙堡爺
+S	771	Pyukumuku	ナマコブシ	拳海参|拳海參
+S	772	Type: Null	タイプ:ヌル	属性:空|屬性:空
+S	773	Silvally	シルヴァディ	銀伴戰獸|银伴战兽
+S	774	Minior	メテノ	小陨星|小隕星
+S	775	Komala	ネッコアラ	树枕尾熊|樹枕尾熊
+S	776	Turtonator	バクガメス	爆焰龜獸|爆焰龟兽
+S	777	Togedemaru	トゲデマル	托戈德玛尔|托戈德瑪爾
+S	778	Mimikyu	ミミッキュ	謎擬Q|谜拟丘
+S	779	Bruxish	ハギギシリ	磨牙彩皮魚|磨牙彩皮鱼
+S	780	Drampa	ジジーロン	老翁龍|老翁龙
+S	781	Dhelmise	ダダリン	破破舵輪|破破舵轮
+S	782	Jangmo-o	ジャラコ	心鱗寶|心鳞宝
+S	783	Hakamo-o	ジャランゴ	鱗甲龍|鳞甲龙
+S	784	Kommo-o	ジャラランガ	杖尾鱗甲龍|杖尾鳞甲龙
+S	785	Tapu Koko	カプ・コケコ	卡璞・鳴鳴|卡璞・鸣鸣
+S	786	Tapu Lele	カプ・テテフ	卡璞・蝶蝶
+S	787	Tapu Bulu	カプ・ブルル	卡璞・哞哞
+S	788	Tapu Fini	カプ・レヒレ	卡璞・鰭鰭|卡璞・鳍鳍
+S	789	Cosmog	コスモッグ	科斯莫古
+S	790	Cosmoem	コスモウム	科斯莫姆
+S	791	Solgaleo	ソルガレオ	索尔迦雷欧|索爾迦雷歐
+S	792	Lunala	ルナアーラ	露奈雅拉
+S	793	Nihilego	ウツロイド	虚吾伊德|虛吾伊德
+S	794	Buzzwole	マッシブーン	爆肌蚊
+S	795	Pheromosa	フェローチェ	費洛美螂|费洛美螂
+S	796	Xurkitree	デンジュモク	电束木|電束木
+S	797	Celesteela	テッカグヤ	鐵火輝夜|铁火辉夜
+S	798	Kartana	カミツルギ	紙御劍|纸御剑
+S	799	Guzzlord	アクジキング	恶食大王|惡食大王
+S	800	Necrozma	ネクロズマ	奈克洛兹玛|奈克洛茲瑪
+S	801	Magearna	マギアナ	玛机雅娜|瑪機雅娜
+S	802	Marshadow	マーシャドー	玛夏多|瑪夏多
+S	803	Poipole	ベベノム	毒貝比|毒贝比
+S	804	Naganadel	アーゴヨン	四顎針龍|四颚针龙
+S	805	Stakataka	ツンデツンデ	垒磊石|壘磊石
+S	806	Blacephalon	ズガドーン	砰头小丑|砰頭小丑
+S	807	Zeraora	ゼラオラ	捷拉奥拉|捷拉奧拉
+S	808	Meltan	メルタン	美录坦|美錄坦
+S	809	Melmetal	メルメタル	美录梅塔|美錄梅塔
+S	810	Grookey	サルノリ	敲音猴
+S	811	Thwackey	バチンキー	啪咚猴
+S	812	Rillaboom	ゴリランダー	轟擂金剛猩|轰擂金刚猩
+S	813	Scorbunny	ヒバニー	炎兔儿|炎兔兒
+S	814	Raboot	ラビフット	腾蹴小将|騰蹴小將
+S	815	Cinderace	エースバーン	閃焰王牌|闪焰王牌
+S	816	Sobble	メッソン	泪眼蜥|淚眼蜥
+S	817	Drizzile	ジメレオン	变涩蜥|變澀蜥
+S	818	Inteleon	インテレオン	千面避役
+S	819	Skwovet	ホシガリス	貪心栗鼠|贪心栗鼠
+S	820	Greedent	ヨクバリス	藏飽栗鼠|藏饱栗鼠
+S	821	Rookidee	ココガラ	稚山雀
+S	822	Corvisquire	アオガラス	蓝鸦|藍鴉
+S	823	Corviknight	アーマーガア	鋼鎧鴉|钢铠鸦
+S	824	Blipbug	サッチムシ	索侦虫|索偵蟲
+S	825	Dottler	レドームシ	天罩虫|天罩蟲
+S	826	Orbeetle	イオルブ	以欧路普|以歐路普
+S	827	Nickit	クスネ	偷兒狐|狡小狐
+S	828	Thievul	フォクスライ	狐大盜|猾大狐
+S	829	Gossifleur	ヒメンカ	幼棉棉
+S	830	Eldegoss	ワタシラガ	白蓬蓬
+S	831	Wooloo	ウールー	毛辫羊|毛辮羊
+S	832	Dubwool	バイウールー	毛毛角羊
+S	833	Chewtle	カムカメ	咬咬龜|咬咬龟
+S	834	Drednaw	カジリガメ	暴噬龜|暴噬龟
+S	835	Yamper	ワンパチ	來電汪|来电汪
+S	836	Boltund	パルスワン	逐电犬|逐電犬
+S	837	Rolycoly	タンドン	小炭仔
+S	838	Carkol	トロッゴン	大炭車|大炭车
+S	839	Coalossal	セキタンザン	巨炭山
+S	840	Applin	カジッチュ	啃果虫|啃果蟲
+S	841	Flapple	アップリュー	苹裹龙|蘋裹龍
+S	842	Appletun	タルップル	丰蜜龙|豐蜜龍
+S	843	Silicobra	スナヘビ	沙包蛇
+S	844	Sandaconda	サダイジャ	沙螺蟒
+S	845	Cramorant	ウッウ	古月鳥|古月鸟
+S	846	Arrokuda	サシカマス	刺梭魚|刺梭鱼
+S	847	Barraskewda	カマスジョー	戽斗尖梭
+S	848	Toxel	エレズン	毒電嬰|电音婴
+S	849	Toxtricity	ストリンダー	顫弦蠑螈|颤弦蝾螈
+S	850	Sizzlipede	ヤクデ	烧火蚣|燒火蚣
+S	851	Centiskorch	マルヤクデ	焚焰蚣
+S	852	Clobbopus	タタッコ	拳拳蛸
+S	853	Grapploct	オトスパス	八爪武师|八爪武師
+S	854	Sinistea	ヤバチャ	來悲茶|来悲茶
+S	855	Polteageist	ポットデス	怖思壶|怖思壺
+S	856	Hatenna	ミブリム	迷布莉姆
+S	857	Hattrem	テブリム	提布莉姆
+S	858	Hatterene	ブリムオン	布莉姆温|布莉姆溫
+S	859	Impidimp	ベロバー	捣蛋小妖|搗蛋小妖
+S	860	Morgrem	ギモー	詐唬魔|诈唬魔
+S	861	Grimmsnarl	オーロンゲ	長毛巨魔|长毛巨魔
+S	862	Obstagoon	タチフサグマ	堵拦熊|堵攔熊
+S	863	Perrserker	ニャイキング	喵头目|喵頭目
+S	864	Cursola	サニゴーン	魔灵珊瑚|魔靈珊瑚
+S	865	Sirfetch’d	ネギガナイト	葱游兵|蔥遊兵
+S	866	Mr. Rime	バリコオル	踏冰人偶
+S	867	Runerigus	デスバーン	死神板|迭失板
+S	868	Milcery	マホミル	小仙奶
+S	869	Alcremie	マホイップ	霜奶仙
+S	870	Falinks	タイレーツ	列阵兵|列陣兵
+S	871	Pincurchin	バチンウニ	啪嚓海胆|啪嚓海膽
+S	872	Snom	ユキハミ	雪吞虫|雪吞蟲
+S	873	Frosmoth	モスノウ	雪絨蛾|雪绒蛾
+S	874	Stonjourner	イシヘンジン	巨石丁
+S	875	Eiscue	コオリッポ	冰砌鵝|冰砌鹅
+S	876	Indeedee	イエッサン	愛管侍|爱管侍
+S	877	Morpeko	モルペコ	莫魯貝可|莫鲁贝可
+S	878	Cufant	ゾウドウ	銅象|铜象
+S	879	Copperajah	ダイオウドウ	大王銅象|大王铜象
+S	880	Dracozolt	パッチラゴン	雷鳥龍|雷鸟龙
+S	881	Arctozolt	パッチルドン	雷鳥海獸|雷鸟海兽
+S	882	Dracovish	ウオノラゴン	鰓魚龍|鳃鱼龙
+S	883	Arctovish	ウオチルドン	鰓魚海獸|鳃鱼海兽
+S	884	Duraludon	ジュラルドン	鋁鋼龍|铝钢龙
+S	885	Dreepy	ドラメシヤ	多龍梅西亞|多龙梅西亚
+S	886	Drakloak	ドロンチ	多龍奇|多龙奇
+S	887	Dragapult	ドラパルト	多龍巴魯托|多龙巴鲁托
+S	888	Zacian	ザシアン	苍响|蒼響
+S	889	Zamazenta	ザマゼンタ	藏玛然特|藏瑪然特
+S	890	Eternatus	ムゲンダイナ	无极汰那|無極汰那
+S	891	Kubfu	ダクマ	熊徒弟
+S	892	Urshifu	ウーラオス	武道熊师|武道熊師
+S	893	Zarude	ザルード	萨戮德|薩戮德
+S	894	Regieleki	レジエレキ	雷吉艾勒奇
+S	895	Regidrago	レジドラゴ	雷吉鐸拉戈|雷吉铎拉戈
+S	896	Glastrier	ブリザポス	雪暴馬|雪暴马
+S	897	Spectrier	レイスポス	灵幽马|靈幽馬
+S	898	Calyrex	バドレックス	蕾冠王
+S	899	Wyrdeer	アヤシシ	詭角鹿|诡角鹿
+S	900	Kleavor	バサギリ	劈斧螳螂
+S	901	Ursaluna	ガチグマ	月月熊
+S	902	Basculegion	イダイトウ	幽尾玄魚|幽尾玄鱼
+S	903	Sneasler	オオニューラ	大狃拉
+S	904	Overqwil	ハリーマン	万针鱼|萬針魚
+S	905	Enamorus	ラブトロス	眷恋云|眷戀雲
+S	906	Sprigatito	ニャオハ	新叶喵|新葉喵
+S	907	Floragato	ニャローテ	蒂蕾喵
+S	908	Meowscarada	マスカーニャ	魔幻假面喵
+S	909	Fuecoco	ホゲータ	呆火鱷|呆火鳄
+S	910	Crocalor	アチゲータ	炙烫鳄|炙燙鱷
+S	911	Skeledirge	ラウドボーン	骨紋巨聲鱷|骨纹巨声鳄
+S	912	Quaxly	クワッス	润水鸭|潤水鴨
+S	913	Quaxwell	ウェルカモ	涌跃鸭|湧躍鴨
+S	914	Quaquaval	ウェーニバル	狂欢浪舞鸭|狂歡浪舞鴨
+S	915	Lechonk	グルトン	愛吃豚|爱吃豚
+S	916	Oinkologne	パフュートン	飄香豚|飘香豚
+S	917	Tarountula	タマンチュラ	团珠蛛|團珠蛛
+S	918	Spidops	ワナイダー	操陷蛛
+S	919	Nymble	マメバッタ	豆蟋蟀
+S	920	Lokix	エクスレッグ	烈腿蝗
+S	921	Pawmi	パモ	布拨|布撥
+S	922	Pawmo	パモット	布土拨|布土撥
+S	923	Pawmot	パーモット	巴布土拨|巴布土撥
+S	924	Tandemaus	ワッカネズミ	一对鼠|一對鼠
+S	925	Maushold	イッカネズミ	一家鼠
+S	926	Fidough	パピモッチ	狗仔包
+S	927	Dachsbun	バウッツェル	麻花犬
+S	928	Smoliv	ミニーブ	迷你芙
+S	929	Dolliv	オリーニョ	奥利纽|奧利紐
+S	930	Arboliva	オリーヴァ	奥利瓦|奧利瓦
+S	931	Squawkabilly	イキリンコ	怒鸚哥|怒鹦哥
+S	932	Nacli	コジオ	盐石宝|鹽石寶
+S	933	Naclstack	ジオヅム	盐石垒|鹽石壘
+S	934	Garganacl	キョジオーン	盐石巨灵|鹽石巨靈
+S	935	Charcadet	カルボウ	炭小侍
+S	936	Armarouge	グレンアルマ	紅蓮鎧騎|红莲铠骑
+S	937	Ceruledge	ソウブレイズ	苍炎刃鬼|蒼炎刃鬼
+S	938	Tadbulb	ズピカ	光蚪仔
+S	939	Bellibolt	ハラバリー	电肚蛙|電肚蛙
+S	940	Wattrel	カイデン	电海燕|電海燕
+S	941	Kilowattrel	タイカイデン	大电海燕|大電海燕
+S	942	Maschiff	オラチフ	偶叫獒
+S	943	Mabosstiff	マフィティフ	獒教父
+S	944	Shroodle	シルシュルー	滋汁鼴|滋汁鼹
+S	945	Grafaiai	タギングル	塗標客|涂标客
+S	946	Bramblin	アノクサ	納噬草|纳噬草
+S	947	Brambleghast	アノホラグサ	怖納噬草|怖纳噬草
+S	948	Toedscool	ノノクラゲ	原野水母
+S	949	Toedscruel	リククラゲ	陆地水母|陸地水母
+S	950	Klawf	ガケガニ	毛崖蟹
+S	951	Capsakid	カプサイジ	热辣娃|熱辣娃
+S	952	Scovillain	スコヴィラン	狠辣椒
+S	953	Rellor	シガロコ	虫滚泥|蟲滾泥
+S	954	Rabsca	ベラカス	虫甲圣|蟲甲聖
+S	955	Flittle	ヒラヒナ	飄飄雛|飘飘雏
+S	956	Espathra	クエスパトラ	超能艳鸵|超能豔鴕
+S	957	Tinkatink	カヌチャン	小鍛匠|小锻匠
+S	958	Tinkatuff	ナカヌチャン	巧鍛匠|巧锻匠
+S	959	Tinkaton	デカヌチャン	巨鍛匠|巨锻匠
+S	960	Wiglett	ウミディグダ	海地鼠
+S	961	Wugtrio	ウミトリオ	三海地鼠
+S	962	Bombirdier	オトシドリ	下石鳥|下石鸟
+S	963	Finizen	ナミイルカ	波普海豚
+S	964	Palafin	イルカマン	海豚侠|海豚俠
+S	965	Varoom	ブロロン	噗隆隆
+S	966	Revavroom	ブロロローム	普隆隆姆
+S	967	Cyclizar	モトトカゲ	摩托蜥
+S	968	Orthworm	ミミズズ	拖拖蚓
+S	969	Glimmet	キラーメ	晶光芽
+S	970	Glimmora	キラフロル	晶光花
+S	971	Greavard	ボチ	墓仔狗
+S	972	Houndstone	ハカドッグ	墓扬犬|墓揚犬
+S	973	Flamigo	カラミンゴ	纏紅鶴|缠红鹤
+S	974	Cetoddle	アルクジラ	走鯨|走鲸
+S	975	Cetitan	ハルクジラ	浩大鯨|浩大鲸
+S	976	Veluza	ミガルーサ	輕身鱈|轻身鳕
+S	977	Dondozo	ヘイラッシャ	吃吼霸
+S	978	Tatsugiri	シャリタツ	米立龍|米立龙
+S	979	Annihilape	コノヨザル	弃世猴|棄世猴
+S	980	Clodsire	ドオー	土王
+S	981	Farigiraf	リキキリン	奇麒麟
+S	982	Dudunsparce	ノココッチ	土龍節節|土龙节节
+S	983	Kingambit	ドドゲザン	仆刀将军|仆斬將軍
+S	984	Great Tusk	イダイナキバ	雄伟牙|雄偉牙
+S	985	Scream Tail	サケブシッポ	吼叫尾
+S	986	Brute Bonnet	アラブルタケ	猛恶菇|猛惡菇
+S	987	Flutter Mane	ハバタクカミ	振翼发|振翼髮
+S	988	Slither Wing	チヲハウハネ	爬地翅
+S	989	Sandy Shocks	スナノケガワ	沙鐵皮|沙铁皮
+S	990	Iron Treads	テツノワダチ	鐵轍跡|铁辙迹
+S	991	Iron Bundle	テツノツツミ	鐵包袱|铁包袱
+S	992	Iron Hands	テツノカイナ	鐵臂膀|铁臂膀
+S	993	Iron Jugulis	テツノコウベ	鐵脖頸|铁脖颈
+S	994	Iron Moth	テツノドクガ	鐵毒蛾|铁毒蛾
+S	995	Iron Thorns	テツノイバラ	鐵荊棘|铁荆棘
+S	996	Frigibax	セビエ	凉脊龙|涼脊龍
+S	997	Arctibax	セゴール	冻脊龙|凍脊龍
+S	998	Baxcalibur	セグレイブ	戟脊龍|戟脊龙
+S	999	Gimmighoul	コレクレー	索財靈|索财灵
+S	1000	Gholdengo	サーフゴー	賽富豪|赛富豪
+S	1001	Wo-Chien	チオンジェン	古简蜗|古簡蝸
+S	1002	Chien-Pao	パオジアン	古剑豹|古劍豹
+S	1003	Ting-Lu	ディンルー	古鼎鹿
+S	1004	Chi-Yu	イーユイ	古玉魚|古玉鱼
+S	1005	Roaring Moon	トドロクツキ	轟鳴月|轰鸣月
+S	1006	Iron Valiant	テツノブジン	鐵武者|铁武者
+S	1007	Koraidon	コライドン	故勒頓|故勒顿
+S	1008	Miraidon	ミライドン	密勒頓|密勒顿
+S	1009	Walking Wake	ウネルミナモ	波盪水|波荡水
+S	1010	Iron Leaves	テツノイサハ	鐵斑葉|铁斑叶
+S	1011	Dipplin	カミッチュ	裹蜜虫|裹蜜蟲
+S	1012	Poltchageist	チャデス	斯魔茶
+S	1013	Sinistcha	ヤバソチャ	來悲粗茶|来悲粗茶
+S	1014	Okidogi	イイネイヌ	够赞狗|夠讚狗
+S	1015	Munkidori	マシマシラ	愿增猿|願增猿
+S	1016	Fezandipiti	キチキギス	吉雉雞|吉雉鸡
+S	1017	Ogerpon	オーガポン	厄诡椪|厄鬼椪
+S	1018	Archaludon	ブリジュラス	鋁鋼橋龍|铝钢桥龙
+S	1019	Hydrapple	カミツオロチ	蜜集大蛇
+S	1020	Gouging Fire	ウガツホムラ	破空焰
+S	1021	Raging Bolt	タケルライコ	猛雷鼓
+S	1022	Iron Boulder	テツノイワオ	鐵磐岩|铁磐岩
+S	1023	Iron Crown	テツノカシラ	鐵頭殼|铁头壳
+S	1024	Terapagos	テラパゴス	太乐巴戈斯|太樂巴戈斯
+S	1025	Pecharunt	モモワロウ	桃歹郎
+C	ja	あなぬけのヒモ	Escape Rope
+C	ja	あまいミツ	Honey
+C	ja	おおきいマラサダ	Big Malasada
+C	ja	かるいし	Float Stone
+C	ja	くろおび	Black Belt
+C	ja	げんきのかけら	Revive
+C	ja	こだわりハチマキ	Choice Band
+C	ja	じゃくてんほけん	Weakness Policy
+C	ja	すごいつりざお	Super Rod
+C	ja	せいなるはい	Sacred Ash
+C	ja	たべのこし	Leftovers
+C	ja	ちからのハチマキ	Muscle Band
+C	ja	でんきだま	Light Ball
+C	ja	ともだちてちょう	Pal Pad
+C	ja	どくバリ	Poison Barb
+C	ja	なんでもなおし	Full Heal
+C	ja	のろいのおふだ	Spell Tag
+C	ja	ふうせん	Air Balloon
+C	ja	ふしぎなアメ	Rare Candy
+C	ja	ふっかつそう	Revival Herb
+C	ja	まんたんのくすり	Max Potion
+C	ja	むしよけスプレー	Repel
+C	ja	やみのいし	Dusk Stone
+C	ja	イトケのみ	Passho Berry
+C	ja	ウタンのみ	Payapa Berry
+C	ja	エレクトロメモリ	Electric Memory
+C	ja	オッカのみ	Occa Berry
+C	ja	オレンのみ	Oran Berry
+C	ja	キャンプセット	Camping Gear
+C	ja	グラスメモリ	Grass Memory
+C	ja	ゴツゴツメット	Rocky Helmet
+C	ja	サイキックメモリ	Psychic Memory
+C	ja	スーパーボール	Great Ball
+C	ja	タイマーボール	Timer Ball
+C	ja	ダークボール	Dusk Ball
+C	ja	ダートじてんしゃ	Acro Bike
+C	ja	テラスタルオーブ	Tera Orb
+C	ja	ディフェンダー	X Defense
+C	ja	ナモのみ	Colbur Berry
+C	ja	ネストボール	Nest Ball
+C	ja	ネットボール	Net Ball
+C	ja	ハイパーボール	Ultra Ball
+C	ja	ハバンのみ	Haban Berry
+C	ja	バトルサーチャー	Vs. Seeker
+C	ja	ファイトメモリ	Fighting Memory
+C	ja	ファイヤーメモリ	Fire Memory
+C	ja	フェザーボール	Feather Ball
+C	ja	フレンドボール	Friend Ball
+C	ja	プラスパワー	X Attack
+C	ja	プレシャスボール	Cherish Ball
+C	ja	マスターボール	Master Ball
+C	ja	ミアレガレット	Lumiose Galette
+C	ja	モンスターボール	Poké Ball
+C	ja	モーモーミルク	Moomoo Milk
+C	ja	ラブラブボール	Love Ball
+C	ja	リリバのみ	Babiri Berry
+C	ja	ルアーボール	Lure Ball
+C	ja	レベルボール	Level Ball
+C	ja	ロトりぼう	Roto-Stick
+C	zh-tw	傷藥	Potion
+C	zh-tw	先機球	Quick Ball
+C	zh-tw	凸凸頭盔	Rocky Helmet
+C	zh-tw	刺耳果	Colbur Berry
+C	zh-tw	千香果	Passho Berry
+C	zh-tw	厲害傷藥	Hyper Potion
+C	zh-tw	厲害釣竿	Super Rod
+C	zh-tw	吃剩的東西	Leftovers
+C	zh-tw	哞哞乳酪	Moomoo Cheese
+C	zh-tw	夢境球	Dream Ball
+C	zh-tw	大師球	Master Ball
+C	zh-tw	太晶珠	Tera Orb
+C	zh-tw	好傷藥	Super Potion
+C	zh-tw	學習裝置	Exp. Share
+C	zh-tw	巢穴球	Nest Ball
+C	zh-tw	巧可果	Occa Berry
+C	zh-tw	幸運蛋	Lucky Egg
+C	zh-tw	手機洛托姆	Rotom Phone
+C	zh-tw	文柚果	Sitrus Berry
+C	zh-tw	朋友手冊	Pal Pad
+C	zh-tw	木子果	Lum Berry
+C	zh-tw	氣球	Air Balloon
+C	zh-tw	洛托姆自行車	Rotom Bike
+C	zh-tw	甜甜蜜	Honey
+C	zh-tw	甜蜜球	Love Ball
+C	zh-tw	神奇糖果	Rare Candy
+C	zh-tw	福祿果	Payapa Berry
+C	zh-tw	等級球	Level Ball
+C	zh-tw	精靈球	Poké Ball
+C	zh-tw	聖灰	Sacred Ash
+C	zh-tw	腐朽的劍	Rusted Sword
+C	zh-tw	腐朽的盾	Rusted Shield
+C	zh-tw	莓榴果	Haban Berry
+C	zh-tw	萬靈藥	Full Heal
+C	zh-tw	超級球	Great Ball
+C	zh-tw	金珠	Nugget
+C	zh-tw	離洞繩	Escape Rope
+C	zh-tw	露營組合	Camping Gear
+C	zh-tw	霹霹果	Babiri Berry
+C	zh-tw	飛羽球	Feather Ball
+C	zh-tw	高級球	Ultra Ball
+C	zh-tw	黑暗球	Dusk Ball
+L	ja	おとどけドローン	Drone Pengiriman
+L	ja	お祭り会場	Lokasi Festival
+L	ja	きらめく結晶	Kristal Gemerlap
+L	ja	くさりもち	Moci Rantai
+L	ja	つりざおMAX	Kail MAX
+L	ja	なかよしポフィン	Poffin Bersahabat
+L	ja	まけんきハチマキ	Ikat Kepala Tidak Mau Kalah
+L	ja	むしとりセット	Set Penangkap Serangga
+L	ja	アオキの手際	Kecekatan Dafin
+L	ja	アカマツ	Akamatsu
+L	ja	アクロマの執念	Obsesi Colress
+L	ja	アンズの秘技	Teknik Rahasia Janine
+L	ja	エネルギーシール	Stiker Energi
+L	ja	エリカの招待	Undangan Erika
+L	ja	エレキジェネレーター	Electric Generator
+L	ja	オモダカ	Sagitta
+L	ja	オルティガ	Orto
+L	ja	オーリム博士の気迫	Keintensan Profesor Olim
+L	ja	カウンターキャッチャー	Counter Catcher
+L	ja	カエデ	Sera
+L	ja	カキツバタ	Levigato
+L	ja	ガチガチバンド	Gelang Kaku
+L	ja	ガチグマ アカツキ	Ursaluna Bulan Merah
+L	ja	ガラスのラッパ	Terompet Kaca
+L	ja	キハダ	Amura
+L	ja	クラベル	Dion
+L	ja	グルーシャ	Grusha
+L	ja	コルサ	Brassio
+L	ja	ゴージャスマント	Gorgeous Mantle
+L	ja	サイクリングロード	Jalan Sepeda
+L	ja	サカキのカリスマ	Karisma Giovanni
+L	ja	サワロ	Saguro
+L	ja	シュウメイ	Rio
+L	ja	ジェットエネルギー	Energi Jet
+L	ja	ジニア	Jim
+L	ja	ジャッジマン	Judge
+L	ja	ジャミングタワー	Menara Pengacak
+L	ja	スイレンのお世話	Pelayanan Lana
+L	ja	スグリ	Suguri
+L	ja	スター団のしたっぱ	Anak Buah Tim Bintang
+L	ja	スナッチアーム	Snatch Arm
+L	ja	スピンロトム	Rotom Kipas
+L	ja	スーパーエネルギー回収	Pemulihan Energi Super
+L	ja	セラピーエネルギー	Energi Terapi
+L	ja	ゼイユ	Seile
+L	ja	ゼロの大空洞	Gua Besar Zero
+L	ja	タイム	Tima
+L	ja	タウンデパート	Pusat Perbelanjaan Kota
+L	ja	タロ	Tara
+L	ja	テクノレーダー	Techno Radar
+L	ja	テーブルシティ	Kota Mesa
+L	ja	トレジャーガジェット	Treasure Gadget
+L	ja	ナナミの手助け	Bantuan Daisy
+L	ja	ナンジャモ	Mistika
+L	ja	ニュートラルセンター	Neutral Center
+L	ja	ネモ	Nemola
+L	ja	ネリネ	Nerine
+L	ja	ネルケ	Don
+L	ja	ハヤト	Falkner
+L	ja	パルデア ウパー	Paldean Wooper
+L	ja	パルデア ケンタロス	Paldean Tauros
+L	ja	パルデアの仲間たち	Teman-teman Paldea
+L	ja	パルデアの学生	Pelajar Paldea
+L	ja	ビワ	Eria
+L	ja	ビーチコート	Lapangan Pinggir Pantai
+L	ja	ピクニックバスケット	Keranjang Piknik
+L	ja	ピーニャ	Nanio
+L	ja	ファイトオレ	Fight Au Lait
+L	ja	フトゥー博士のシナリオ	Skenario Profesor Futu
+L	ja	ブライア	Briar
+L	ja	ブーストエナジー 古代	Pemacu Energi Purba
+L	ja	ブーストエナジー 未来	Pemacu Energi Futur
+L	ja	プライムキャッチャー	Prime Catcher
+L	ja	ベルのまごころ	Kemurnian Hati Bianca
+L	ja	ペパー	Arvin
+L	ja	ボウルタウン	Kota Mukun
+L	ja	ボスの指令	Perintah Bos (Ghetsis)
+L	ja	ボスの指令(ゲーチス)	Perintah Bos (Ghetsis)
+L	ja	ボタン	Pania
+L	ja	ポケモンリーグ本部	Markas Utama Liga Pokémon
+L	ja	ポケモン回収サイクロン	Siklon Pengangkat Pokémon
+L	ja	マキシマムベルト	Sabuk Maksimum
+L	ja	マサキの転送	Transfer Bill
+L	ja	マツバの確信	Kepastian Morty
+L	ja	ミストエネルギー	Energi Kabut
+L	ja	ミモザ	Mimi
+L	ja	メロコ	Mela
+L	ja	リバーサルエネルギー	Energi Reversal
+L	ja	ルミナスエネルギー	Energi Luminans
+L	ja	レガシーエネルギー	Energi Legasi
+L	ja	レッスンスタジオ	Studio Berlatih
+L	ja	レホール	Arasia
+L	ja	ワザマシン かじばのいっぱつ	MJ Satu Serangan Saat Darurat
+L	ja	ワザマシン エヴォリューション	MJ Evolution
+L	ja	ワザマシン デヴォリューション	MJ Devolution
+L	ja	勇気のおまもり	Jimat Keberanian
+L	ja	博士の研究	Penelitian Profesor (Profesor Olim)
+L	ja	博士の研究(オーリム博士)	Penelitian Profesor (Profesor Olim)
+L	ja	博士の研究(フトゥー博士)	Penelitian Profesor (Profesor Futu)
+L	ja	古びたかいの化石	Fosil Kerang Usang
+L	ja	古びたこうらの化石	Fosil Cangkang Usang
+L	ja	古びたひみつのコハク	Ambar Rahasia Usang
+L	ja	夜のタンカ	Tandu Malam
+L	ja	大きなふうせん	Balon Besar
+L	ja	大地の器	Wadah Daratan
+L	ja	学習装置	Pembagi Pengalaman
+L	ja	安全ゴーグル	Kacamata Keselamatan
+L	ja	岩のむねあて	Pelindung Dada Bebatuan
+L	ja	探検家の先導	Bimbingan Penjelajah
+L	ja	改造ハンマー	Palu Luar Biasa
+L	ja	暗号マニアの解読	Penelaahan Maniak Sandi
+L	ja	月明かりの丘	Bukit Cahaya Bulan
+L	ja	災いの荒野	Gurun Malapetaka
+L	ja	災いの雪山	Gunung Bersalju Malapetaka
+L	ja	緊急ボード	Emergency Board
+L	ja	鬼の仮面	Topeng Oni
+L	zh-tw	不服輸頭帶	Ikat Kepala Tidak Mau Kalah
+L	zh-tw	中立中心	Neutral Center
+L	zh-tw	丹瑜	Seile
+L	zh-tw	也慈	Sagitta
+L	zh-tw	克拉韋爾	Dion
+L	zh-tw	凰檗	Amura
+L	zh-tw	勇氣護符	Jimat Keberanian
+L	zh-tw	博士的研究	Penelitian Profesor (Profesor Futu)
+L	zh-tw	博士的研究(奧琳博士)	Penelitian Profesor (Profesor Olim)
+L	zh-tw	博士的研究(弗圖博士)	Penelitian Profesor (Profesor Futu)
+L	zh-tw	反擊捕捉器	Counter Catcher
+L	zh-tw	反轉能量	Energi Reversal
+L	zh-tw	古舊能量	Energi Legasi
+L	zh-tw	古魯夏	Grusha
+L	zh-tw	吉尼亞	Jim
+L	zh-tw	噴射能量	Energi Jet
+L	zh-tw	坂木的領導力	Karisma Giovanni
+L	zh-tw	坂木的領導力[支援者]	Karisma Giovanni
+L	zh-tw	城鎮百貨公司	Pusat Perbelanjaan Kota
+L	zh-tw	基本【水】能量	Energi Dasar Air
+L	zh-tw	基本【火】能量	Energi Dasar Api
+L	zh-tw	基本【草】能量	Energi Dasar Daun
+L	zh-tw	基本【超】能量	Energi Dasar Psychic
+L	zh-tw	基本【雷】能量	Energi Dasar Listrik
+L	zh-tw	基本【鬥】能量	Energi Dasar Petarung
+L	zh-tw	夜光能量	Energi Luminans
+L	zh-tw	夜間擔架	Tandu Malam
+L	zh-tw	大地之容器	Wadah Daratan
+L	zh-tw	大氣球	Balon Besar
+L	zh-tw	天星隊手下	Anak Buah Tim Bintang
+L	zh-tw	奇樹	Mistika
+L	zh-tw	奈奈美的幫助	Bantuan Daisy
+L	zh-tw	奈奈美的幫助[支援者]	Bantuan Daisy
+L	zh-tw	奧爾迪加	Orto
+L	zh-tw	奧琳博士的氣魄	Keintensan Profesor Olim
+L	zh-tw	好友寶芬	Poffin Bersahabat
+L	zh-tw	妮莫	Nemola
+L	zh-tw	安全護目鏡	Kacamata Keselamatan
+L	zh-tw	寇沙	Brassio
+L	zh-tw	寶可夢交替	Tukar Pokémon
+L	zh-tw	寶可夢捕捉器	Pokémon Catcher
+L	zh-tw	寶可夢旋風回收機	Siklon Pengangkat Pokémon
+L	zh-tw	寶可夢聯盟總部	Markas Utama Liga Pokémon
+L	zh-tw	寶可裝置3.0	Pokégear 3.0
+L	zh-tw	岩石胸甲	Pelindung Dada Bebatuan
+L	zh-tw	帕底亞 烏波	Paldean Wooper
+L	zh-tw	帕底亞 肯泰羅	Paldean Tauros
+L	zh-tw	帕底亞的夥伴	Teman-teman Paldea
+L	zh-tw	帕底亞的學生	Pelajar Paldea
+L	zh-tw	弗圖博士的劇本	Skenario Profesor Futu
+L	zh-tw	戰鬥牛奶	Fight Au Lait
+L	zh-tw	抓換臂	Snatch Arm
+L	zh-tw	招式學習器 ‌衰退	MJ Devolution
+L	zh-tw	招式學習器 演進	MJ Evolution
+L	zh-tw	招式學習器 火場一爆	MJ Satu Serangan Saat Darurat
+L	zh-tw	捕蟲組合	Set Penangkap Serangga
+L	zh-tw	探險家的嚮導	Bimbingan Penjelajah
+L	zh-tw	改造之錘	Palu Luar Biasa
+L	zh-tw	旋轉洛托姆	Rotom Kipas
+L	zh-tw	暗碼迷的解讀	Penelaahan Maniak Sandi
+L	zh-tw	月光丘陵	Bukit Cahaya Bulan
+L	zh-tw	月月熊 赫月	Ursaluna Bulan Merah
+L	zh-tw	杜若	Levigato
+L	zh-tw	松葉的信心	Kepastian Morty
+L	zh-tw	枇琶	Eria
+L	zh-tw	桌台市	Kota Mesa
+L	zh-tw	梅洛可	Mela
+L	zh-tw	極限腰帶	Sabuk Maksimum
+L	zh-tw	正輝的輸送	Transfer Bill
+L	zh-tw	正輝的輸送[支援者]	Transfer Bill
+L	zh-tw	水蓮的照顧	Pelayanan Lana
+L	zh-tw	治療能量	Energi Terapi
+L	zh-tw	泰姆	Tima
+L	zh-tw	活力頭帶	Ikat Kepala Semangat
+L	zh-tw	派帕	Arvin
+L	zh-tw	海灘場地	Lapangan Pinggir Pantai
+L	zh-tw	深缽鎮	Kota Mukun
+L	zh-tw	災禍荒野	Gurun Malapetaka
+L	zh-tw	災禍雪山	Gunung Bersalju Malapetaka
+L	zh-tw	烏栗	Suguri
+L	zh-tw	牡丹	Pania
+L	zh-tw	玻璃喇叭	Terompet Kaca
+L	zh-tw	珍寶配件	Treasure Gadget
+L	zh-tw	璀璨結晶	Kristal Gemerlap
+L	zh-tw	白蕾雅	Briar
+L	zh-tw	白露的真心	Kemurnian Hati Bianca
+L	zh-tw	皮拿	Nanio
+L	zh-tw	短褲小子	Bocah Bercelana Pendek
+L	zh-tw	硬硬束帶	Gelang Kaku
+L	zh-tw	祭典會場	Lokasi Festival
+L	zh-tw	秋明	Rio
+L	zh-tw	竹蘭的霸氣	Aspirasi Cynthia
+L	zh-tw	米莫莎	Mimi
+L	zh-tw	粉碎之錘	Crush Hammer
+L	zh-tw	納莉	Nerine
+L	zh-tw	紫竽	Tara
+L	zh-tw	緊急滑板	Emergency Board
+L	zh-tw	練習工房	Studio Berlatih
+L	zh-tw	老大的指令	Perintah Bos (Ghetsis)
+L	zh-tw	聶凱	Don
+L	zh-tw	能量回收	Pemulihan Energi
+L	zh-tw	能量貼紙	Stiker Energi
+L	zh-tw	能量輸送	Transfer Energi
+L	zh-tw	能量轉移	Pengalih Energi
+L	zh-tw	自行車道	Jalan Sepeda
+L	zh-tw	莉佳的招待	Undangan Erika
+L	zh-tw	莉佳的招待[支援者]	Undangan Erika
+L	zh-tw	蕾荷	Arasia
+L	zh-tw	薄霧能量	Energi Kabut
+L	zh-tw	薩瓦羅	Saguro
+L	zh-tw	裁判	Judge
+L	zh-tw	親送無人機	Drone Pengiriman
+L	zh-tw	謎擬Q	Mimikyu
+L	zh-tw	豪華斗篷	Gorgeous Mantle
+L	zh-tw	赤松	Akamatsu
+L	zh-tw	超級能量回收	Pemulihan Energi Super
+L	zh-tw	野餐籃	Keranjang Piknik
+L	zh-tw	釣竿MAX	Kail MAX
+L	zh-tw	鎖鏈糬	Moci Rantai
+L	zh-tw	阻礙之塔	Menara Pengacak
+L	zh-tw	阿克羅瑪的執著	Obsesi Colress
+L	zh-tw	阿杏的秘招	Teknik Rahasia Janine
+L	zh-tw	阿楓	Sera
+L	zh-tw	阿速	Falkner
+L	zh-tw	陳舊的甲殼化石	Fosil Cangkang Usang
+L	zh-tw	陳舊的秘密琥珀	Ambar Rahasia Usang
+L	zh-tw	陳舊的貝殼化石	Fosil Kerang Usang
+L	zh-tw	零之大空洞	Gua Besar Zero
+L	zh-tw	電氣發生器	Electric Generator
+L	zh-tw	青木的手法	Kecekatan Dafin
+L	zh-tw	頂尖捕捉器	Prime Catcher
+L	zh-tw	驅勁能量 古代	Pemacu Energi Purba
+L	zh-tw	驅勁能量 未來	Pemacu Energi Futur
+L	zh-tw	高科技雷達	Techno Radar
+L	zh-tw	鬼之假面	Topeng Oni
