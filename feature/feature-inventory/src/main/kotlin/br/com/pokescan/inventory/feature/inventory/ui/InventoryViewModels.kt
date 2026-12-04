@@ -363,6 +363,7 @@ class QuickReviewViewModel @Inject constructor(
     private val confirmItemWithCandidateUseCase: ConfirmItemWithCandidateUseCase,
     private val markItemReviewedUseCase: MarkItemReviewedUseCase,
     private val updateInventoryItemUseCase: UpdateInventoryItemUseCase,
+    private val deleteInventoryItemUseCase: DeleteInventoryItemUseCase,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(QuickReviewUiState())
@@ -429,6 +430,22 @@ class QuickReviewViewModel @Inject constructor(
             updateInventoryItemUseCase.execute(item.copy(reviewStatus = ReviewStatus.NEEDS_REVIEW))
             _uiState.update { it.copy(pulados = it.pulados + 1) }
             _eventos.emit("Rejeitado. Edite manualmente no detalhe da carta.")
+            avancar(item.id)
+        }
+    }
+
+    /** Lixeira da revisão rápida: apaga a carta atual do inventário e segue para a próxima. */
+    fun excluirAtual() {
+        val item = itemAtual() ?: return
+        viewModelScope.launch {
+            val resultado = runCatching { deleteInventoryItemUseCase.execute(item.id) }
+            resultado.onFailure { erro ->
+                if (erro is kotlinx.coroutines.CancellationException) throw erro
+                _eventos.emit("Não foi possível excluir: ${erro.message ?: "erro desconhecido"}")
+                return@launch
+            }
+            _uiState.update { it.copy(excluidos = it.excluidos + 1) }
+            _eventos.emit(MENSAGEM_EXCLUIDA)
             avancar(item.id)
         }
     }

@@ -9,6 +9,7 @@ import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.core.model.SourceType
 import br.com.pokescan.inventory.domain.inventory.ConfirmItemWithCandidateUseCase
+import br.com.pokescan.inventory.domain.inventory.DeleteInventoryItemUseCase
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
 import br.com.pokescan.inventory.domain.inventory.ListReviewCandidatesUseCase
 import br.com.pokescan.inventory.domain.inventory.MarkItemReviewedUseCase
@@ -66,6 +67,7 @@ class QuickReviewViewModelTest {
             confirmItemWithCandidateUseCase = ConfirmItemWithCandidateUseCase(repo, ClockProvider { 10L }),
             markItemReviewedUseCase = MarkItemReviewedUseCase(repo, ClockProvider { 10L }),
             updateInventoryItemUseCase = UpdateInventoryItemUseCase(repo, ClockProvider { 10L }),
+            deleteInventoryItemUseCase = DeleteInventoryItemUseCase(repo),
         )
 
         dispatcher.scheduler.advanceUntilIdle()
@@ -91,6 +93,7 @@ class QuickReviewViewModelTest {
             confirmItemWithCandidateUseCase = ConfirmItemWithCandidateUseCase(repo, ClockProvider { 10L }),
             markItemReviewedUseCase = MarkItemReviewedUseCase(repo, ClockProvider { 10L }),
             updateInventoryItemUseCase = UpdateInventoryItemUseCase(repo, ClockProvider { 10L }),
+            deleteInventoryItemUseCase = DeleteInventoryItemUseCase(repo),
         )
 
         dispatcher.scheduler.advanceUntilIdle()
@@ -118,6 +121,7 @@ class QuickReviewViewModelTest {
             confirmItemWithCandidateUseCase = ConfirmItemWithCandidateUseCase(repo, ClockProvider { 10L }),
             markItemReviewedUseCase = MarkItemReviewedUseCase(repo, ClockProvider { 10L }),
             updateInventoryItemUseCase = UpdateInventoryItemUseCase(repo, ClockProvider { 10L }),
+            deleteInventoryItemUseCase = DeleteInventoryItemUseCase(repo),
         )
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.itemAtual?.id).isEqualTo("i1")
@@ -128,6 +132,31 @@ class QuickReviewViewModelTest {
         assertThat(vm.uiState.value.itemAtual?.id).isEqualTo("i2")
         assertThat(vm.uiState.value.indiceAtual).isEqualTo(1)
         assertThat(vm.uiState.value.total).isEqualTo(3)
+    }
+
+    @Test
+    fun `lixeira apaga a carta atual e mostra a proxima`() = runTest {
+        val repo = FakeInventoryRepository()
+        repo.itemsFlow.value = listOf(fakeItem("i1"), fakeItem("i2"))
+
+        val vm = QuickReviewViewModel(
+            observePendingReviewItemsUseCase = ObservePendingReviewItemsUseCase(repo),
+            listReviewCandidatesUseCase = ListReviewCandidatesUseCase(repo),
+            confirmItemWithCandidateUseCase = ConfirmItemWithCandidateUseCase(repo, ClockProvider { 10L }),
+            markItemReviewedUseCase = MarkItemReviewedUseCase(repo, ClockProvider { 10L }),
+            updateInventoryItemUseCase = UpdateInventoryItemUseCase(repo, ClockProvider { 10L }),
+            deleteInventoryItemUseCase = DeleteInventoryItemUseCase(repo),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(vm.uiState.value.itemAtual?.id).isEqualTo("i1")
+
+        vm.excluirAtual()
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(repo.deletedIds).containsExactly("i1")
+        assertThat(vm.uiState.value.itemAtual?.id).isEqualTo("i2")
+        assertThat(vm.uiState.value.excluidos).isEqualTo(1)
+        assertThat(vm.uiState.value.fila.map { it.id }).containsExactly("i2")
     }
 
     private class FakeInventoryRepository : InventoryRepository {
@@ -162,7 +191,11 @@ class QuickReviewViewModelTest {
         }
 
         override suspend fun markItemAsReviewed(itemId: String, updatedAt: Long) = Unit
-        override suspend fun deleteItem(itemId: String) = Unit
+        val deletedIds = mutableListOf<String>()
+        override suspend fun deleteItem(itemId: String) {
+            deletedIds += itemId
+            itemsFlow.value = itemsFlow.value.filterNot { it.id == itemId }
+        }
         override suspend fun listItemsSnapshot(): List<ScannedCardItem> = itemsFlow.value
         override suspend fun listReviewCandidates(itemId: String, language: String): List<ReviewCandidateOption> =
             candidatesByItem[itemId].orEmpty()

@@ -704,6 +704,7 @@ fun QuickReviewRoute(
                 Text("Revisão finalizada", style = MaterialTheme.typography.headlineSmall)
                 Text("Confirmadas: ${state.confirmados}")
                 Text("Enviadas para edição manual: ${state.pulados}")
+                if (state.excluidos > 0) Text("Excluídas: ${state.excluidos}")
             }
 
             else -> ReviewCarousel(
@@ -716,6 +717,7 @@ fun QuickReviewRoute(
                     viewModel.rejeitarTodosEEditarManual()
                 },
                 onNext = viewModel::pular,
+                onDelete = viewModel::excluirAtual,
                 onOpenCatalog = onOpenCatalog,
             )
         }
@@ -734,9 +736,11 @@ private fun ReviewCarousel(
     onConfirm: (CandidatoRapidoUi) -> Unit,
     onEdit: (String) -> Unit,
     onNext: () -> Unit,
+    onDelete: () -> Unit,
     onOpenCatalog: () -> Unit,
 ) {
     val pagerState = rememberPagerState(initialPage = state.posicaoFila) { state.fila.size }
+    var confirmarExclusao by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // Usuário deslizou -> ViewModel; ViewModel mudou (item resolvido) -> carrossel.
@@ -764,6 +768,33 @@ private fun ReviewCarousel(
                 modifier = Modifier.weight(1f),
             )
             Text("✓ ${state.confirmados}", style = MaterialTheme.typography.titleMedium)
+            // Lixeira no topo, longe dos botões de ação lá embaixo (evita toque acidental).
+            if (atual != null) {
+                IconButton(onClick = { confirmarExclusao = true }, modifier = Modifier.padding(start = 8.dp)) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Excluir esta carta",
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
+        if (confirmarExclusao && atual != null) {
+            AlertDialog(
+                onDismissRequest = { confirmarExclusao = false },
+                title = { Text("Excluir esta carta?") },
+                text = { Text("\"${atual.nome}\" será apagada do inventário. Não dá para desfazer.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmarExclusao = false
+                        onDelete()
+                    }) { Text("Excluir", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmarExclusao = false }) { Text("Cancelar") }
+                },
+            )
         }
 
         HorizontalPager(

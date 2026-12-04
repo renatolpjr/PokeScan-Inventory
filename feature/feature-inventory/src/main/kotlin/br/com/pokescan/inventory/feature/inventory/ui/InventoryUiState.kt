@@ -111,6 +111,7 @@ data class QuickReviewUiState(
     val total: Int = 0,
     val confirmados: Int = 0,
     val pulados: Int = 0,
+    val excluidos: Int = 0,
     val finalizado: Boolean = false,
 )
 
