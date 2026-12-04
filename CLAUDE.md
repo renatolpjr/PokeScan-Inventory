@@ -5,9 +5,8 @@ no aparelho com o catálogo da [TCGdex](https://tcgdex.dev) e exporta um CSV de 
 (UPSERT). O dono do projeto se comunica em **português**: responda em português.
 
 ## Estado atual
-- Branch de trabalho: `feature/fase3-4-reconhecimento-ui`, com o PR #3 aberto para `main`.
-  **A descrição do PR está desatualizada** (é anterior à aba Catálogo, ao reconhecimento pelo
-  rodapé, às melhorias de UX e às correções de 16 KB).
+- `main` contém as fases 0–6 (PR #3 já mesclado). Trabalho novo: branch `claude/project-thread-*`
+  mesclado na `main` quando o dono pedir.
 - Fases 0–4 entregues; a "Fase 5" (motores reais de visão) está implementada e testada num
   aparelho real (Galaxy S24 Ultra, Android 17): as cartas `CRI EN 041/086` (Gourgeist ex) e
   `DLR PT 065/103` (Liepard) são reconhecidas.
@@ -101,9 +100,32 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
   implementação `RoomAppLogRepository` (nunca lança; guarda 30 dias / 5000 linhas).
 - Tipos: Preços, Dados da carta, Reconhecimento, Catálogo, Exportação, Sistema; níveis Info/Aviso/Erro.
   Tela com pesquisa, filtros por tipo/nível/período (hoje, 7, 30 dias, intervalo), detalhe
-  expansível e compartilhamento do que está filtrado.
+  ao tocar na linha (bottom sheet com seções Requisição/Resposta/Tempo, texto selecionável e
+  copiar) e compartilhamento do que está filtrado.
 - Registram: `PriceUpdateWorker`/`DefaultMarketPriceRepository`, `EngineRecognitionStage` (cada
   foto), `CatalogSyncWorker` e a exportação do CSV.
+- **Chamadas HTTP**: `HttpCallLogInterceptor` (core-network) + `HttpCallRecorder` (data-inventory)
+  gravam cada chamada ao MYP, à PokéWallet e à TCGdex (rápida): método, URL sem chave, código
+  Base64 do MYP decodificado, status, ms e corpo até 4 KB, em seções `## Requisição/Resposta/Tempo`
+  no `detail` (sem migração). Cabeçalhos nunca são gravados (é onde vão `X-Api-Token`/`X-API-Key`).
+
+## Fontes de dados e catálogo chinês (PokéWallet)
+- Dados da carta: cache local → TCGdex (timeout 4 s) → PokéWallet (`ResilientCardDataService`);
+  cota da PokéWallet controlada pelo `BackupQuotaGuard` (100/h no plano gratuito; imagens contam).
+- Chave da PokéWallet: Ajustes (criptografada no `SecretStore`) ou `POKEWALLET_API_KEY` no
+  `local.properties` (fora do Git). **Nunca** grave a chave em código, logs, testes, docs ou commits.
+- Catálogo chinês (`zh-tw`) vem da PokéWallet por padrão: ids `pw-…`, coleções `pw--NNN` com a
+  sigla impressa (`30THC`, `CSV9.5C`). A PokéWallet não dá o total impresso: ele é aprendido do
+  rodapé lido (`learnPrintedTotal`, só se vazio) e a raridade vem do código do rodapé (`SAR`, `AR`…).
+  Números `pw` são gravados sem zeros e exibidos com zeros pela largura do total (`036/103`).
+- MYP para `pw`: sigla sem ponto (`CSV9.5C` → `pokemon_csv95c_246/208`), tentada antes da busca por nome.
+
+## Reconhecimento e edição manual
+- Limite de aprovação automática configurável em Ajustes (padrão **60%**, 40–100); abaixo dele
+  roda o fallback (Gemini) se configurado.
+- No detalhe/revisão: Nome → Coleção (autocomplete a partir de 3 letras) → Número completo; digitar
+  o número preenche os outros campos pelo catálogo (`ManualCardLookup`), mantendo os zeros digitados.
+  Botão de reprocessar a foto no detalhe e na revisão rápida.
 
 ## CSV
 - Padrão **COMPLETO** (chave nova `csvModeV2`; a antiga gravava ENXUTO, que deixa nome/coleção
@@ -120,7 +142,6 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
 `roi` em `evaluate.py` é uma pendência. Dados e resultados não vão para o Git (reprodutíveis).
 
 ## Pendências conhecidas
-- Atualizar a descrição do PR #3.
 - `assembleRelease` com R8 (regras em `app/proguard-rules.pro`) nunca foi executado.
 - Medir a variante `roi` no harness; melhorar o recorte (OpenCV acha o contorno em ~50% das fotos).
 - Raridade não vem nas listas da TCGdex: é buscada carta a carta pelo `PriceUpdateWorker`. Japonês/chinês com acerto menor.
