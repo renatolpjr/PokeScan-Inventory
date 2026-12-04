@@ -8,3 +8,6 @@
 # JVM crash logs
 hs_err_pid*.log
 replay_pid*.log
+
+# Backups locais do projeto
+backup-pokescan-*/
