@@ -32,6 +32,7 @@ object DatabaseModule {
             "pokescan.db",
         )
             .addCallback(PokeScanDatabase.SeedPrintedCodesCallback(context))
+            .addMigrations(PokeScanDatabase.MIGRATION_1_2)
             .build()
     }
 

@@ -1,14 +1,18 @@
 package br.com.pokescan.inventory.vision.ocr
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.Log
 import br.com.pokescan.inventory.domain.recognition.CardTextParser
 import br.com.pokescan.inventory.domain.recognition.OcrExtractor
+import br.com.pokescan.inventory.domain.recognition.ScriptDetector
 import br.com.pokescan.inventory.domain.recognition.model.CroppedCardImage
 import br.com.pokescan.inventory.domain.recognition.model.OcrFields
 import br.com.pokescan.inventory.domain.recognition.model.OcrLine
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
@@ -39,22 +43,38 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
 
     private fun extractBlocking(image: CroppedCardImage, language: String): OcrFields {
         val bitmap = BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size)
-            ?: return OcrFields()
-        val input = InputImage.fromBitmap(bitmap, 0)
-        val recognizer = if (language.startsWith("ja", ignoreCase = true)) japaneseRecognizer else latinRecognizer
+            ?: return OcrFields(ocrError = "BitmapFactory: recorte não decodificou")
+        try {
+            val japaneseFirst = language.startsWith("ja", ignoreCase = true)
+            val first = recognize(bitmap, if (japaneseFirst) japaneseRecognizer else latinRecognizer)
+            // Leitura fraca no latino: a carta pode ser japonesa/chinesa (o reconhecedor latino não
+            // lê ideogramas). O japonês lê kana, kanji/hanzi e também o texto latino do rodapé.
+            // Também sem idioma no rodapé: cartas chinesas trazem só "246/208 SAR", o latino lê o
+            // número e a leitura não parece fraca, mas só o japonês revela que a escrita é chinesa.
+            if (japaneseFirst || (!first.isWeak && first.languageCode != null)) return first
+            val second = recognize(bitmap, japaneseRecognizer)
+            return when {
+                second.strength > first.strength -> second
+                // Mantém a leitura latina, mas registra a escrita CJK que só o japonês enxergou.
+                else -> first.copy(detectedScript = first.detectedScript ?: second.detectedScript)
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun recognize(bitmap: Bitmap, recognizer: TextRecognizer): OcrFields {
+        // Tasks.await bloqueia: por isso extract() roda em Dispatchers.IO.
+        val result = try {
+            Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
+        } catch (e: Exception) {
+            // Antes era engolida: o log não diferenciava "OCR falhou" de "não havia texto".
+            Log.w(TAG, "ML Kit falhou no OCR", e)
+            return OcrFields(ocrError = "${e.javaClass.simpleName}: ${e.message.orEmpty().take(MAX_ERROR_LENGTH)}")
+        }
 
         val width = bitmap.width.toFloat()
         val height = bitmap.height.toFloat()
-
-        // Tasks.await bloqueia: por isso extract() roda em Dispatchers.IO.
-        val result = try {
-            Tasks.await(recognizer.process(input))
-        } catch (e: Exception) {
-            null
-        } finally {
-            bitmap.recycle()
-        } ?: return OcrFields()
-
         // Linhas com posição normalizada na carta recortada: o parser usa as regiões
         // (rodapé com sigla/idioma/número, topo com nome e PS/HP).
         val lines = result.textBlocks.flatMap { block -> block.lines }.mapNotNull { line ->
@@ -66,6 +86,16 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
                 height = box.height() / height,
             )
         }
-        return if (lines.isNotEmpty()) CardTextParser.parse(lines) else CardTextParser.parseText(result.text)
+        val parsed = if (lines.isNotEmpty()) CardTextParser.parse(lines) else CardTextParser.parseText(result.text)
+        return parsed.copy(
+            lineCount = lines.size,
+            charCount = result.text.count { !it.isWhitespace() },
+            detectedScript = ScriptDetector.detect(result.text),
+        )
+    }
+
+    private companion object {
+        const val TAG = "PokeScanOcr"
+        const val MAX_ERROR_LENGTH = 120
     }
 }

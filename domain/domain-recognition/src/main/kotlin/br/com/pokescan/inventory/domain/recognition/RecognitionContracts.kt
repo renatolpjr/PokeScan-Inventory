@@ -20,6 +20,9 @@ interface CandidateCatalog {
 
     /** Traduz o código impresso (ex.: `SVI`) para o `set.id` da TCGdex (ex.: `sv01`). */
     suspend fun resolveSetId(printedCode: String?): String? = null
+
+    /** O catálogo do idioma tem cartas sincronizadas no aparelho. */
+    suspend fun hasCatalog(language: String): Boolean = true
 }
 
 interface VisualEmbedder {

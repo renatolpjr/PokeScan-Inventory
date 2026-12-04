@@ -75,11 +75,19 @@ class OpenCvCardPreprocessor : CardPreprocessor {
                     bytes = bytes,
                     width = warped.width,
                     height = warped.height,
-                    preprocessPath = OpenCvPreprocessDecision.choosePath(opencvReady = true, hasWarp = true),
+                    preprocessPath = warpedAttempt.strategy,
+                    areaRatio = warpedAttempt.contourArea / (oriented.width.toDouble() * oriented.height),
+                    // Se o contorno for a moldura da ilustração (reflexo do holo apaga a borda da
+                    // carta), o OCR do recorte sai vazio: o motor tenta este recorte central.
+                    alternative = centerCrop(oriented, opencvReady = true),
                 )
             }
         }
 
+        return centerCrop(oriented, opencvReady)
+    }
+
+    private fun centerCrop(oriented: Bitmap, opencvReady: Boolean): CroppedCardImage {
         val cropped = cropCenterByCardRatio(oriented, CARD_RATIO)
         val bytes = cropped.toJpegBytes(quality = 90)
         return CroppedCardImage(

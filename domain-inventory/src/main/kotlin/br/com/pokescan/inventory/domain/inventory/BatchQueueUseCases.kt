@@ -2,6 +2,7 @@ package br.com.pokescan.inventory.domain.inventory
 
 import br.com.pokescan.inventory.core.common.ClockProvider
 import br.com.pokescan.inventory.core.model.QueueStatus
+import br.com.pokescan.inventory.core.model.RecognitionDiagnosis
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.SourceType
 import kotlinx.coroutines.flow.Flow
@@ -118,6 +119,8 @@ data class StageRecognitionResult(
     val topCandidateIds: List<String> = emptyList(),
     /** Idioma do catálogo em que a carta foi reconhecida (ex.: o impresso no rodapé). */
     val language: String? = null,
+    /** Motivo quando não foi aprovada automaticamente (para sugerir o que fazer). */
+    val diagnosis: RecognitionDiagnosis? = null,
 )
 
 class NoOpRecognitionStage @Inject constructor() : RecognitionStage {

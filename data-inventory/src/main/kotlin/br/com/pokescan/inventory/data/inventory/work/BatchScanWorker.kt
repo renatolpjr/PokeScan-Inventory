@@ -185,6 +185,7 @@ class BatchScanWorker @AssistedInject constructor(
                 reviewStatus = stage.reviewStatus,
                 createdAt = now,
                 updatedAt = now,
+                recognitionIssue = stage.diagnosis.takeIf { !autoApproved },
             ),
         )
         if (stage.topCandidateIds.isNotEmpty()) {

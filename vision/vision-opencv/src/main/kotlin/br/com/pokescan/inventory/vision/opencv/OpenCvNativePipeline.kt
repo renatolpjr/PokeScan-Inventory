@@ -1,6 +1,7 @@
 package br.com.pokescan.inventory.vision.opencv
 
 import android.graphics.Bitmap
+import br.com.pokescan.inventory.domain.recognition.model.PreprocessPath
 import org.opencv.android.OpenCVLoader
 import org.opencv.android.Utils
 import org.opencv.core.CvType
@@ -16,6 +17,8 @@ internal data class PerspectiveWarpAttempt(
     val warpedBitmap: Bitmap,
     val contourArea: Double,
     val orderedVertices: List<QuadPoint>,
+    /** Quadrilátero da borda ou retângulo mínimo do maior contorno. */
+    val strategy: PreprocessPath = PreprocessPath.PERSPECTIVE_WARP,
 )
 
 internal interface OpenCvInitializer {
@@ -57,12 +60,15 @@ internal class DefaultOpenCvPerspectiveProcessor : OpenCvPerspectiveProcessor {
             Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
             hierarchy.release()
 
-            val selected = selectBestQuadrilateral(
+            val quadrilateral = selectBestQuadrilateral(
                 contours = contours,
                 imageWidth = bitmap.width,
                 imageHeight = bitmap.height,
                 minAreaRatio = minAreaRatio,
-            ) ?: selectMinAreaRect(edges, bitmap.width, bitmap.height, targetRatio)
+            )
+            val strategy = if (quadrilateral != null) PreprocessPath.PERSPECTIVE_WARP else PreprocessPath.MIN_AREA_RECT_WARP
+            val selected = quadrilateral
+                ?: selectMinAreaRect(edges, bitmap.width, bitmap.height, targetRatio)
                 ?: return null
 
             val ordered = CardPerspectiveMath.orderVertices(selected.second) ?: return null
@@ -98,6 +104,7 @@ internal class DefaultOpenCvPerspectiveProcessor : OpenCvPerspectiveProcessor {
                 warpedBitmap = outBitmap,
                 contourArea = selected.first,
                 orderedVertices = ordered,
+                strategy = strategy,
             )
         } finally {
             rgba.release()

@@ -1,5 +1,6 @@
 package br.com.pokescan.inventory.domain.recognition.model
 
+import br.com.pokescan.inventory.core.model.RecognitionDiagnosis
 import br.com.pokescan.inventory.core.model.ReviewStatus
 
 data class RecognitionInput(
@@ -31,7 +32,31 @@ data class OcrFields(
     val regulationMark: String? = null,
     /** O rodapé completo foi lido (sigla + número/total): identificação direta. */
     val footerMatched: Boolean = false,
-)
+    /** Diagnóstico do OCR: linhas e caracteres (sem espaços) lidos. */
+    val lineCount: Int = 0,
+    val charCount: Int = 0,
+    /** Exceção do ML Kit (classe: mensagem), em vez de engolida em silêncio. */
+    val ocrError: String? = null,
+    /** Escrita detectada no texto: "ja" (kana) ou "zh" (só ideogramas); null = latina/indefinida. */
+    val detectedScript: String? = null,
+) {
+    /**
+     * Leitura sem nada que identifique a carta: nem rodapé, nem número, nem nome, ou quase
+     * nenhum texto. Dispara a segunda tentativa de OCR e o diagnóstico de "texto ilegível".
+     */
+    val isWeak: Boolean
+        get() = ocrError != null || charCount in 1 until MIN_USEFUL_CHARS ||
+            (!footerMatched && cardNumber == null && cardName == null && setCode == null)
+
+    /** Quanto a leitura ajuda a identificar (para escolher entre duas tentativas de OCR). */
+    val strength: Int
+        get() = (if (footerMatched) 1000 else 0) + (if (cardNumber != null) 300 else 0) +
+            (if (setCode != null) 200 else 0) + (if (cardName != null) 100 else 0) + charCount.coerceAtMost(99)
+
+    companion object {
+        const val MIN_USEFUL_CHARS = 12
+    }
+}
 
 enum class CandidateSource {
     OCR,
@@ -56,10 +81,23 @@ data class RecognitionResult(
     val stageTimingsMs: Map<String, Long> = emptyMap(),
     /** Idioma do catálogo em que a carta foi procurada (o do rodapé, se lido). */
     val language: String? = null,
+    /** Motivo quando não houve aprovação automática (null se aprovada). */
+    val diagnosis: RecognitionDiagnosis? = null,
+    /** Recorte usado no OCR final e a área da carta em relação à foto (0..1). */
+    val preprocessPath: PreprocessPath? = null,
+    val cropAreaRatio: Double? = null,
+    /** O OCR do recorte principal foi fraco e o recorte alternativo (central) leu melhor. */
+    val usedAlternativeCrop: Boolean = false,
 )
 
 enum class PreprocessPath {
+    /** Quadrilátero da borda da carta (Canny + approxPolyDP) e correção de perspectiva. */
     PERSPECTIVE_WARP,
+
+    /** Retângulo mínimo do maior contorno (dedos/capinha sobre a borda). */
+    MIN_AREA_RECT_WARP,
+
+    /** Bordas não encontradas: recorte central na proporção 63:88. */
     CENTER_CROP_FALLBACK,
 }
 
@@ -68,6 +106,13 @@ data class CroppedCardImage(
     val width: Int,
     val height: Int,
     val preprocessPath: PreprocessPath = PreprocessPath.CENTER_CROP_FALLBACK,
+    /** Área do contorno escolhido em relação à foto (null no recorte central). */
+    val areaRatio: Double? = null,
+    /**
+     * Segunda opção de recorte (o central) quando o principal veio de um contorno: se o contorno
+     * for a moldura da ilustração (comum com reflexo do holo), o OCR do principal sai vazio.
+     */
+    val alternative: CroppedCardImage? = null,
 )
 
 data class CatalogCardCandidate(

@@ -2,11 +2,15 @@ package br.com.pokescan.inventory.domain.recognition
 
 import br.com.pokescan.inventory.core.common.ClockProvider
 import br.com.pokescan.inventory.core.common.runCatchingCancellable
+import br.com.pokescan.inventory.core.model.RecognitionDiagnosis
+import br.com.pokescan.inventory.core.model.RecognitionIssue
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.domain.recognition.model.Candidate
 import br.com.pokescan.inventory.domain.recognition.model.CandidateSource
 import br.com.pokescan.inventory.domain.recognition.model.CatalogCardCandidate
+import br.com.pokescan.inventory.domain.recognition.model.CroppedCardImage
 import br.com.pokescan.inventory.domain.recognition.model.OcrFields
+import br.com.pokescan.inventory.domain.recognition.model.PreprocessPath
 import br.com.pokescan.inventory.domain.recognition.model.RecognitionInput
 import br.com.pokescan.inventory.domain.recognition.model.RecognitionResult
 import javax.inject.Inject
@@ -29,32 +33,57 @@ class DefaultCardRecognitionEngine @Inject constructor(
         val timings = linkedMapOf<String, Long>()
 
         val preStart = clockProvider.now()
-        val cropped = preprocessor.preprocess(input)
+        val preprocessed = preprocessor.preprocess(input)
         timings["preprocess"] = clockProvider.now() - preStart
-        if (cropped == null) {
+        if (preprocessed == null) {
             return RecognitionResult(
                 confidenceScore = 0,
                 bestTcgdexId = null,
                 topCandidates = emptyList(),
-                ocrFields = br.com.pokescan.inventory.domain.recognition.model.OcrFields(),
+                ocrFields = OcrFields(),
                 reviewStatus = ReviewStatus.UNIDENTIFIED,
                 stageTimingsMs = timings,
+                diagnosis = RecognitionDiagnosis(RecognitionIssue.RECORTE_FALHOU, DETAIL_PHOTO_UNREADABLE),
             )
         }
 
         val ocrStart = clockProvider.now()
-        val fields = ocrExtractor.extract(cropped, input.language)
+        var cropped: CroppedCardImage = preprocessed
+        var fields = ocrExtractor.extract(preprocessed, input.language)
+        var usedAlternative = false
+        // Contorno errado (ex.: a moldura da ilustração, com o reflexo do holo apagando a borda):
+        // o OCR sai vazio. Tenta o recorte alternativo e fica com a leitura mais útil.
+        val alternative = preprocessed.alternative
+        if (fields.isWeak && alternative != null) {
+            val altFields = ocrExtractor.extract(alternative, input.language)
+            if (altFields.strength > fields.strength) {
+                fields = altFields
+                cropped = alternative
+                usedAlternative = true
+            }
+        }
         timings["ocr"] = clockProvider.now() - ocrStart
 
-        // Carta com idioma impresso no rodapé (ex.: "CRI EN 041/086") é procurada no catálogo
-        // daquele idioma, se ele estiver no aparelho; senão, no idioma configurado.
-        var language = fields.languageCode?.takeIf { it in input.availableLanguages } ?: input.language
+        // Idioma que a própria carta indica: o impresso no rodapé ("CRI EN 041/086") ou, sem ele,
+        // a escrita detectada (kana → japonês; só ideogramas → chinês tradicional).
+        val scriptLanguage = when (fields.detectedScript) {
+            "ja" -> "ja"
+            "zh" -> "zh-tw"
+            else -> null
+        }
+        val cardLanguage = (fields.languageCode ?: scriptLanguage)?.takeIf { it in input.availableLanguages }
+        var language = cardLanguage ?: input.language
+        val cardLanguageSynced = cardLanguage == null ||
+            runCatchingCancellable { catalog.hasCatalog(cardLanguage) }.getOrDefault(true)
+        val resolvedSetId = runCatchingCancellable { catalog.resolveSetId(fields.setCode) }.getOrNull()
 
         val candidatesStart = clockProvider.now()
-        var rawCandidates = catalog.findCandidates(fields, language)
+        var rawCandidates = if (cardLanguageSynced) catalog.findCandidates(fields, language) else emptyList()
         // Sigla lida mas a coleção não está no catálogo escolhido (idioma do rodapé ilegível, ou
-        // catálogo ainda sincronizando): tenta os outros catálogos baixados.
-        if (rawCandidates.isEmpty() && (fields.setCode != null || fields.footerMatched)) {
+        // catálogo ainda sincronizando): tenta os outros catálogos baixados. Não vale para carta de
+        // escrita CJK sem catálogo: casar só pelo número em outro idioma gera falso positivo
+        // (ex.: Pikachu chinês 036/103 → Pincurchin DLR 036/103 em português).
+        if (rawCandidates.isEmpty() && cardLanguageSynced && (fields.setCode != null || fields.footerMatched)) {
             for (other in input.availableLanguages - language) {
                 val found = catalog.findCandidates(fields, other)
                 if (found.isNotEmpty()) {
@@ -64,6 +93,9 @@ class DefaultCardRecognitionEngine @Inject constructor(
                 }
             }
         }
+        // Total impresso lido e diferente do da coleção da candidata: é outra carta com o mesmo
+        // número. Só se mantém quando a sigla confirma a coleção (OCR pode errar um dígito do total).
+        rawCandidates = rawCandidates.filterNot { totalConflicts(it, fields, resolvedSetId) }
         timings["candidate_lookup"] = clockProvider.now() - candidatesStart
 
         if (rawCandidates.isEmpty()) {
@@ -75,11 +107,14 @@ class DefaultCardRecognitionEngine @Inject constructor(
                 reviewStatus = ReviewStatus.UNIDENTIFIED,
                 stageTimingsMs = timings,
                 language = language,
+                diagnosis = diagnoseUnidentified(fields, preprocessed, cardLanguage, cardLanguageSynced, resolvedSetId),
+                preprocessPath = cropped.preprocessPath,
+                cropAreaRatio = cropped.areaRatio,
+                usedAlternativeCrop = usedAlternative,
             )
         }
 
         val rankingStart = clockProvider.now()
-        val resolvedSetId = runCatchingCancellable { catalog.resolveSetId(fields.setCode) }.getOrNull()
         val ranked = rankCandidates(
             candidates = rawCandidates,
             fields = fields,
@@ -92,6 +127,11 @@ class DefaultCardRecognitionEngine @Inject constructor(
         var finalRanked = ranked
         var best = ranked.firstOrNull()
         var confidence = ((best?.score ?: 0.0) * 100).roundToInt().coerceIn(0, 100)
+        // Sem sigla nem nome confirmando, só o número não basta para aprovar sozinho.
+        best?.let { top ->
+            val candidate = rawCandidates.first { it.tcgdexId == top.tcgdexId }
+            confidence = confidence.coerceAtMost(maxConfidenceForEvidence(candidate, fields, resolvedSetId))
+        }
 
         if (confidence < FALLBACK_GATE && privacyPolicy.canSendLowConfidenceImages() && fallbackProvider.isConfigured()) {
             val fallbackStart = clockProvider.now()
@@ -131,7 +171,74 @@ class DefaultCardRecognitionEngine @Inject constructor(
             reviewStatus = status,
             stageTimingsMs = timings,
             language = language,
+            diagnosis = when (status) {
+                ReviewStatus.NEEDS_REVIEW -> RecognitionDiagnosis(RecognitionIssue.BAIXA_CONFIANCA)
+                ReviewStatus.UNIDENTIFIED ->
+                    diagnoseUnidentified(fields, preprocessed, cardLanguage, cardLanguageSynced, resolvedSetId)
+                else -> null
+            },
+            preprocessPath = cropped.preprocessPath,
+            cropAreaRatio = cropped.areaRatio,
+            usedAlternativeCrop = usedAlternative,
         )
+    }
+
+    /** Por que nada foi encontrado, do mais acionável para o mais genérico. */
+    private fun diagnoseUnidentified(
+        fields: OcrFields,
+        primaryCrop: CroppedCardImage,
+        cardLanguage: String?,
+        cardLanguageSynced: Boolean,
+        resolvedSetId: String?,
+    ): RecognitionDiagnosis = when {
+        cardLanguage != null && !cardLanguageSynced ->
+            RecognitionDiagnosis(RecognitionIssue.CATALOGO_IDIOMA_AUSENTE, cardLanguage)
+        fields.ocrError != null -> RecognitionDiagnosis(RecognitionIssue.TEXTO_ILEGIVEL)
+        // As bordas não foram achadas (o recorte principal já foi o central).
+        fields.isWeak && primaryCrop.preprocessPath == PreprocessPath.CENTER_CROP_FALLBACK ->
+            RecognitionDiagnosis(RecognitionIssue.RECORTE_FALHOU)
+        fields.isWeak -> RecognitionDiagnosis(RecognitionIssue.TEXTO_ILEGIVEL)
+        fields.setCode != null && resolvedSetId == null ->
+            RecognitionDiagnosis(RecognitionIssue.COLECAO_NAO_SINCRONIZADA, fields.setCode)
+        else -> RecognitionDiagnosis(RecognitionIssue.SEM_CANDIDATAS, readSummary(fields))
+    }
+
+    /** O que foi lido, para mostrar ao usuário (ex.: "CRI 041/086", "246/208"). */
+    private fun readSummary(fields: OcrFields): String? {
+        val number = listOfNotNull(fields.cardNumber, fields.cardTotal).joinToString("/").ifBlank { null }
+        return listOfNotNull(fields.setCode, number, fields.cardName).joinToString(" ").ifBlank { null }
+    }
+
+    private fun setConfirmed(candidate: CatalogCardCandidate, fields: OcrFields, resolvedSetId: String?): Boolean =
+        (resolvedSetId != null && resolvedSetId.equals(candidate.setId, ignoreCase = true)) ||
+            (fields.setCode != null && fields.setCode.equals(candidate.setId, ignoreCase = true))
+
+    private fun nameMatches(candidate: CatalogCardCandidate, fields: OcrFields): Boolean {
+        val read = normalizeText(fields.cardName).takeIf { it.length >= 3 } ?: return false
+        val name = normalizeText(candidate.name)
+        return name == read || name.contains(read)
+    }
+
+    private fun printedTotalRead(fields: OcrFields): Int? = fields.cardTotal?.trimStart('0')?.toIntOrNull()
+
+    private fun totalConflicts(candidate: CatalogCardCandidate, fields: OcrFields, resolvedSetId: String?): Boolean {
+        val total = printedTotalRead(fields) ?: return false
+        val printed = candidate.printedTotal ?: return false
+        return total != printed && !setConfirmed(candidate, fields, resolvedSetId)
+    }
+
+    /**
+     * Teto de confiança pelo que confirma a carta: sigla ou nome = sem teto; número + total
+     * impresso = revisão; só o número (total ilegível) = revisão com confiança baixa.
+     */
+    private fun maxConfidenceForEvidence(
+        candidate: CatalogCardCandidate,
+        fields: OcrFields,
+        resolvedSetId: String?,
+    ): Int {
+        if (setConfirmed(candidate, fields, resolvedSetId) || nameMatches(candidate, fields)) return 100
+        val totalMatches = printedTotalRead(fields)?.let { it == candidate.printedTotal } == true
+        return if (totalMatches) NUMBER_AND_TOTAL_CAP else NUMBER_ONLY_CAP
     }
 
     private suspend fun rankCandidates(
@@ -259,5 +366,13 @@ class DefaultCardRecognitionEngine @Inject constructor(
 
     private companion object {
         const val FALLBACK_GATE = 85
+
+        /** Número + total impresso batem, sem sigla/nome: vai para revisão. */
+        const val NUMBER_AND_TOTAL_CAP = 80
+
+        /** Só o número bate (total ilegível): revisão com confiança baixa. */
+        const val NUMBER_ONLY_CAP = 60
+
+        const val DETAIL_PHOTO_UNREADABLE = "foto"
     }
 }

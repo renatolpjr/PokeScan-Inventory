@@ -72,11 +72,11 @@ interface ScannedCardItemDao {
         INSERT INTO scanned_card_items (
             id, batchId, tcgdexId, sku, skuManuallyEdited, name, expansion, cardNumber, rarity,
             tcgdexImageUrl, language, languageCode, condition, cardVersion, stock, price, costPrice,
-            localPhotoUri, confidenceScore, reviewStatus, createdAt, updatedAt
+            localPhotoUri, confidenceScore, reviewStatus, createdAt, updatedAt, recognitionIssue
         ) VALUES (
             :id, :batchId, :tcgdexId, :sku, :skuManuallyEdited, :name, :expansion, :cardNumber, :rarity,
             :tcgdexImageUrl, :language, :languageCode, :condition, :cardVersion, :stock, :price, :costPrice,
-            :localPhotoUri, :confidenceScore, :reviewStatus, :createdAt, :updatedAt
+            :localPhotoUri, :confidenceScore, :reviewStatus, :createdAt, :updatedAt, :recognitionIssue
         )
         """,
     )
@@ -103,6 +103,7 @@ interface ScannedCardItemDao {
         reviewStatus: String,
         createdAt: Long,
         updatedAt: Long,
+        recognitionIssue: String?,
     )
 
     @Query("UPDATE scanned_card_items SET stock = stock + :delta, updatedAt = :updatedAt WHERE id = :id")
@@ -156,6 +157,7 @@ interface ScannedCardItemDao {
             localPhotoUri = :localPhotoUri,
             confidenceScore = :confidenceScore,
             reviewStatus = :reviewStatus,
+            recognitionIssue = :recognitionIssue,
             updatedAt = :updatedAt
         WHERE id = :id
         """,
@@ -181,9 +183,10 @@ interface ScannedCardItemDao {
         confidenceScore: Int,
         reviewStatus: String,
         updatedAt: Long,
+        recognitionIssue: String?,
     )
 
-    @Query("UPDATE scanned_card_items SET reviewStatus = 'CONFIRMED', updatedAt = :updatedAt WHERE id = :itemId")
+    @Query("UPDATE scanned_card_items SET reviewStatus = 'CONFIRMED', recognitionIssue = NULL, updatedAt = :updatedAt WHERE id = :itemId")
     suspend fun markAsConfirmed(itemId: String, updatedAt: Long)
 
     @Query("DELETE FROM scanned_card_items WHERE id = :itemId")
@@ -231,6 +234,10 @@ interface CatalogDao {
 
     @Query("SELECT COUNT(*) FROM catalog_cards")
     suspend fun countCards(): Int
+
+    /** Cartas sincronizadas no idioma (0 = catálogo do idioma ausente no aparelho). */
+    @Query("SELECT COUNT(*) FROM catalog_cards WHERE lang = :lang")
+    suspend fun countCardsByLang(lang: String): Int
 
     @Upsert
     suspend fun upsertCards(cards: List<CatalogCardEntity>)
@@ -398,6 +405,7 @@ suspend fun ScannedCardItemDao.upsertSummingStock(
     reviewStatus: String,
     createdAt: Long,
     updatedAt: Long,
+    recognitionIssue: String? = null,
 ) {
     val existingId = getIdByBatchAndSku(batchId, sku)
     if (existingId != null) {
@@ -410,6 +418,6 @@ suspend fun ScannedCardItemDao.upsertSummingStock(
         tcgdexImageUrl = tcgdexImageUrl, language = language, languageCode = languageCode,
         condition = condition, cardVersion = cardVersion, stock = stock, price = price, costPrice = costPrice,
         localPhotoUri = localPhotoUri, confidenceScore = confidenceScore, reviewStatus = reviewStatus,
-        createdAt = createdAt, updatedAt = updatedAt,
+        createdAt = createdAt, updatedAt = updatedAt, recognitionIssue = recognitionIssue,
     )
 }

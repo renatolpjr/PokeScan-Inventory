@@ -62,6 +62,8 @@ data class ScannedCardItemEntity(
     val reviewStatus: String = "NEEDS_REVIEW",
     val createdAt: Long,
     val updatedAt: Long,
+    /** `RecognitionDiagnosis.encode()`; coluna adicionada na versão 2 do banco. */
+    val recognitionIssue: String? = null,
 )
 
 @Entity(

@@ -35,4 +35,6 @@ data class ScannedCardItem(
     val reviewStatus: ReviewStatus = ReviewStatus.NEEDS_REVIEW,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Motivo da não identificação/revisão (null quando aprovada ou confirmada). */
+    val recognitionIssue: RecognitionDiagnosis? = null,
 )

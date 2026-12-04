@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import br.com.pokescan.inventory.core.database.dao.BatchDao
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
@@ -33,7 +34,7 @@ import org.json.JSONArray
         VisionEmbeddingEntity::class,
         ScanQueueEntryEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -45,6 +46,18 @@ abstract class PokeScanDatabase : RoomDatabase() {
     abstract fun recognitionCandidateDao(): RecognitionCandidateDao
     abstract fun visionEmbeddingDao(): VisionEmbeddingDao
     abstract fun scanQueueDao(): ScanQueueDao
+
+    companion object {
+        /**
+         * v2: motivo da não identificação no item. `ALTER TABLE ... ADD COLUMN` funciona em todo
+         * SQLite do minSdk (Android 8+); a coluna é anulável e sem default, como a entidade.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE scanned_card_items ADD COLUMN recognitionIssue TEXT")
+            }
+        }
+    }
 
     class SeedPrintedCodesCallback(private val context: Context) : Callback() {
         override fun onCreate(db: SupportSQLiteDatabase) {

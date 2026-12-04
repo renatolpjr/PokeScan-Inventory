@@ -29,6 +29,8 @@ class RoomCandidateCatalog @Inject constructor(
             ?: catalogDao.findSetIdByPrintedCode(printedCode.trim().uppercase())
     }
 
+    override suspend fun hasCatalog(language: String): Boolean = catalogDao.countCardsByLang(language) > 0
+
     override suspend fun findCandidates(fields: OcrFields, language: String): List<CatalogCardCandidate> {
         val setId = resolveSetId(fields.setCode)
         val number = fields.cardNumber?.let(::normalizeNumber)?.takeIf { it.isNotBlank() }

@@ -13,6 +13,7 @@ import br.com.pokescan.inventory.core.model.BatchStatus
 import br.com.pokescan.inventory.core.model.CardVersion
 import br.com.pokescan.inventory.core.model.Condition
 import br.com.pokescan.inventory.core.model.InventoryBatch
+import br.com.pokescan.inventory.core.model.RecognitionDiagnosis
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.core.model.SourceType
@@ -56,6 +57,7 @@ class RoomInventoryRepository @Inject constructor(
                 reviewStatus = item.reviewStatus.name,
                 createdAt = item.createdAt,
                 updatedAt = item.updatedAt,
+                recognitionIssue = item.recognitionIssue?.encode(),
             )
             refreshBatchCounters(item.batchId)
             itemDao.getIdByBatchAndSku(item.batchId, item.sku) ?: item.id
@@ -132,6 +134,10 @@ class RoomInventoryRepository @Inject constructor(
                 confidenceScore = item.confidenceScore,
                 reviewStatus = item.reviewStatus.name,
                 updatedAt = item.updatedAt,
+                // Confirmada pelo usuário: o motivo da revisão deixa de valer.
+                recognitionIssue = item.recognitionIssue
+                    ?.takeIf { item.reviewStatus != ReviewStatus.CONFIRMED }
+                    ?.encode(),
             )
             refreshBatchCounters(item.batchId)
         }
@@ -238,6 +244,7 @@ class RoomInventoryRepository @Inject constructor(
             reviewStatus = ReviewStatus.valueOf(reviewStatus),
             createdAt = createdAt,
             updatedAt = updatedAt,
+            recognitionIssue = RecognitionDiagnosis.decode(recognitionIssue),
         )
     }
 }

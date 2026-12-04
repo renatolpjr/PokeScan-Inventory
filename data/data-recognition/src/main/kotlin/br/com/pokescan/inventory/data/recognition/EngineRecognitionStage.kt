@@ -6,8 +6,11 @@ import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
 import br.com.pokescan.inventory.domain.inventory.RecognitionStage
 import br.com.pokescan.inventory.domain.inventory.StageRecognitionResult
 import br.com.pokescan.inventory.domain.recognition.CardRecognitionEngine
+import br.com.pokescan.inventory.domain.recognition.model.PreprocessPath
 import br.com.pokescan.inventory.domain.recognition.model.RecognitionInput
+import br.com.pokescan.inventory.domain.recognition.model.RecognitionResult
 import kotlinx.coroutines.flow.first
+import java.util.Locale
 import javax.inject.Inject
 
 class EngineRecognitionStage @Inject constructor(
@@ -27,15 +30,7 @@ class EngineRecognitionStage @Inject constructor(
         )
 
         // Diagnóstico (Logcat, tag "PokeScanRecognition"): o que foi lido e por que deu o resultado.
-        val f = result.ocrFields
-        Log.i(
-            TAG,
-            "foto=${uri.substringAfterLast('/')} rodape=${if (f.footerMatched) "OK" else "-"} " +
-                "sigla=${f.setCode} idioma_rodape=${f.languageCode} num=${f.cardNumber}/${f.cardTotal} " +
-                "nome=${f.cardName} hp=${f.hp} catalogo=${result.language} candidatas=${result.topCandidates.size} " +
-                "melhor=${result.bestTcgdexId} conf=${result.confidenceScore} status=${result.reviewStatus} " +
-                "tempos=${result.stageTimingsMs}",
-        )
+        Log.i(TAG, describe(uri, result))
 
         return StageRecognitionResult(
             tcgdexId = result.bestTcgdexId,
@@ -43,10 +38,34 @@ class EngineRecognitionStage @Inject constructor(
             reviewStatus = result.reviewStatus,
             topCandidateIds = result.topCandidates.map { it.tcgdexId },
             language = result.language,
+            diagnosis = result.diagnosis,
         )
     }
 
-    private companion object {
+    internal companion object {
         const val TAG = "PokeScanRecognition"
+
+        /**
+         * Uma linha por foto: recorte (estratégia e área), quanto o OCR leu (linhas/caracteres,
+         * escrita, erro do ML Kit), campos extraídos, decisão e motivo.
+         */
+        fun describe(uri: String, result: RecognitionResult): String {
+            val f = result.ocrFields
+            val recorte = when (result.preprocessPath) {
+                PreprocessPath.PERSPECTIVE_WARP -> "QUADRILATERO"
+                PreprocessPath.MIN_AREA_RECT_WARP -> "RETANGULO_MIN"
+                PreprocessPath.CENTER_CROP_FALLBACK -> "CROP_CENTRAL"
+                null -> "-"
+            }
+            val area = result.cropAreaRatio?.let { String.format(Locale.US, "%.2f", it) } ?: "-"
+            return "foto=${uri.substringAfterLast('/')} " +
+                "recorte=$recorte area=$area alt=${if (result.usedAlternativeCrop) "sim" else "nao"} " +
+                "ocr_linhas=${f.lineCount} ocr_chars=${f.charCount} escrita=${f.detectedScript ?: "-"} " +
+                "ocr_erro=${f.ocrError ?: "-"} rodape=${if (f.footerMatched) "OK" else "-"} " +
+                "sigla=${f.setCode} idioma_rodape=${f.languageCode} num=${f.cardNumber}/${f.cardTotal} " +
+                "nome=${f.cardName} hp=${f.hp} catalogo=${result.language} candidatas=${result.topCandidates.size} " +
+                "melhor=${result.bestTcgdexId} conf=${result.confidenceScore} status=${result.reviewStatus} " +
+                "motivo=${result.diagnosis?.encode() ?: "-"} tempos=${result.stageTimingsMs}"
+        }
     }
 }
