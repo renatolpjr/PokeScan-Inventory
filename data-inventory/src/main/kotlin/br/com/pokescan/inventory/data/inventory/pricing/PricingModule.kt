@@ -4,6 +4,10 @@ import android.content.Context
 import br.com.pokescan.inventory.core.common.ClockProvider
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.database.dao.MarketPriceDao
+import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
+import br.com.pokescan.inventory.core.datastore.SettingsDataStore
+import br.com.pokescan.inventory.core.network.TcgdexApi
+import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
 import br.com.pokescan.inventory.core.network.MypCardsApi
 import br.com.pokescan.inventory.core.network.NetworkFactory
 import br.com.pokescan.inventory.core.security.KeystoreCryptoManager
@@ -80,14 +84,22 @@ object PricingModule {
         @ApplicationContext context: Context,
         dao: MarketPriceDao,
         catalogDao: CatalogDao,
+        itemDao: ScannedCardItemDao,
         api: MypCardsApi,
+        tcgdexApi: TcgdexApi,
+        settingsDataStore: SettingsDataStore,
+        logger: AppLogger,
         tokens: SecretStoreMypCardsTokenRepository,
         clock: ClockProvider,
     ): DefaultMarketPriceRepository = DefaultMarketPriceRepository(
         context = context,
         dao = dao,
         catalogDao = catalogDao,
+        itemDao = itemDao,
         gateway = RetrofitMypCardsGateway(api, MypRateLimiter(hasToken = { tokens.current() != null })),
+        tcgdexApi = tcgdexApi,
+        settingsDataStore = settingsDataStore,
+        logger = logger,
         clock = clock,
     )
 

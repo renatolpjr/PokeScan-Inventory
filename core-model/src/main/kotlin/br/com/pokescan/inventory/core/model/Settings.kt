@@ -5,8 +5,10 @@ data class ExportSettings(
     val stockMin: Int = 2,
     val priceFormat: PriceFormat = PriceFormat.BR,
     val csvIncludeBom: Boolean = true,
-    val csvMode: CsvMode = CsvMode.ENXUTO,
+    val csvMode: CsvMode = CsvMode.COMPLETO,
     val csvMarketPrice: MarketPriceField = MarketPriceField.AVG,
+    val csvEncoding: CsvEncoding = if (csvIncludeBom) CsvEncoding.UTF8_BOM else CsvEncoding.UTF8,
+    val csvSeparator: CsvSeparator = CsvSeparator.COMMA,
 )
 
 data class CatalogSettings(

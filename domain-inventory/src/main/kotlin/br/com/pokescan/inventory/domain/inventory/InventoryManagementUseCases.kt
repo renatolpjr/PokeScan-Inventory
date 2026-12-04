@@ -30,6 +30,14 @@ class GetInventoryItemByIdUseCase @Inject constructor(
     suspend fun execute(itemId: String): ScannedCardItem? = repository.getItemById(itemId)
 }
 
+class GetCardIdentityUseCase @Inject constructor(
+    private val repository: InventoryRepository,
+) {
+    suspend fun execute(item: ScannedCardItem): CardIdentity? =
+        if (item.tcgdexId.isBlank() || item.tcgdexId == UNIDENTIFIED_ID) null
+        else repository.cardIdentity(item.tcgdexId, item.languageCode)
+}
+
 class UpdateInventoryItemUseCase @Inject constructor(
     private val repository: InventoryRepository,
     private val clockProvider: ClockProvider,

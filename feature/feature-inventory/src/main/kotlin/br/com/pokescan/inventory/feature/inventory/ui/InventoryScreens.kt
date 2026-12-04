@@ -38,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.ui.text.style.TextOverflow
+import br.com.pokescan.inventory.domain.inventory.CardIdentity
 import br.com.pokescan.inventory.core.model.Condition
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
@@ -89,8 +90,10 @@ fun InventoryRoute(
     modifier: Modifier = Modifier,
     onOpenCatalog: () -> Unit = {},
     viewModel: InventoryViewModel = hiltViewModel(),
+    progressViewModel: PriceProgressViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val atualizacaoPrecos by progressViewModel.estado.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmarExclusao by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -128,6 +131,13 @@ fun InventoryRoute(
                         if (state.totalPendentesRevisao > 0) {
                             Button(onClick = onOpenQuickReview) { Text("Revisão rápida") }
                         }
+                    }
+                }
+            }
+            if (atualizacaoPrecos.running) {
+                item(key = "progresso-precos") {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        PriceUpdateBanner(atualizacaoPrecos, Modifier.padding(12.dp))
                     }
                 }
             }
@@ -506,8 +516,19 @@ fun CardDetailRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val precoMercado by priceViewModel.uiState.collectAsStateWithLifecycle()
+    val atualizacaoEmLote by priceViewModel.atualizacaoEmLote.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var confirmarExclusao by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        priceViewModel.aplicado.collect { valor ->
+            if (valor != null) {
+                viewModel.aplicarPrecoDeMercado()
+            } else {
+                snackbarHostState.showSnackbar("Sem preço do MYP Cards para preencher o preço de venda.")
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.eventos.collect { mensagem ->
@@ -554,6 +575,7 @@ fun CardDetailRoute(
                     SugestaoCard(sugestao = sugestao, onOpenCatalog = onOpenCatalog, onEdit = null)
                 }
             }
+            state.identidade?.let { identidade -> item { IdentidadeCard(identidade) } }
             item { HorizontalDivider() }
             item { CampoTexto("Nome", state.nome, viewModel::atualizarNome) }
             item { CampoTexto("Coleção", state.colecao, viewModel::atualizarColecao) }
@@ -563,8 +585,19 @@ fun CardDetailRoute(
             item { CampoTexto("Condição", state.condicao, viewModel::atualizarCondicao) }
             item { CampoTexto("Quantidade", state.quantidade, viewModel::atualizarQuantidade) }
             item { CampoTexto("SKU", state.sku, viewModel::atualizarSku) }
-            item { CampoTexto("Preço", state.preco, viewModel::atualizarPreco) }
-            item { PrecoMercadoCard(precoMercado, priceViewModel::atualizar) }
+            item {
+                Column {
+                    CampoTexto("Preço de venda", state.preco, viewModel::atualizarPreco)
+                    if (state.precoDoMercado) {
+                        Text(
+                            "Preenchido pelo MYP Cards (acompanha as atualizações de preço). " +
+                                "Se você digitar outro valor, ele passa a ser fixo.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+            item { PrecoMercadoCard(precoMercado, priceViewModel::atualizar, atualizacaoEmLote) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
@@ -615,6 +648,31 @@ fun CardDetailRoute(
                 }
             },
         )
+    }
+}
+
+/** Numeração completa, sigla e coleção oficiais (catálogo da TCGdex). */
+@Composable
+private fun IdentidadeCard(identidade: CardIdentity) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ItemIdentidade("Número", identidade.fullNumber, Modifier.weight(1f))
+            ItemIdentidade("Sigla", identidade.setCode, Modifier.weight(1f))
+            ItemIdentidade("Coleção", identidade.setName, Modifier.weight(2f))
+        }
+    }
+}
+
+@Composable
+private fun ItemIdentidade(rotulo: String, valor: String?, modifier: Modifier = Modifier) {
+    Column(modifier = modifier) {
+        Text(rotulo, style = MaterialTheme.typography.labelMedium)
+        Text(valor ?: "—", style = MaterialTheme.typography.titleSmall)
     }
 }
 

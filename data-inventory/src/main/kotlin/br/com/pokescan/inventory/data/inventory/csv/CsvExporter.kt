@@ -1,10 +1,12 @@
 package br.com.pokescan.inventory.data.inventory.csv
 
+import br.com.pokescan.inventory.core.model.CsvEncoding
 import br.com.pokescan.inventory.core.model.CsvMode
 import br.com.pokescan.inventory.core.model.ExportSettings
 import br.com.pokescan.inventory.core.model.PriceFormat
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.nio.charset.Charset
 import java.nio.charset.StandardCharsets
 
 data class CsvCardRowInput(
@@ -17,6 +19,8 @@ data class CsvCardRowInput(
     val name: String? = null,
     val expansion: String? = null,
     val cardNumber: String? = null,
+    /** Sigla impressa da coleção (ex.: CRI). */
+    val edition: String? = null,
     val rarity: String? = null,
     val price: Double? = null,
     val comparePrice: Double? = null,
@@ -26,19 +30,21 @@ data class CsvCardRowInput(
 class CsvExporter {
 
     fun export(rows: List<CsvCardRowInput>, settings: ExportSettings): ByteArray {
+        val separator = settings.csvSeparator.char
         val builder = StringBuilder()
-        builder.append(HEADERS.joinToString(",")).append("\r\n")
+        builder.append(HEADERS.joinToString(separator.toString())).append("\r\n")
 
         rows.forEach { row ->
-            val line = buildColumns(row, settings).joinToString(",") { escapeCsv(it) }
+            val line = buildColumns(row, settings).joinToString(separator.toString()) { escapeCsv(it, separator) }
             builder.append(line).append("\r\n")
         }
 
-        val bytes = builder.toString().toByteArray(StandardCharsets.UTF_8)
-        return if (settings.csvIncludeBom) {
-            byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + bytes
-        } else {
-            bytes
+        val text = builder.toString()
+        return when (settings.csvEncoding) {
+            CsvEncoding.UTF8_BOM -> UTF8_BOM + text.toByteArray(StandardCharsets.UTF_8)
+            CsvEncoding.UTF8 -> text.toByteArray(StandardCharsets.UTF_8)
+            // Caracteres fora do Windows-1252 (ex.: japonês) viram "?" nessa opção.
+            CsvEncoding.WINDOWS_1252 -> text.toByteArray(Charset.forName("windows-1252"))
         }
     }
 
@@ -62,7 +68,7 @@ class CsvExporter {
             "",
             if (complete) row.expansion.orEmpty() else "",
             if (complete) row.rarity.orEmpty() else "",
-            "",
+            if (complete) row.edition.orEmpty() else "",
             if (complete) row.cardNumber.orEmpty() else "",
             row.condition,
             row.cardVersion,
@@ -93,10 +99,10 @@ class CsvExporter {
         }
     }
 
-    private fun escapeCsv(raw: String): String {
+    private fun escapeCsv(raw: String, separator: Char): String {
         val value = neutralizeFormula(raw)
         val escaped = value.replace("\"", "\"\"")
-        val needsQuotes = escaped.contains(',') || escaped.contains('"') || escaped.contains('\n') || escaped.contains('\r')
+        val needsQuotes = escaped.contains(separator) || escaped.contains('"') || escaped.contains('\n') || escaped.contains('\r')
         return if (needsQuotes) "\"$escaped\"" else escaped
     }
 
@@ -112,6 +118,7 @@ class CsvExporter {
     }
 
     companion object {
+        private val UTF8_BOM = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
         private val FORMULA_PREFIXES = setOf('=', '+', '-', '@', '\t', '\r')
         val HEADERS = listOf(
             "id", "sku", "slug", "name", "description", "productType", "subType", "status", "price",

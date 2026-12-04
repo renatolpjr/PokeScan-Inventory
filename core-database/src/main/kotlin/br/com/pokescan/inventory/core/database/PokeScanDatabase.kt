@@ -6,6 +6,7 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import br.com.pokescan.inventory.core.database.dao.AppLogDao
 import br.com.pokescan.inventory.core.database.dao.BatchDao
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.database.dao.MarketPriceDao
@@ -14,6 +15,7 @@ import br.com.pokescan.inventory.core.database.dao.RecognitionCandidateDao
 import br.com.pokescan.inventory.core.database.dao.ScanQueueDao
 import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
 import br.com.pokescan.inventory.core.database.dao.VisionEmbeddingDao
+import br.com.pokescan.inventory.core.database.entity.AppLogEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogCardEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
 import br.com.pokescan.inventory.core.database.entity.InventoryBatchEntity
@@ -38,8 +40,9 @@ import org.json.JSONArray
         ScanQueueEntryEntity::class,
         MypSetFormatEntity::class,
         MarketPriceEntity::class,
+        AppLogEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -52,6 +55,7 @@ abstract class PokeScanDatabase : RoomDatabase() {
     abstract fun visionEmbeddingDao(): VisionEmbeddingDao
     abstract fun scanQueueDao(): ScanQueueDao
     abstract fun marketPriceDao(): MarketPriceDao
+    abstract fun appLogDao(): AppLogDao
 
     companion object {
         /**
@@ -89,6 +93,24 @@ abstract class PokeScanDatabase : RoomDatabase() {
                     )
                     """.trimIndent(),
                 )
+            }
+        }
+
+        /** v4: origem do preço do item (MYP x digitado) e registros do app (Ajustes → Registros). */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE scanned_card_items ADD COLUMN priceFromMarket INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `app_logs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestamp` INTEGER NOT NULL,
+                        `level` TEXT NOT NULL, `type` TEXT NOT NULL, `title` TEXT NOT NULL,
+                        `message` TEXT NOT NULL, `detail` TEXT, `tcgdexId` TEXT
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_logs_timestamp` ON `app_logs` (`timestamp`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `idx_logs_type_timestamp` ON `app_logs` (`type`, `timestamp`)")
             }
         }
     }

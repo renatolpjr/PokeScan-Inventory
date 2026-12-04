@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -106,16 +107,18 @@ internal fun PricingSection(
             enabled = !atualizacao.running,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                if (atualizacao.running) {
-                    "Atualizando preços… ${atualizacao.done}/${atualizacao.total}"
-                } else {
-                    "Atualizar preços de todo o inventário"
-                },
-            )
+            Text(if (atualizacao.running) "Atualizando preços…" else "Atualizar preços de todo o inventário")
+        }
+        if (atualizacao.running) {
+            PriceUpdateProgress(atualizacao)
         }
 
-        Text("Preço no CSV quando o item não tem preço manual", style = MaterialTheme.typography.titleSmall)
+        Text("Preço de venda preenchido com", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Vale para a atualização do inventário, para o botão \"Atualizar preço\" da carta e para o CSV. " +
+                "Preço digitado à mão não é sobrescrito pela atualização em lote.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         listOf(
             MarketPriceField.AVG to "Médio do MYP",
             MarketPriceField.MIN to "Mínimo do MYP",
@@ -165,6 +168,26 @@ internal fun PricingSection(
         TextButton(onClick = { uriHandler.openUri(MYP_CARDS_URL) }) {
             Text("Dados de preço: MYP Cards (mypcards.com)")
         }
+    }
+}
+
+/** Barra de progresso da atualização de preços em segundo plano. */
+@Composable
+internal fun PriceUpdateProgress(estado: PriceUpdateState) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val fracao = estado.fraction
+        if (fracao != null) {
+            LinearProgressIndicator(progress = { fracao }, modifier = Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        Text(
+            buildString {
+                if (estado.total > 0) append("${estado.done} de ${estado.total} cartas") else append("Preparando…")
+                estado.current?.let { append(" · consultando $it") }
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

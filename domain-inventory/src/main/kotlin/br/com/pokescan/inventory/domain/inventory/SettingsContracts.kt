@@ -1,5 +1,6 @@
 package br.com.pokescan.inventory.domain.inventory
 
+import br.com.pokescan.inventory.core.model.ExportSettings
 import br.com.pokescan.inventory.core.model.MarketPriceField
 import br.com.pokescan.inventory.core.model.RecognitionSettings
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +16,10 @@ interface SettingsRepository {
     /** Preço do MYP Cards usado na coluna `price` do CSV quando o item não tem preço manual. */
     fun observeCsvMarketPrice(): Flow<MarketPriceField> = flowOf(MarketPriceField.AVG)
     suspend fun setCsvMarketPrice(value: MarketPriceField) = Unit
+
+    /** Opções do CSV (modo, codificação, separador...). */
+    fun observeExportSettings(): Flow<ExportSettings> = flowOf(ExportSettings())
+    suspend fun updateExportSettings(transform: (ExportSettings) -> ExportSettings) = Unit
 }
 
 class ObserveRecognitionSettingsUseCase @Inject constructor(

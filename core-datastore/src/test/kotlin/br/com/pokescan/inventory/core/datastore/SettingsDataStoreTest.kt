@@ -30,7 +30,7 @@ class SettingsDataStoreTest {
         assertThat(export.stockMin).isEqualTo(2)
         assertThat(export.priceFormat).isEqualTo(PriceFormat.BR)
         assertThat(export.csvIncludeBom).isTrue()
-        assertThat(export.csvMode).isEqualTo(CsvMode.ENXUTO)
+        assertThat(export.csvMode).isEqualTo(CsvMode.COMPLETO)
 
         assertThat(catalog.catalogLanguage).isEqualTo("pt")
         assertThat(catalog.defaultCondition).isEqualTo(Condition.NM)

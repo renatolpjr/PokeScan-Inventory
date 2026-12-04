@@ -88,7 +88,29 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
   Japonês/chinês usam só as ofertas daquele idioma. CSV: coluna `price` usa o preço manual ou,
   se vazio, o campo do MYP escolhido em Configurações (padrão: médio).
 - `PriceUpdateWorker`: roda após cada lote reconhecido e pelo botão em Configurações; preços
-  valem 7 dias. Logcat: tag `PokeScanPrices`.
+  valem 7 dias. Roda em primeiro plano (notificação com progresso) e a barra aparece no
+  Inventário, no detalhe e em Ajustes. Também busca a **raridade** (`GET /cards/{id}` da TCGdex,
+  1 chamada por carta) e grava no catálogo e nos itens. Logcat: tag `PokeScanPrices`.
+- **Preço de venda do item**: o campo escolhido em Ajustes ("Preço de venda preenchido com",
+  mesma opção do CSV) é gravado no item pela atualização em lote (só se o preço estiver vazio ou
+  já vier do MYP: `scanned_card_items.priceFromMarket = 1`) e pelo botão "Atualizar preço" do
+  detalhe (sempre sobrescreve). Editar o preço à mão zera `priceFromMarket`.
+
+## Registros (Ajustes → Registros)
+- Tabela `app_logs` (banco v4); `AppLogger`/`AppLogRepository` em `domain-inventory/logging`,
+  implementação `RoomAppLogRepository` (nunca lança; guarda 30 dias / 5000 linhas).
+- Tipos: Preços, Dados da carta, Reconhecimento, Catálogo, Exportação, Sistema; níveis Info/Aviso/Erro.
+  Tela com pesquisa, filtros por tipo/nível/período (hoje, 7, 30 dias, intervalo), detalhe
+  expansível e compartilhamento do que está filtrado.
+- Registram: `PriceUpdateWorker`/`DefaultMarketPriceRepository`, `EngineRecognitionStage` (cada
+  foto), `CatalogSyncWorker` e a exportação do CSV.
+
+## CSV
+- Padrão **COMPLETO** (chave nova `csvModeV2`; a antiga gravava ENXUTO, que deixa nome/coleção
+  vazios). Opções em Ajustes: modo, codificação (UTF-8 com BOM / sem BOM / Windows-1252) e
+  separador (vírgula / ponto e vírgula).
+- `expansion` = nome da coleção, `edition` = sigla impressa, `cardNumber` = numeração completa
+  (`041/086`), via `InventoryRepository.cardIdentity` (catálogo local + `printed_code_map`).
 
 ## Validação do reconhecimento (`tools/recognition-eval`)
 Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com fotos simuladas.
@@ -101,7 +123,7 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
 - Atualizar a descrição do PR #3.
 - `assembleRelease` com R8 (regras em `app/proguard-rules.pro`) nunca foi executado.
 - Medir a variante `roi` no harness; melhorar o recorte (OpenCV acha o contorno em ~50% das fotos).
-- Raridade não vem do catálogo (as listas da TCGdex não trazem); japonês/chinês com acerto menor.
+- Raridade não vem nas listas da TCGdex: é buscada carta a carta pelo `PriceUpdateWorker`. Japonês/chinês com acerto menor.
 - APK debug ~148 MB.
 
 ## Convenções

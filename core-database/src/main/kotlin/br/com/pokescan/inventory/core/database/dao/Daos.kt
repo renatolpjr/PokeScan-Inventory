@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
+import br.com.pokescan.inventory.core.database.entity.AppLogEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogCardEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetWithCardCount
@@ -160,6 +161,7 @@ interface ScannedCardItemDao {
             confidenceScore = :confidenceScore,
             reviewStatus = :reviewStatus,
             recognitionIssue = :recognitionIssue,
+            priceFromMarket = :priceFromMarket,
             updatedAt = :updatedAt
         WHERE id = :id
         """,
@@ -186,7 +188,31 @@ interface ScannedCardItemDao {
         reviewStatus: String,
         updatedAt: Long,
         recognitionIssue: String?,
+        priceFromMarket: Int,
     )
+
+    /**
+     * Preço de venda vindo do MYP para todos os itens da carta+idioma, sem tocar nos preços
+     * digitados (priceFromMarket = 0 com preço preenchido).
+     */
+    @Query(
+        """
+        UPDATE scanned_card_items SET price = :price, priceFromMarket = 1, updatedAt = :updatedAt
+        WHERE tcgdexId = :tcgdexId AND languageCode = :languageCode
+          AND (price IS NULL OR priceFromMarket = 1)
+        """,
+    )
+    suspend fun applyMarketPrice(tcgdexId: String, languageCode: String, price: Double, updatedAt: Long): Int
+
+    /** Botão "Atualizar preço" do detalhe: sobrescreve o preço deste item. */
+    @Query("UPDATE scanned_card_items SET price = :price, priceFromMarket = 1, updatedAt = :updatedAt WHERE id = :itemId")
+    suspend fun forceMarketPrice(itemId: String, price: Double, updatedAt: Long)
+
+    @Query("UPDATE scanned_card_items SET rarity = :rarity WHERE tcgdexId = :tcgdexId AND (rarity IS NULL OR rarity = '')")
+    suspend fun fillRarity(tcgdexId: String, rarity: String): Int
+
+    @Query("SELECT COUNT(*) FROM scanned_card_items WHERE tcgdexId = :tcgdexId AND (rarity IS NULL OR rarity = '')")
+    suspend fun countWithoutRarity(tcgdexId: String): Int
 
     @Query("UPDATE scanned_card_items SET reviewStatus = 'CONFIRMED', recognitionIssue = NULL, updatedAt = :updatedAt WHERE id = :itemId")
     suspend fun markAsConfirmed(itemId: String, updatedAt: Long)
@@ -284,11 +310,18 @@ interface CatalogDao {
     @Query("SELECT * FROM catalog_sets WHERE id = :setId")
     suspend fun findSetInAllLanguages(setId: String): List<CatalogSetEntity>
 
+    @Query("UPDATE catalog_cards SET rarity = :rarity WHERE id = :cardId AND lang = :lang")
+    suspend fun updateRarity(cardId: String, lang: String, rarity: String)
+
     @Query("SELECT id FROM catalog_sets WHERE printedCode = :printedCode LIMIT 1")
     suspend fun findSetIdByPrintedCode(printedCode: String): String?
 
     @Query("SELECT * FROM catalog_cards WHERE id IN (:ids) AND lang = :lang")
     suspend fun findCardsByIds(ids: List<String>, lang: String): List<CatalogCardEntity>
+
+    /** Sigla vinda do mapa fixo de siglas impressas (quando a sincronização não trouxe). */
+    @Query("SELECT printedCode FROM printed_code_map WHERE setId = :setId ORDER BY confidence DESC LIMIT 1")
+    suspend fun findPrintedCodeFromMap(setId: String): String?
 }
 
 @Dao
@@ -464,3 +497,39 @@ interface MarketPriceDao {
     @Query("SELECT * FROM market_prices WHERE tcgdexId = :tcgdexId AND languageCode = :languageCode LIMIT 1")
     fun observePrice(tcgdexId: String, languageCode: String): Flow<MarketPriceEntity?>
 }
+
+@Dao
+interface AppLogDao {
+    @Insert
+    suspend fun insert(entry: AppLogEntity): Long
+
+    /** Filtros opcionais (null = todos). [query] procura em título, mensagem, detalhe e id. */
+    @Query(
+        """
+        SELECT * FROM app_logs
+        WHERE timestamp BETWEEN :from AND :to
+          AND (:type IS NULL OR type = :type)
+          AND (:level IS NULL OR level = :level)
+          AND (:query IS NULL OR title LIKE '%' || :query || '%' OR message LIKE '%' || :query || '%'
+               OR detail LIKE '%' || :query || '%' OR tcgdexId LIKE '%' || :query || '%')
+        ORDER BY timestamp DESC, id DESC
+        LIMIT :limit
+        """,
+    )
+    fun observe(from: Long, to: Long, type: String?, level: String?, query: String?, limit: Int): Flow<List<AppLogEntity>>
+
+    @Query("SELECT type, COUNT(*) AS total FROM app_logs GROUP BY type")
+    fun observeCountByType(): Flow<List<AppLogTypeCount>>
+
+    @Query("DELETE FROM app_logs WHERE timestamp < :before")
+    suspend fun deleteOlderThan(before: Long)
+
+    /** Mantém só os [keep] mais recentes. */
+    @Query("DELETE FROM app_logs WHERE id NOT IN (SELECT id FROM app_logs ORDER BY id DESC LIMIT :keep)")
+    suspend fun trimTo(keep: Int)
+
+    @Query("DELETE FROM app_logs")
+    suspend fun deleteAll()
+}
+
+data class AppLogTypeCount(val type: String, val total: Int)

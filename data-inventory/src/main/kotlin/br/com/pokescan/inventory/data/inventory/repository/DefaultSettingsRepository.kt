@@ -9,7 +9,11 @@ import br.com.pokescan.inventory.core.datastore.SettingsDataStore
 import br.com.pokescan.inventory.core.model.ExportSettings
 import br.com.pokescan.inventory.data.inventory.csv.CsvCardRowInput
 import br.com.pokescan.inventory.data.inventory.csv.CsvExporter
+import br.com.pokescan.inventory.domain.inventory.CardIdentity
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
+import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
+import br.com.pokescan.inventory.domain.inventory.logging.LogLevel
+import br.com.pokescan.inventory.domain.inventory.logging.LogType
 import br.com.pokescan.inventory.domain.inventory.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +29,7 @@ class DefaultSettingsRepository @Inject constructor(
     private val settingsDataStore: SettingsDataStore,
     private val marketPriceRepository: MarketPriceRepository,
     @ApplicationContext private val context: Context,
+    private val logger: AppLogger,
 ) : SettingsRepository {
 
     private val exporter = CsvExporter()
@@ -40,19 +45,40 @@ class DefaultSettingsRepository @Inject constructor(
             val items = inventoryRepository.listItemsSnapshot()
             val exportSettings = settingsDataStore.exportSettings.first()
             val prices = marketPriceRepository.observePrices().first()
-            val bytes = exporter.export(
-                items.map { item ->
-                    val market = prices[MarketPrice.key(item.tcgdexId, item.languageCode)]
-                    item.toCsvInput(item.price ?: market?.pick(exportSettings.csvMarketPrice))
-                },
-                exportSettings,
-            )
+            val identities = HashMap<String, CardIdentity?>()
+            var semPreco = 0
+            val rows = items.map { item ->
+                val market = prices[MarketPrice.key(item.tcgdexId, item.languageCode)]
+                val price = item.price ?: market?.pick(exportSettings.csvMarketPrice)
+                if (price == null) semPreco++
+                val identity = identities.getOrPut("${item.tcgdexId}|${item.languageCode}") {
+                    runCatching { inventoryRepository.cardIdentity(item.tcgdexId, item.languageCode) }.getOrNull()
+                }
+                item.toCsvInput(price, identity)
+            }
+            val bytes = exporter.export(rows, exportSettings)
             val uri = Uri.parse(destinationUri)
             val stream = context.contentResolver.openOutputStream(uri, "wt")
                 ?: error("Não foi possível abrir o destino para escrita")
             stream.use { it.write(bytes) }
+            logger.log(
+                LogLevel.INFO,
+                LogType.EXPORTACAO,
+                "CSV exportado",
+                "${items.size} cartas exportadas" + if (semPreco > 0) " ($semPreco sem preço)" else "",
+                detail = "Modo ${exportSettings.csvMode.name}, ${exportSettings.csvEncoding.name}, " +
+                    "separador '${exportSettings.csvSeparator.char}', destino $destinationUri",
+            )
             "${items.size} cartas exportadas"
+        }.onFailure { erro ->
+            logger.log(LogLevel.ERRO, LogType.EXPORTACAO, "Falha ao exportar CSV", erro.message ?: erro.javaClass.simpleName)
         }
+    }
+
+    override fun observeExportSettings(): Flow<ExportSettings> = settingsDataStore.exportSettings
+
+    override suspend fun updateExportSettings(transform: (ExportSettings) -> ExportSettings) {
+        settingsDataStore.updateExportSettings(transform(settingsDataStore.exportSettings.first()))
     }
 
     override fun observeCsvMarketPrice(): Flow<MarketPriceField> =
@@ -69,7 +95,10 @@ class DefaultSettingsRepository @Inject constructor(
         MarketPriceField.MAX -> max
     }
 
-    private fun br.com.pokescan.inventory.core.model.ScannedCardItem.toCsvInput(price: Double?): CsvCardRowInput {
+    private fun br.com.pokescan.inventory.core.model.ScannedCardItem.toCsvInput(
+        price: Double?,
+        identity: CardIdentity?,
+    ): CsvCardRowInput {
         return CsvCardRowInput(
             sku = sku,
             tcgdexId = tcgdexId,
@@ -78,8 +107,9 @@ class DefaultSettingsRepository @Inject constructor(
             condition = condition.name,
             cardVersion = cardVersion.name,
             name = name,
-            expansion = expansion,
-            cardNumber = cardNumber,
+            expansion = identity?.setName ?: expansion,
+            cardNumber = identity?.fullNumber ?: cardNumber,
+            edition = identity?.setCode,
             rarity = rarity,
             price = price,
             comparePrice = null,

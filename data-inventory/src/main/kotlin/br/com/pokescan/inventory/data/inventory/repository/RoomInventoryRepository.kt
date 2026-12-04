@@ -17,6 +17,7 @@ import br.com.pokescan.inventory.core.model.RecognitionDiagnosis
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.core.model.SourceType
+import br.com.pokescan.inventory.domain.inventory.CardIdentity
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
 import br.com.pokescan.inventory.domain.inventory.ReviewCandidateOption
 import kotlinx.coroutines.flow.Flow
@@ -138,6 +139,7 @@ class RoomInventoryRepository @Inject constructor(
                 recognitionIssue = item.recognitionIssue
                     ?.takeIf { item.reviewStatus != ReviewStatus.CONFIRMED }
                     ?.encode(),
+                priceFromMarket = if (item.priceFromMarket) 1 else 0,
             )
             refreshBatchCounters(item.batchId)
         }
@@ -192,6 +194,22 @@ class RoomInventoryRepository @Inject constructor(
             )
         }
 
+    override suspend fun cardIdentity(tcgdexId: String, language: String): CardIdentity? {
+        val cards = catalogDao.findCardInAllLanguages(tcgdexId)
+        if (cards.isEmpty()) return null
+        val card = cards.firstOrNull { it.lang == language } ?: cards.first()
+        val sets = catalogDao.findSetInAllLanguages(card.setId)
+        val set = sets.firstOrNull { it.lang == card.lang } ?: sets.firstOrNull()
+        val printedTotal = set?.printedTotal ?: sets.firstNotNullOfOrNull { it.printedTotal }
+        val code = sets.firstNotNullOfOrNull { it.printedCode?.takeIf(String::isNotBlank) }
+            ?: catalogDao.findPrintedCodeFromMap(card.setId)
+        return CardIdentity(
+            setName = set?.name ?: card.setName,
+            setCode = code?.uppercase(),
+            fullNumber = CardIdentity.fullNumber(card.localId, printedTotal),
+        )
+    }
+
     override suspend fun updateItemMergingDuplicates(item: ScannedCardItem): String = database.withTransaction {
         val existingId = itemDao.getIdByBatchAndSku(item.batchId, item.sku)
         val existing = existingId?.takeIf { it != item.id }?.let { itemDao.getById(it)?.toDomain() }
@@ -245,6 +263,7 @@ class RoomInventoryRepository @Inject constructor(
             createdAt = createdAt,
             updatedAt = updatedAt,
             recognitionIssue = RecognitionDiagnosis.decode(recognitionIssue),
+            priceFromMarket = priceFromMarket == 1,
         )
     }
 }

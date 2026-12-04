@@ -2,7 +2,12 @@ package br.com.pokescan.inventory.data.recognition
 
 import android.util.Log
 import br.com.pokescan.inventory.core.datastore.SettingsDataStore
+import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
+import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
+import br.com.pokescan.inventory.domain.inventory.logging.LogLevel
+import br.com.pokescan.inventory.domain.inventory.logging.LogType
+import br.com.pokescan.inventory.domain.inventory.logging.NoOpAppLogger
 import br.com.pokescan.inventory.domain.inventory.RecognitionStage
 import br.com.pokescan.inventory.domain.inventory.StageRecognitionResult
 import br.com.pokescan.inventory.domain.recognition.CardRecognitionEngine
@@ -16,6 +21,7 @@ import javax.inject.Inject
 class EngineRecognitionStage @Inject constructor(
     private val cardRecognitionEngine: CardRecognitionEngine,
     private val settingsDataStore: SettingsDataStore,
+    private val logger: AppLogger = NoOpAppLogger,
 ) : RecognitionStage {
 
     override suspend fun recognize(uri: String, batchId: String): StageRecognitionResult {
@@ -30,7 +36,26 @@ class EngineRecognitionStage @Inject constructor(
         )
 
         // Diagnóstico (Logcat, tag "PokeScanRecognition"): o que foi lido e por que deu o resultado.
-        Log.i(TAG, describe(uri, result))
+        val descricao = describe(uri, result)
+        Log.i(TAG, descricao)
+        logger.log(
+            level = when {
+                result.bestTcgdexId == null -> LogLevel.ERRO
+                result.reviewStatus == ReviewStatus.AUTO_APPROVED -> LogLevel.INFO
+                else -> LogLevel.AVISO
+            },
+            type = LogType.RECONHECIMENTO,
+            title = uri.substringAfterLast('/'),
+            message = when {
+                result.bestTcgdexId == null -> "Não identificada: ${result.diagnosis?.issue?.name ?: "sem candidatas"}"
+                result.reviewStatus == ReviewStatus.AUTO_APPROVED ->
+                    "Identificada: ${result.bestTcgdexId} (${result.confidenceScore}%)"
+                else -> "Para revisão: ${result.bestTcgdexId} (${result.confidenceScore}%)" +
+                    (result.diagnosis?.let { " · ${it.issue.name}" } ?: "")
+            },
+            detail = descricao,
+            tcgdexId = result.bestTcgdexId,
+        )
 
         return StageRecognitionResult(
             tcgdexId = result.bestTcgdexId,

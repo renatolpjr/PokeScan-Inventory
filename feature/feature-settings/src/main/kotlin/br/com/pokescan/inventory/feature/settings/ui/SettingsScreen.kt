@@ -144,7 +144,10 @@ fun SettingsRoute(
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
     pricingViewModel: PricingSettingsViewModel = hiltViewModel(),
+    exportViewModel: ExportSettingsViewModel = hiltViewModel(),
+    onOpenLogs: () -> Unit = {},
 ) {
+    val opcoesCsv by exportViewModel.opcoes.collectAsStateWithLifecycle()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val tokenConfigurado by pricingViewModel.tokenConfigurado.collectAsStateWithLifecycle()
     val atualizacao by pricingViewModel.atualizacao.collectAsStateWithLifecycle()
@@ -214,14 +217,24 @@ fun SettingsRoute(
             }
 
             Card(modifier = Modifier.fillMaxWidth()) {
+                ExportSection(
+                    opcoes = opcoesCsv,
+                    exportando = state.exportando,
+                    onAlterar = exportViewModel::alterar,
+                    onExportar = { exportLauncher.launch(viewModel.nomeSugeridoCsv()) },
+                )
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Exportação CSV UPSERT (36 colunas)", style = MaterialTheme.typography.titleMedium)
-                    Button(
-                        onClick = { exportLauncher.launch(viewModel.nomeSugeridoCsv()) },
-                        enabled = !state.exportando,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(if (state.exportando) "Exportando..." else "Exportar CSV")
+                    Text("Registros", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Histórico de preços, dados das cartas, reconhecimento, catálogo e exportação, " +
+                            "com filtros e pesquisa.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedButton(onClick = onOpenLogs, modifier = Modifier.fillMaxWidth()) {
+                        Text("Ver registros")
                     }
                 }
             }

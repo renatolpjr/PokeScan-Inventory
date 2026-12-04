@@ -1,5 +1,6 @@
 package br.com.pokescan.inventory.domain.inventory.pricing
 
+import br.com.pokescan.inventory.core.model.MarketPriceField
 import kotlinx.coroutines.flow.Flow
 
 enum class MarketPriceStatus { FOUND, NOT_FOUND, ERROR }
@@ -15,6 +16,14 @@ data class MarketPrice(
     val productUrl: String?,
     val fetchedAt: Long,
 ) {
+    /** Valor do campo escolhido em Configurações (mínimo, médio ou máximo). */
+    fun valueFor(field: MarketPriceField): Double? = when (field) {
+        MarketPriceField.NONE -> null
+        MarketPriceField.MIN -> min
+        MarketPriceField.AVG -> avg
+        MarketPriceField.MAX -> max
+    }
+
     companion object {
         fun key(tcgdexId: String, languageCode: String) = "$tcgdexId|${languageCode.lowercase()}"
     }
@@ -25,7 +34,12 @@ data class PriceUpdateState(
     val running: Boolean = false,
     val done: Int = 0,
     val total: Int = 0,
-)
+    /** Carta sendo consultada agora. */
+    val current: String? = null,
+) {
+    /** 0..1, ou null quando ainda não se sabe o total. */
+    val fraction: Float? get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else null
+}
 
 interface MarketPriceRepository {
     /** Todos os preços salvos, pela chave [MarketPrice.key]. */
@@ -33,8 +47,17 @@ interface MarketPriceRepository {
 
     fun observePrice(tcgdexId: String, languageCode: String): Flow<MarketPrice?>
 
-    /** Busca agora (respeitando o limite da API) o preço de uma carta. */
+    /**
+     * Busca agora (respeitando o limite da API) o preço de uma carta e preenche o preço de venda
+     * dos itens dela que não têm preço digitado, com o campo escolhido em Configurações.
+     */
     suspend fun refresh(tcgdexId: String, languageCode: String): MarketPrice?
+
+    /**
+     * Botão "Atualizar preço" do detalhe: busca o preço e sobrescreve o preço de venda deste
+     * item com o campo escolhido. Devolve o preço aplicado (null se não houver).
+     */
+    suspend fun refreshForItem(itemId: String): Double? = null
 }
 
 interface PriceUpdateScheduler {

@@ -11,7 +11,9 @@ import androidx.datastore.preferences.preferencesDataStore
 import br.com.pokescan.inventory.core.model.CardVersion
 import br.com.pokescan.inventory.core.model.CatalogSettings
 import br.com.pokescan.inventory.core.model.Condition
+import br.com.pokescan.inventory.core.model.CsvEncoding
 import br.com.pokescan.inventory.core.model.CsvMode
+import br.com.pokescan.inventory.core.model.CsvSeparator
 import br.com.pokescan.inventory.core.model.ExportSettings
 import br.com.pokescan.inventory.core.model.MarketPriceField
 import br.com.pokescan.inventory.core.model.PriceFormat
@@ -30,10 +32,13 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
             stockMin = prefs[Keys.STOCK_MIN] ?: 2,
             priceFormat = PriceFormat.valueOf(prefs[Keys.PRICE_FORMAT] ?: PriceFormat.BR.name),
             csvIncludeBom = prefs[Keys.CSV_INCLUDE_BOM] ?: true,
-            csvMode = CsvMode.valueOf(prefs[Keys.CSV_MODE] ?: CsvMode.ENXUTO.name),
-            csvMarketPrice = prefs[Keys.CSV_MARKET_PRICE]
-                ?.let { runCatching { MarketPriceField.valueOf(it) }.getOrNull() }
+            // Chave nova: a antiga gravava ENXUTO (sem nome/coleção) como padrão.
+            csvMode = prefs[Keys.CSV_MODE_V2]?.let { enumOrNull<CsvMode>(it) } ?: CsvMode.COMPLETO,
+            csvMarketPrice = prefs[Keys.CSV_MARKET_PRICE]?.let { enumOrNull<MarketPriceField>(it) }
                 ?: MarketPriceField.AVG,
+            csvEncoding = prefs[Keys.CSV_ENCODING]?.let { enumOrNull<CsvEncoding>(it) }
+                ?: if (prefs[Keys.CSV_INCLUDE_BOM] == false) CsvEncoding.UTF8 else CsvEncoding.UTF8_BOM,
+            csvSeparator = prefs[Keys.CSV_SEPARATOR]?.let { enumOrNull<CsvSeparator>(it) } ?: CsvSeparator.COMMA,
         )
     }
 
@@ -65,9 +70,11 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
             prefs[Keys.STATUS] = value.status.name
             prefs[Keys.STOCK_MIN] = value.stockMin
             prefs[Keys.PRICE_FORMAT] = value.priceFormat.name
-            prefs[Keys.CSV_INCLUDE_BOM] = value.csvIncludeBom
-            prefs[Keys.CSV_MODE] = value.csvMode.name
+            prefs[Keys.CSV_INCLUDE_BOM] = value.csvEncoding == CsvEncoding.UTF8_BOM
+            prefs[Keys.CSV_MODE_V2] = value.csvMode.name
             prefs[Keys.CSV_MARKET_PRICE] = value.csvMarketPrice.name
+            prefs[Keys.CSV_ENCODING] = value.csvEncoding.name
+            prefs[Keys.CSV_SEPARATOR] = value.csvSeparator.name
         }
     }
 
@@ -92,6 +99,9 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
     }
 
     companion object {
+        private inline fun <reified T : Enum<T>> enumOrNull(name: String): T? =
+            runCatching { enumValueOf<T>(name) }.getOrNull()
+
         fun fromContext(context: Context): SettingsDataStore = SettingsDataStore(context.dataStore)
 
         /**
@@ -109,7 +119,9 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
         val STOCK_MIN = intPreferencesKey("stockMin")
         val PRICE_FORMAT = stringPreferencesKey("priceFormat")
         val CSV_INCLUDE_BOM = booleanPreferencesKey("csvIncludeBom")
-        val CSV_MODE = stringPreferencesKey("csvMode")
+        val CSV_MODE_V2 = stringPreferencesKey("csvModeV2")
+        val CSV_ENCODING = stringPreferencesKey("csvEncoding")
+        val CSV_SEPARATOR = stringPreferencesKey("csvSeparator")
         val CSV_MARKET_PRICE = stringPreferencesKey("csvMarketPrice")
         val CATALOG_LANGUAGE = stringPreferencesKey("catalogLanguage")
         val CATALOG_AUTO_SYNC = booleanPreferencesKey("catalogAutoSync")

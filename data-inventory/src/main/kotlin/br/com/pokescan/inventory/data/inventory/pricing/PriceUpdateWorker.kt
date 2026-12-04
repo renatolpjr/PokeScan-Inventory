@@ -15,6 +15,11 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
 import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
+import br.com.pokescan.inventory.data.inventory.work.BatchScanNotificationFactory
+import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
+import br.com.pokescan.inventory.domain.inventory.logging.LogLevel
+import br.com.pokescan.inventory.domain.inventory.logging.LogType
+import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceStatus
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateScheduler
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateState
 import dagger.assisted.Assisted
@@ -38,44 +43,84 @@ class PriceUpdateWorker @AssistedInject constructor(
     @Assisted workerParams: WorkerParameters,
     private val itemDao: ScannedCardItemDao,
     private val repository: DefaultMarketPriceRepository,
+    private val notificationFactory: BatchScanNotificationFactory,
+    private val logger: AppLogger,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
         val force = inputData.getBoolean(KEY_FORCE, false)
         val done = mutableSetOf<Pair<String, String>>()
+        var found = 0
+        var notFound = 0
         var failures = 0
+        var foregroundStarted = false
 
         // Reconsulta a cada volta: cartas reconhecidas enquanto o worker roda também entram.
         while (true) {
-            val pending = itemDao.listAll()
-                .filter { it.tcgdexId.isNotBlank() && it.tcgdexId != UNIDENTIFIED_ID }
-                .map { it.tcgdexId to it.languageCode.lowercase() }
-                .distinct()
+            val items = itemDao.listAll().filter { it.tcgdexId.isNotBlank() && it.tcgdexId != UNIDENTIFIED_ID }
+            val names = items.associate { (it.tcgdexId to it.languageCode.lowercase()) to it.name }
+            val pending = names.keys
                 .filterNot { it in done }
-                .filter { (id, lang) -> force || repository.needsUpdate(id, lang, MAX_AGE_MS) }
+                .filter { (id, lang) ->
+                    force || repository.needsUpdate(id, lang, MAX_AGE_MS) || repository.needsRarity(id)
+                }
             if (pending.isEmpty()) break
+            val total = done.size + pending.size
+            if (!foregroundStarted) {
+                promoteToForeground(0, total, null)
+                foregroundStarted = true
+            }
 
-            for ((index, key) in pending.withIndex()) {
-                setProgress(workDataOf(PROGRESS_DONE to done.size, PROGRESS_TOTAL to done.size + pending.size - index))
+            for (key in pending) {
+                val (id, lang) = key
+                val name = names[key] ?: id
+                setProgress(workDataOf(PROGRESS_DONE to done.size, PROGRESS_TOTAL to total, PROGRESS_CURRENT to name))
+                promoteToForeground(done.size, total, name)
                 done += key
                 try {
-                    repository.refresh(key.first, key.second)
+                    if (repository.needsRarity(id)) repository.ensureRarity(id, lang)
+                    if (force || repository.needsUpdate(id, lang, MAX_AGE_MS)) {
+                        when (repository.refresh(id, lang)?.status) {
+                            MarketPriceStatus.FOUND -> found += 1
+                            MarketPriceStatus.NOT_FOUND -> notFound += 1
+                            else -> failures += 1
+                        }
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     failures += 1
-                    Log.w(DefaultMarketPriceRepository.TAG, "${key.first}: ${e.javaClass.simpleName}")
+                    Log.w(DefaultMarketPriceRepository.TAG, "$id: ${e.javaClass.simpleName}")
+                    logger.log(LogLevel.ERRO, LogType.PRECO, name, "Erro inesperado: ${e.javaClass.simpleName}", e.message, id)
                 }
             }
         }
         setProgress(workDataOf(PROGRESS_DONE to done.size, PROGRESS_TOTAL to done.size))
+        if (done.isNotEmpty()) {
+            logger.log(
+                level = if (failures > 0) LogLevel.AVISO else LogLevel.INFO,
+                type = LogType.PRECO,
+                title = "Atualização de preços",
+                message = "${done.size} carta(s): $found com preço, $notFound sem preço no MYP, $failures com falha",
+            )
+        }
         return Result.success()
+    }
+
+    /** Notificação com barra de progresso (sem ela o Android pode parar o worker em 10 min). */
+    private suspend fun promoteToForeground(done: Int, total: Int, current: String?) {
+        try {
+            setForeground(notificationFactory.createPriceUpdate(done, total, current))
+        } catch (e: IllegalStateException) {
+            Log.w(DefaultMarketPriceRepository.TAG, "Sem foreground: ${e.javaClass.simpleName}")
+        }
     }
 
     companion object {
         const val KEY_FORCE = "force"
         const val PROGRESS_DONE = "done"
         const val PROGRESS_TOTAL = "total"
+        const val PROGRESS_CURRENT = "current"
         const val UNIQUE_WORK = "market_price_update"
         const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
     }
@@ -110,6 +155,7 @@ class WorkManagerPriceUpdateScheduler @Inject constructor(
                 running = info.state == WorkInfo.State.RUNNING || info.state == WorkInfo.State.ENQUEUED,
                 done = info.progress.getInt(PriceUpdateWorker.PROGRESS_DONE, 0),
                 total = info.progress.getInt(PriceUpdateWorker.PROGRESS_TOTAL, 0),
+                current = info.progress.getString(PriceUpdateWorker.PROGRESS_CURRENT),
             )
         }
 }

@@ -1,5 +1,6 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
+import br.com.pokescan.inventory.domain.inventory.CardIdentity
 import br.com.pokescan.inventory.core.model.ReviewStatus
 
 enum class IndicadorConfianca {
@@ -87,6 +88,10 @@ data class CardDetailUiState(
     val quantidade: String = "1",
     val sku: String = "",
     val preco: String = "",
+    /** O preço atual veio do MYP Cards (botão "Atualizar preço" ou atualização em lote). */
+    val precoDoMercado: Boolean = false,
+    /** Coleção, sigla e numeração completa pelo catálogo (null se a carta não está nele). */
+    val identidade: CardIdentity? = null,
     val confianca: Int = 0,
     val reviewStatus: ReviewStatus = ReviewStatus.NEEDS_REVIEW,
     val sugestao: SugestaoReconhecimento? = null,

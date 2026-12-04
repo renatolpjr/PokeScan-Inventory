@@ -9,6 +9,7 @@ import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.domain.inventory.ConfirmItemWithCandidateUseCase
 import br.com.pokescan.inventory.domain.inventory.DeleteInventoryItemUseCase
+import br.com.pokescan.inventory.domain.inventory.GetCardIdentityUseCase
 import br.com.pokescan.inventory.domain.inventory.GetInventoryItemByIdUseCase
 import br.com.pokescan.inventory.domain.inventory.InventoryBulkActionsUseCase
 import br.com.pokescan.inventory.domain.inventory.ListReviewCandidatesUseCase
@@ -19,6 +20,7 @@ import br.com.pokescan.inventory.domain.inventory.ObservePendingReviewItemsUseCa
 import br.com.pokescan.inventory.domain.inventory.ReviewCandidateOption
 import br.com.pokescan.inventory.domain.inventory.UpdateInventoryItemUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -207,6 +209,7 @@ class CardDetailViewModel @Inject constructor(
     private val updateInventoryItemUseCase: UpdateInventoryItemUseCase,
     private val markItemReviewedUseCase: MarkItemReviewedUseCase,
     private val deleteInventoryItemUseCase: DeleteInventoryItemUseCase,
+    private val getCardIdentityUseCase: GetCardIdentityUseCase,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
@@ -231,7 +234,31 @@ class CardDetailViewModel @Inject constructor(
     fun atualizarCondicao(valor: String) = _uiState.update { it.copy(condicao = valor, podeSalvar = true) }
     fun atualizarQuantidade(valor: String) = _uiState.update { it.copy(quantidade = valor, podeSalvar = true) }
     fun atualizarSku(valor: String) = _uiState.update { it.copy(sku = valor, podeSalvar = true) }
-    fun atualizarPreco(valor: String) = _uiState.update { it.copy(preco = valor, podeSalvar = true) }
+    fun atualizarPreco(valor: String) = _uiState.update { it.copy(preco = valor, precoDoMercado = false, podeSalvar = true) }
+
+    /**
+     * O botão "Atualizar preço" já gravou o preço de mercado no item: relê o item e mostra o novo
+     * preço (e a raridade, se veio junto) sem descartar outras edições ainda não salvas.
+     */
+    fun aplicarPrecoDeMercado() {
+        viewModelScope.launch {
+            val salvo = getInventoryItemByIdUseCase.execute(itemId) ?: return@launch
+            val original = itemOriginal ?: return@launch
+            itemOriginal = original.copy(
+                price = salvo.price,
+                priceFromMarket = salvo.priceFromMarket,
+                rarity = original.rarity ?: salvo.rarity,
+            )
+            _uiState.update {
+                it.copy(
+                    preco = salvo.price?.let(::formatarPrecoCampo).orEmpty(),
+                    precoDoMercado = salvo.priceFromMarket,
+                    raridade = it.raridade.ifBlank { salvo.rarity.orEmpty() },
+                )
+            }
+            salvo.price?.let { _eventos.emit("Preço de venda atualizado: ${formatarReais(it)}") }
+        }
+    }
 
     fun salvarEdicao() {
         val original = itemOriginal ?: return
@@ -256,6 +283,8 @@ class CardDetailViewModel @Inject constructor(
                 sku = estado.sku.trim(),
                 skuManuallyEdited = skuEditado,
                 price = preco,
+                // Preço digitado à mão deixa de acompanhar o MYP Cards.
+                priceFromMarket = original.priceFromMarket && preco == original.price,
             )
             val resultado = runCatching { updateInventoryItemUseCase.execute(atualizado) }
             resultado.onSuccess { idFinal ->
@@ -311,7 +340,8 @@ class CardDetailViewModel @Inject constructor(
                     condicao = item.condition.name,
                     quantidade = item.stock.toString(),
                     sku = item.sku,
-                    preco = item.price?.toString().orEmpty(),
+                    preco = item.price?.let(::formatarPrecoCampo).orEmpty(),
+                    precoDoMercado = item.priceFromMarket,
                     confianca = item.confidenceScore,
                     reviewStatus = item.reviewStatus,
                     sugestao = item.recognitionIssue
@@ -320,6 +350,8 @@ class CardDetailViewModel @Inject constructor(
                     podeExcluir = true,
                 )
             }
+            val identidade = runCatching { getCardIdentityUseCase.execute(item) }.getOrNull()
+            _uiState.update { it.copy(identidade = identidade) }
         }
     }
 }
@@ -509,6 +541,9 @@ internal const val MENSAGEM_EXCLUIDA = "Carta excluída"
 internal const val MENSAGEM_MESCLADA = "SKU já existia no lote: a quantidade foi somada ao item existente"
 
 /** Aceita "12,50", "12.50" e "1.234,56". Retorna null se não for um número. */
+/** "0,06" / "1234,50": formato que o campo de preço mostra e que [parsePreco] lê de volta. */
+internal fun formatarPrecoCampo(valor: Double): String = String.format(Locale("pt", "BR"), "%.2f", valor)
+
 internal fun parsePreco(texto: String): Double? {
     val limpo = texto.trim().replace("R$", "").trim()
     if (limpo.isBlank()) return null

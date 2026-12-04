@@ -5,6 +5,7 @@ import androidx.room.Room
 import br.com.pokescan.inventory.core.common.ClockProvider
 import br.com.pokescan.inventory.core.common.SystemClockProvider
 import br.com.pokescan.inventory.core.database.PokeScanDatabase
+import br.com.pokescan.inventory.core.database.dao.AppLogDao
 import br.com.pokescan.inventory.core.database.dao.BatchDao
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.database.dao.MarketPriceDao
@@ -33,7 +34,7 @@ object DatabaseModule {
             "pokescan.db",
         )
             .addCallback(PokeScanDatabase.SeedPrintedCodesCallback(context))
-            .addMigrations(PokeScanDatabase.MIGRATION_1_2, PokeScanDatabase.MIGRATION_2_3)
+            .addMigrations(PokeScanDatabase.MIGRATION_1_2, PokeScanDatabase.MIGRATION_2_3, PokeScanDatabase.MIGRATION_3_4)
             .build()
     }
 
@@ -45,6 +46,7 @@ object DatabaseModule {
     @Provides fun provideVisionEmbeddingDao(db: PokeScanDatabase): VisionEmbeddingDao = db.visionEmbeddingDao()
     @Provides fun provideScanQueueDao(db: PokeScanDatabase): ScanQueueDao = db.scanQueueDao()
     @Provides fun provideMarketPriceDao(db: PokeScanDatabase): MarketPriceDao = db.marketPriceDao()
+    @Provides fun provideAppLogDao(db: PokeScanDatabase): AppLogDao = db.appLogDao()
 
     @Provides
     @Singleton

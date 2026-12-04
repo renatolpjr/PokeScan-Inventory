@@ -33,6 +33,9 @@ interface InventoryRepository {
     /** Dados oficiais da carta no cache local do catálogo (null se ainda não sincronizado). */
     suspend fun findCatalogCard(tcgdexId: String, language: String): ReviewCandidateOption? = null
 
+    /** Coleção, sigla e numeração completa da carta pelo catálogo local (null se fora dele). */
+    suspend fun cardIdentity(tcgdexId: String, language: String): CardIdentity? = null
+
     /**
      * Atualiza o item. Se o novo SKU já existir em outro item do mesmo lote, os dois são
      * mesclados (estoque somado) em vez de violar o índice único `(batchId, sku)`.

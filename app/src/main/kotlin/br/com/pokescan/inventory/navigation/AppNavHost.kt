@@ -30,6 +30,7 @@ import br.com.pokescan.inventory.feature.catalog.ui.CatalogSetRoute
 import br.com.pokescan.inventory.feature.inventory.ui.CardDetailRoute
 import br.com.pokescan.inventory.feature.inventory.ui.InventoryRoute
 import br.com.pokescan.inventory.feature.inventory.ui.QuickReviewRoute
+import br.com.pokescan.inventory.feature.settings.ui.LogsRoute
 import br.com.pokescan.inventory.feature.settings.ui.SettingsRoute
 import kotlinx.serialization.Serializable
 import kotlin.reflect.KClass
@@ -49,6 +50,9 @@ data object ConfiguracoesRoute
 
 @Serializable
 data object CatalogoRoute
+
+@Serializable
+data object RegistrosRoute
 
 /** `language` e `setId` são lidos pelo `CatalogSetViewModel` via `SavedStateHandle`. */
 @Serializable
@@ -117,7 +121,10 @@ fun PokeScanAppRoot() {
                 CatalogSetRoute(onBack = { navController.popBackStack() })
             }
             composable<ConfiguracoesRoute> {
-                SettingsRoute()
+                SettingsRoute(onOpenLogs = { navController.navigate(RegistrosRoute) })
+            }
+            composable<RegistrosRoute> {
+                LogsRoute(onBack = { navController.popBackStack() })
             }
             composable<DetalheRoute> {
                 CardDetailRoute(

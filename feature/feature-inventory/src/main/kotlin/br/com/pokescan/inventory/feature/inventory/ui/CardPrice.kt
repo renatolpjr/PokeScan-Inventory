@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -13,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -22,9 +24,13 @@ import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPrice
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceRepository
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceStatus
+import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateScheduler
+import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -49,12 +55,21 @@ data class CardPriceUiState(
 class CardPriceViewModel @Inject constructor(
     private val getInventoryItemByIdUseCase: GetInventoryItemByIdUseCase,
     private val marketPriceRepository: MarketPriceRepository,
+    private val scheduler: PriceUpdateScheduler,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val itemId: String = checkNotNull(savedStateHandle["itemId"])
     private val chave = MutableStateFlow<Pair<String, String>?>(null)
     private val buscando = MutableStateFlow(false)
+
+    /** Preço de venda aplicado ao item pelo botão "Atualizar preço" (null = nada aplicado). */
+    private val _aplicado = MutableSharedFlow<Double?>()
+    val aplicado = _aplicado.asSharedFlow()
+
+    /** Atualização em lote em andamento (mostra a barra de progresso). */
+    val atualizacaoEmLote = scheduler.observeState()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PriceUpdateState())
 
     val uiState = combine(
         chave.flatMapLatest { k -> if (k == null) flowOf(null) else marketPriceRepository.observePrice(k.first, k.second) },
@@ -77,7 +92,9 @@ class CardPriceViewModel @Inject constructor(
         viewModelScope.launch {
             buscando.value = true
             try {
-                runCatching { marketPriceRepository.refresh(k.first, k.second) }
+                // Busca o preço e grava no item o campo escolhido em Ajustes (mínimo, médio...).
+                val valor = runCatching { marketPriceRepository.refreshForItem(itemId) }.getOrNull()
+                _aplicado.emit(valor)
             } finally {
                 buscando.value = false
             }
@@ -85,8 +102,21 @@ class CardPriceViewModel @Inject constructor(
     }
 }
 
+/** Só o progresso da atualização de preços (separado do InventoryViewModel). */
+@HiltViewModel
+class PriceProgressViewModel @Inject constructor(
+    scheduler: PriceUpdateScheduler,
+) : ViewModel() {
+    val estado = scheduler.observeState()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PriceUpdateState())
+}
+
 @Composable
-internal fun PrecoMercadoCard(state: CardPriceUiState, onAtualizar: () -> Unit) {
+internal fun PrecoMercadoCard(
+    state: CardPriceUiState,
+    onAtualizar: () -> Unit,
+    atualizacaoEmLote: PriceUpdateState = PriceUpdateState(),
+) {
     if (!state.disponivel) return
     val uriHandler = LocalUriHandler.current
     val preco = state.preco
@@ -107,6 +137,9 @@ internal fun PrecoMercadoCard(state: CardPriceUiState, onAtualizar: () -> Unit) 
                     Text("Carta não encontrada no MYP Cards (ou sem ofertas neste idioma).")
                 else -> Text("Não foi possível consultar agora. Tente de novo mais tarde.")
             }
+            if (atualizacaoEmLote.running) {
+                PriceUpdateBanner(atualizacaoEmLote)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(onClick = onAtualizar, enabled = !state.buscando, modifier = Modifier.weight(1f)) {
                     Text(if (state.buscando) "Consultando…" else "Atualizar preço")
@@ -117,6 +150,29 @@ internal fun PrecoMercadoCard(state: CardPriceUiState, onAtualizar: () -> Unit) 
                 Text("Fonte: MYP Cards (mypcards.com)")
             }
         }
+    }
+}
+
+/** Progresso da atualização de preços em segundo plano (Inventário e detalhe). */
+@Composable
+internal fun PriceUpdateBanner(estado: PriceUpdateState, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val fracao = estado.fraction
+        if (fracao != null) {
+            LinearProgressIndicator(progress = { fracao }, modifier = Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        Text(
+            buildString {
+                append("Atualizando preços")
+                if (estado.total > 0) append(": ${estado.done} de ${estado.total}")
+                estado.current?.let { append(" · $it") }
+            },
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

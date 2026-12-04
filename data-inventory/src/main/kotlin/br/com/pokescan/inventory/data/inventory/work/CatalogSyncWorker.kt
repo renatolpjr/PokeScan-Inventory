@@ -18,6 +18,9 @@ import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.datastore.SettingsDataStore
 import br.com.pokescan.inventory.data.catalog.CatalogSyncManager
 import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
+import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
+import br.com.pokescan.inventory.domain.inventory.logging.LogLevel
+import br.com.pokescan.inventory.domain.inventory.logging.LogType
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -43,6 +46,7 @@ class CatalogSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
     private val catalogSyncManager: CatalogSyncManager,
+    private val logger: AppLogger,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -54,11 +58,13 @@ class CatalogSyncWorker @AssistedInject constructor(
             return try {
                 catalogSyncManager.syncSet(language, setId)
                 publish(language, setId, done = 1, total = 1, current = null)
+                logger.log(LogLevel.INFO, LogType.CATALOGO, "$language/$setId", "Coleção sincronizada")
                 Result.success()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Falha ao sincronizar $language/$setId: ${e.javaClass.simpleName}")
+                logger.log(LogLevel.ERRO, LogType.CATALOGO, "$language/$setId", "Falha ao sincronizar a coleção: ${e.javaClass.simpleName}", e.message)
                 retryOrFail()
             }
         }
@@ -66,14 +72,22 @@ class CatalogSyncWorker @AssistedInject constructor(
         var failures = 0
         for (lang in language?.let(::listOf) ?: CatalogLanguages.PRIMARY_CATALOGS) {
             try {
-                failures += catalogSyncManager.sync(lang) { done, total, current ->
+                val langFailures = catalogSyncManager.sync(lang) { done, total, current ->
                     publish(lang, null, done, total, current)
                 }
+                failures += langFailures
+                logger.log(
+                    if (langFailures == 0) LogLevel.INFO else LogLevel.AVISO,
+                    LogType.CATALOGO,
+                    "Catálogo $lang",
+                    if (langFailures == 0) "Catálogo sincronizado" else "Catálogo sincronizado com $langFailures coleção(ões) com falha",
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 failures += 1
                 Log.w(TAG, "Falha ao sincronizar catálogo '$lang': ${e.javaClass.simpleName}")
+                logger.log(LogLevel.ERRO, LogType.CATALOGO, "Catálogo $lang", "Falha ao sincronizar: ${e.javaClass.simpleName}", e.message)
             }
         }
         return if (failures == 0) Result.success() else retryOrFail()

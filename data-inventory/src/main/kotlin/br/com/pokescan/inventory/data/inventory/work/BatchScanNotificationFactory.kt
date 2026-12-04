@@ -36,6 +36,28 @@ class BatchScanNotificationFactory @Inject constructor(
         }
     }
 
+    /** Atualização de preços (MYP Cards) em segundo plano, com barra de progresso. */
+    fun createPriceUpdate(done: Int, total: Int, current: String?): ForegroundInfo {
+        createChannelIfNeeded()
+        val text = buildString {
+            append("Atualizando preços: $done/$total")
+            if (!current.isNullOrBlank()) append(" • $current")
+        }
+        val notification: Notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("PokéScan Inventory")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setProgress(total.coerceAtLeast(1), done.coerceAtMost(total.coerceAtLeast(1)), total == 0)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(PRICE_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(PRICE_NOTIFICATION_ID, notification)
+        }
+    }
+
     private fun createChannelIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = NotificationManagerCompat.from(context)
@@ -55,5 +77,6 @@ class BatchScanNotificationFactory @Inject constructor(
     companion object {
         const val CHANNEL_ID = "pokescan_batch_scan"
         const val NOTIFICATION_ID = 4201
+        const val PRICE_NOTIFICATION_ID = 4202
     }
 }

@@ -14,6 +14,9 @@ import br.com.pokescan.inventory.data.recognition.EngineRecognitionStage
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
 import br.com.pokescan.inventory.domain.inventory.RecognitionStage
 import br.com.pokescan.inventory.domain.inventory.SettingsRepository
+import br.com.pokescan.inventory.data.inventory.logging.RoomAppLogRepository
+import br.com.pokescan.inventory.domain.inventory.logging.AppLogRepository
+import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -52,4 +55,10 @@ abstract class InventoryBindingsModule {
     @Binds
     @Singleton
     abstract fun bindRecognitionStage(impl: EngineRecognitionStage): RecognitionStage
+
+    @Binds
+    abstract fun bindAppLogRepository(impl: RoomAppLogRepository): AppLogRepository
+
+    @Binds
+    abstract fun bindAppLogger(impl: RoomAppLogRepository): AppLogger
 }

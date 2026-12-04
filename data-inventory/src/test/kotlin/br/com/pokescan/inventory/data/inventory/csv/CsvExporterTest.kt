@@ -1,6 +1,8 @@
 package br.com.pokescan.inventory.data.inventory.csv
 
+import br.com.pokescan.inventory.core.model.CsvEncoding
 import br.com.pokescan.inventory.core.model.CsvMode
+import br.com.pokescan.inventory.core.model.CsvSeparator
 import br.com.pokescan.inventory.core.model.ExportSettings
 import br.com.pokescan.inventory.core.model.PriceFormat
 import br.com.pokescan.inventory.core.model.ProductStatus
@@ -99,6 +101,31 @@ class CsvExporterTest {
         assertThat(cols[15]).isEqualTo("Escarlate & Violeta")
         assertThat(cols[35]).isEqualTo("SV01-001")
         assertThat(csv).contains("\r\n")
+    }
+
+    @Test
+    fun `ponto e virgula e windows-1252 para o Excel em portugues`() {
+        val row = sampleRow(name = "Pokémon; Ação", price = 1.5)
+        val settings = ExportSettings(
+            csvEncoding = CsvEncoding.WINDOWS_1252,
+            csvSeparator = CsvSeparator.SEMICOLON,
+        )
+        val bytes = exporter.export(listOf(row), settings)
+        val csv = bytes.toString(charset("windows-1252"))
+
+        assertThat(bytes[0]).isNotEqualTo(0xEF.toByte())
+        assertThat(csv.lines()[0]).startsWith("id;sku;slug;name;")
+        assertThat(csv).contains("\"Pokémon; Ação\"")
+        assertThat(csv).contains(";1,50;")
+    }
+
+    @Test
+    fun `sigla da colecao vai na coluna edition`() {
+        val row = sampleRow(expansion = "Caos Ascendente", cardNumber = "041/086").copy(edition = "CRI")
+        val cols = parseCsvLine(decode(exporter.export(listOf(row), ExportSettings(csvIncludeBom = false))).lines()[1])
+        assertThat(cols[15]).isEqualTo("Caos Ascendente")
+        assertThat(cols[17]).isEqualTo("CRI")
+        assertThat(cols[18]).isEqualTo("041/086")
     }
 
     private fun sampleRow(

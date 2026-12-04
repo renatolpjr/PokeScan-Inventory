@@ -1,5 +1,6 @@
 package br.com.pokescan.inventory.core.database.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -64,6 +65,8 @@ data class ScannedCardItemEntity(
     val updatedAt: Long,
     /** `RecognitionDiagnosis.encode()`; coluna adicionada na versão 2 do banco. */
     val recognitionIssue: String? = null,
+    /** 1 = o preço veio do MYP Cards (pode ser atualizado sozinho); 0 = digitado. Versão 4. */
+    @ColumnInfo(defaultValue = "0") val priceFromMarket: Int = 0,
 )
 
 @Entity(
@@ -252,4 +255,26 @@ data class MarketPriceEntity(
     /** Como foi encontrada (id, formato aprendido, busca por nome...) ou as tentativas feitas. */
     val detail: String? = null,
     val fetchedAt: Long,
+)
+
+/**
+ * Registro de eventos do app (preços, reconhecimento, catálogo, exportação) para a tela
+ * Ajustes → Registros. `level`: INFO, AVISO ou ERRO.
+ */
+@Entity(
+    tableName = "app_logs",
+    indices = [
+        Index(value = ["timestamp"], name = "idx_logs_timestamp"),
+        Index(value = ["type", "timestamp"], name = "idx_logs_type_timestamp"),
+    ],
+)
+data class AppLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestamp: Long,
+    val level: String,
+    val type: String,
+    val title: String,
+    val message: String,
+    val detail: String? = null,
+    val tcgdexId: String? = null,
 )

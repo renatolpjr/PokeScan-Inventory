@@ -37,4 +37,6 @@ data class ScannedCardItem(
     val updatedAt: Long,
     /** Motivo da não identificação/revisão (null quando aprovada ou confirmada). */
     val recognitionIssue: RecognitionDiagnosis? = null,
+    /** O preço de venda veio do MYP Cards (é atualizado junto com o preço de mercado). */
+    val priceFromMarket: Boolean = false,
 )
