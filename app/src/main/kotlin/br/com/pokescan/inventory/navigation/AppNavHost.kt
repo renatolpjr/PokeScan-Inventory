@@ -99,11 +99,13 @@ fun PokeScanAppRoot() {
                     // Revisão é uma aba: abrir como troca de aba (não empilhar sobre o Inventário),
                     // senão voltar ao Inventário restaurava a pilha "Inventário → Revisão".
                     onOpenQuickReview = { navController.navigateToTab(RevisaoRoute) },
+                    onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
                 )
             }
             composable<RevisaoRoute> {
                 QuickReviewRoute(
                     onOpenDetail = { navController.navigate(DetalheRoute(itemId = it)) },
+                    onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
                 )
             }
             composable<CatalogoRoute> {
@@ -121,6 +123,7 @@ fun PokeScanAppRoot() {
                 CardDetailRoute(
                     onBack = { navController.popBackStack() },
                     onDeleted = { navController.popBackStack() },
+                    onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
                 )
             }
         }

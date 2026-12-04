@@ -15,6 +15,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -86,6 +87,7 @@ fun InventoryRoute(
     onOpenDetail: (String) -> Unit,
     onOpenQuickReview: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenCatalog: () -> Unit = {},
     viewModel: InventoryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -169,6 +171,15 @@ fun InventoryRoute(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
                             )
+                            state.resumoMotivos.forEach { (sugestao, quantidade) ->
+                                SugestaoCard(
+                                    sugestao = sugestao,
+                                    quantidade = quantidade,
+                                    onOpenCatalog = onOpenCatalog,
+                                    // Editar é por carta: no resumo, só o atalho do catálogo faz sentido.
+                                    onEdit = null,
+                                )
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = viewModel::reprocessarTodasNaoIdentificadas, enabled = !state.processando) {
                                     Text("Reprocessar todas")
@@ -392,6 +403,38 @@ private fun SelectionBar(
     }
 }
 
+/** O motivo de a carta não ter sido identificada e o que fazer, com o botão da ação sugerida. */
+@Composable
+private fun SugestaoCard(
+    sugestao: SugestaoReconhecimento,
+    onOpenCatalog: () -> Unit,
+    onEdit: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    quantidade: Int? = null,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                sugestao.titulo + (quantidade?.let { " ($it)" } ?: ""),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(sugestao.texto, style = MaterialTheme.typography.bodySmall)
+            when (sugestao.acao) {
+                AcaoSugerida.ABRIR_CATALOGO -> TextButton(onClick = onOpenCatalog) { Text(sugestao.acao.rotulo) }
+                AcaoSugerida.EDITAR_MANUALMENTE -> if (onEdit != null) {
+                    TextButton(onClick = onEdit) { Text(sugestao.acao.rotulo) }
+                }
+                null -> Unit
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun InventoryItemRow(
@@ -438,6 +481,15 @@ private fun InventoryItemRow(
                     BadgeConfianca(item.indicador)
                     Text("${item.confianca}% · ${item.idioma} · ×${item.quantidade}", style = MaterialTheme.typography.bodySmall)
                 }
+                item.sugestao?.let { sugestao ->
+                    Text(
+                        "⚠ ${sugestao.titulo}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -448,6 +500,7 @@ fun CardDetailRoute(
     onBack: () -> Unit,
     onDeleted: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenCatalog: () -> Unit = {},
     viewModel: CardDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -493,6 +546,12 @@ fun CardDetailRoute(
                 )
             }
             item { Text("Confiança do reconhecimento: ${state.confianca}%") }
+            state.sugestao?.let { sugestao ->
+                item {
+                    // Aqui já é a tela de edição: o botão "Editar manualmente" seria redundante.
+                    SugestaoCard(sugestao = sugestao, onOpenCatalog = onOpenCatalog, onEdit = null)
+                }
+            }
             item { HorizontalDivider() }
             item { CampoTexto("Nome", state.nome, viewModel::atualizarNome) }
             item { CampoTexto("Coleção", state.colecao, viewModel::atualizarColecao) }
@@ -560,6 +619,7 @@ fun CardDetailRoute(
 fun QuickReviewRoute(
     onOpenDetail: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenCatalog: () -> Unit = {},
     viewModel: QuickReviewViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -595,6 +655,7 @@ fun QuickReviewRoute(
                     viewModel.rejeitarTodosEEditarManual()
                 },
                 onNext = viewModel::pular,
+                onOpenCatalog = onOpenCatalog,
             )
         }
     }
@@ -612,6 +673,7 @@ private fun ReviewCarousel(
     onConfirm: (CandidatoRapidoUi) -> Unit,
     onEdit: (String) -> Unit,
     onNext: () -> Unit,
+    onOpenCatalog: () -> Unit,
 ) {
     val pagerState = rememberPagerState(initialPage = state.posicaoFila) { state.fila.size }
     val scope = rememberCoroutineScope()
@@ -627,7 +689,10 @@ private fun ReviewCarousel(
     }
 
     val atual = state.itemAtual
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -681,6 +746,14 @@ private fun ReviewCarousel(
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 Text(atual.nome, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(atual.numeroColecao.ifBlank { "Sem número/coleção" }, style = MaterialTheme.typography.bodyMedium)
+            }
+            atual.sugestao?.let { sugestao ->
+                SugestaoCard(
+                    sugestao = sugestao,
+                    onOpenCatalog = onOpenCatalog,
+                    onEdit = { onEdit(atual.id) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
             }
             Text(
                 if (state.candidatos.isEmpty()) "Nenhuma candidata — edite manualmente" else "Toque na carta certa para confirmar",

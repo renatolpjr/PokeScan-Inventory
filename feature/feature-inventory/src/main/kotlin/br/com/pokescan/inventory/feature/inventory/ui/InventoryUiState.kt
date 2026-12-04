@@ -21,6 +21,8 @@ data class InventoryCardListItem(
     val reviewStatus: ReviewStatus,
     val idioma: String = "",
     val sku: String = "",
+    /** Por que não foi identificada/aprovada e o que fazer (null se aprovada). */
+    val sugestao: SugestaoReconhecimento? = null,
 )
 
 data class InventoryBatchSection(
@@ -68,6 +70,8 @@ data class InventoryUiState(
     val idsVisiveis: List<String> = emptyList(),
     val processando: Boolean = false,
     val mensagemVazia: String = "Nenhuma carta registrada ainda. Capture ou importe imagens para começar.",
+    /** Aba "Não identificadas": sugestões agrupadas pelo motivo, com quantas cartas cada. */
+    val resumoMotivos: List<Pair<SugestaoReconhecimento, Int>> = emptyList(),
 )
 
 data class CardDetailUiState(
@@ -85,6 +89,7 @@ data class CardDetailUiState(
     val preco: String = "",
     val confianca: Int = 0,
     val reviewStatus: ReviewStatus = ReviewStatus.NEEDS_REVIEW,
+    val sugestao: SugestaoReconhecimento? = null,
     val podeSalvar: Boolean = false,
     val podeExcluir: Boolean = false,
 )

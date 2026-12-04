@@ -69,6 +69,11 @@ class InventoryViewModel @Inject constructor(
             selecionados = selection.ids.intersect(items.map { it.id }.toSet()),
             idsVisiveis = view.sections.flatMap { section -> section.itens.map { it.id } },
             processando = busy,
+            resumoMotivos = if (filters.tab == InventoryTab.NAO_IDENTIFICADAS) {
+                resumirMotivos(view.sections.flatMap { it.itens })
+            } else {
+                emptyList()
+            },
             mensagemVazia = if (items.isEmpty()) {
                 "Nenhuma carta registrada ainda. Capture ou importe imagens para começar."
             } else {
@@ -272,7 +277,7 @@ class CardDetailViewModel @Inject constructor(
     fun marcarRevisado() {
         viewModelScope.launch {
             markItemReviewedUseCase.execute(itemId)
-            _uiState.update { it.copy(reviewStatus = ReviewStatus.CONFIRMED) }
+            _uiState.update { it.copy(reviewStatus = ReviewStatus.CONFIRMED, sugestao = null) }
             _eventos.emit("Carta marcada como revisada")
         }
     }
@@ -309,6 +314,9 @@ class CardDetailViewModel @Inject constructor(
                     preco = item.price?.toString().orEmpty(),
                     confianca = item.confidenceScore,
                     reviewStatus = item.reviewStatus,
+                    sugestao = item.recognitionIssue
+                        ?.takeIf { item.reviewStatus != ReviewStatus.CONFIRMED }
+                        ?.let(RecognitionAdvice::para),
                     podeExcluir = true,
                 )
             }
@@ -482,8 +490,20 @@ private fun ScannedCardItem.toListItem(): InventoryCardListItem {
         reviewStatus = reviewStatus,
         idioma = language,
         sku = sku,
+        sugestao = recognitionIssue
+            ?.takeIf { reviewStatus == ReviewStatus.UNIDENTIFIED || reviewStatus == ReviewStatus.NEEDS_REVIEW }
+            ?.let(RecognitionAdvice::para),
     )
 }
+
+/** Sugestões distintas dos itens (na ordem de quantidade), para o resumo da aba "Não identificadas". */
+internal fun resumirMotivos(itens: List<InventoryCardListItem>): List<Pair<SugestaoReconhecimento, Int>> =
+    itens.mapNotNull { it.sugestao }
+        .groupingBy { it }
+        .eachCount()
+        .entries
+        .sortedByDescending { it.value }
+        .map { it.key to it.value }
 
 internal const val MENSAGEM_EXCLUIDA = "Carta excluída"
 internal const val MENSAGEM_MESCLADA = "SKU já existia no lote: a quantidade foi somada ao item existente"
