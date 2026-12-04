@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -38,10 +37,6 @@ class WorkManagerBatchScheduler @Inject constructor(
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
-    }
-
-    override suspend fun pauseBatch(batchId: String) {
-        workManager.cancelUniqueWork(uniqueWorkName(batchId))
     }
 
     override suspend fun resumeBatch(batchId: String) {

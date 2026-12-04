@@ -31,7 +31,7 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
   CameraX/ML Kit, rode `check_16kb.py`.
 
 ## Módulos
-`app` · `core-*` (common, model, database/Room, datastore, network/Retrofit, security, testing) ·
+`app` · `core-*` (common, model, database/Room, datastore, network/Retrofit, security) ·
 `domain-inventory` · `domain/domain-recognition` · `data-inventory` · `data-catalog` ·
 `data/data-recognition` · `vision/*` (opencv, ocr/ML Kit, embedding/MediaPipe, fallback/Gemini) ·
 `feature/*` (capture, inventory, settings, catalog).

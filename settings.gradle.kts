@@ -29,7 +29,6 @@ include(
     ":core-datastore",
     ":core-network",
     ":core-security",
-    ":core-testing",
     ":domain-inventory",
     ":domain-recognition",
     ":data-inventory",

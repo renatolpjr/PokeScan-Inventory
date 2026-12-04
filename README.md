@@ -90,7 +90,6 @@ O projeto está sendo executado em **fases incrementais**.
 - `core-datastore`
 - `core-network`
 - `core-security`
-- `core-testing`
 - `domain-inventory`
 - `data-inventory`
 - `data-catalog`

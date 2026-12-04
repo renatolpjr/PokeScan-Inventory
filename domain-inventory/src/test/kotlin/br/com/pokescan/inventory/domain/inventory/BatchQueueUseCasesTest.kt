@@ -97,8 +97,6 @@ private class FakeBatchQueueRepository(
 
     override suspend fun updateEntryStatus(entryId: String, status: QueueStatus, attempts: Int, lastError: String?, updatedAt: Long) = Unit
 
-    override suspend fun resetProcessingToPending(batchId: String, updatedAt: Long) = Unit
-
     override fun observeQueueStats(batchId: String): Flow<QueueStats> = queueStats
 }
 
@@ -110,8 +108,6 @@ private class FakeBatchWorkScheduler : BatchWorkScheduler {
     override suspend fun enqueueBatch(batchId: String) {
         enqueued += batchId
     }
-
-    override suspend fun pauseBatch(batchId: String) = Unit
 
     override suspend fun resumeBatch(batchId: String) {
         resumed += batchId

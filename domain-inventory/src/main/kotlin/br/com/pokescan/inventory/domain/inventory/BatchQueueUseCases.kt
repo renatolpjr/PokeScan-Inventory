@@ -59,17 +59,6 @@ class AppendEntriesToBatchUseCase @Inject constructor(
     }
 }
 
-class PauseBatchUseCase @Inject constructor(
-    private val repository: BatchQueueRepository,
-    private val scheduler: BatchWorkScheduler,
-    private val clockProvider: ClockProvider,
-) {
-    suspend fun execute(batchId: String) {
-        scheduler.pauseBatch(batchId)
-        repository.resetProcessingToPending(batchId, clockProvider.now())
-    }
-}
-
 class ResumeBatchUseCase @Inject constructor(
     private val repository: BatchQueueRepository,
     private val scheduler: BatchWorkScheduler,
@@ -127,16 +116,6 @@ data class StageRecognitionResult(
     /** Raridade impressa no rodapé ("SAR"). */
     val printedRarity: String? = null,
 )
-
-class NoOpRecognitionStage @Inject constructor() : RecognitionStage {
-    override suspend fun recognize(uri: String, batchId: String): StageRecognitionResult {
-        return StageRecognitionResult(
-            tcgdexId = null,
-            confidenceScore = 0,
-            reviewStatus = ReviewStatus.UNIDENTIFIED,
-        )
-    }
-}
 
 object BatchNaming {
     fun defaultName(sourceType: SourceType): String =

@@ -1,20 +1,13 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import br.com.pokescan.inventory.core.model.CardVersion
 import br.com.pokescan.inventory.core.model.Condition
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
 import br.com.pokescan.inventory.domain.inventory.ConfirmItemWithCandidateUseCase
 import br.com.pokescan.inventory.domain.inventory.DeleteInventoryItemUseCase
-import br.com.pokescan.inventory.domain.inventory.GetCardIdentityUseCase
-import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
-import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRepository
-import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRequest
-import br.com.pokescan.inventory.domain.inventory.GetInventoryItemByIdUseCase
 import br.com.pokescan.inventory.domain.inventory.InventoryBulkActionsUseCase
 import br.com.pokescan.inventory.domain.inventory.ListReviewCandidatesUseCase
 import br.com.pokescan.inventory.domain.inventory.MarkItemReviewedUseCase
