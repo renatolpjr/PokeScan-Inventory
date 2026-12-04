@@ -24,6 +24,7 @@ import br.com.pokescan.inventory.data.catalog.CatalogSyncManager
 import br.com.pokescan.inventory.data.inventory.catalog.PokeWalletCatalogSync
 import br.com.pokescan.inventory.data.inventory.catalog.PokeWalletQuotaException
 import br.com.pokescan.inventory.data.inventory.catalog.PokeWalletSyncResult
+import br.com.pokescan.inventory.data.inventory.naming.LatinNameBackfill
 import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
 import br.com.pokescan.inventory.domain.inventory.CatalogSource
 import br.com.pokescan.inventory.domain.inventory.CatalogSources
@@ -57,9 +58,13 @@ class CatalogSyncWorker @AssistedInject constructor(
     private val settingsDataStore: SettingsDataStore,
     private val scheduler: CatalogSyncScheduler,
     private val logger: AppLogger,
+    private val latinNameBackfill: LatinNameBackfill,
 ) : CoroutineWorker(appContext, workerParams) {
 
-    override suspend fun doWork(): Result {
+    /** Sincroniza e, em seguida, completa os nomes latinos de cartas e itens (japonês/chinês). */
+    override suspend fun doWork(): Result = sync().also { latinNameBackfill.runSafely() }
+
+    private suspend fun sync(): Result {
         val language = inputData.getString(KEY_LANGUAGE)
         val setId = inputData.getString(KEY_SET_ID)
 
@@ -212,6 +217,7 @@ class CatalogSyncScheduler @Inject constructor(
     private val settingsDataStore: SettingsDataStore,
     @ApplicationScope private val scope: CoroutineScope,
     @Dispatcher(PokeScanDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val latinNameBackfill: LatinNameBackfill,
 ) {
     private val workManager: WorkManager get() = WorkManager.getInstance(context)
 
@@ -225,6 +231,8 @@ class CatalogSyncScheduler @Inject constructor(
         scope.launch(ioDispatcher) {
             if (catalogDao.countCards() == 0) enqueue(ALL_WORK, workDataOf())
             applyAutoSync(settingsDataStore.catalogAutoSync.first())
+            // Banco v6: nome latino do catálogo e dos itens salvos antes da atualização.
+            latinNameBackfill.runSafely()
         }
     }
 

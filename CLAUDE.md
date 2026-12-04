@@ -170,6 +170,23 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
 (rodapé por ROIs, `roi.py`) é ainda mais nova que essa medição: rodar de novo com a variante
 `roi` em `evaluate.py` é uma pendência. Dados e resultados não vão para o Git (reprodutíveis).
 
+## Nomes latinos (cartas japonesas e chinesas) — banco v6
+- Regra: `scanned_card_items.name` é **sempre** em letras latinas; o nome impresso em ideogramas/kana
+  fica em `originalName` (exibido no detalhe, pesquisável no Inventário, coluna `original_name` no fim
+  do CSV). `catalog_cards.name` continua o impresso (o OCR compara com ele); `latinName` é o latino
+  (`""` = já era latino). A regra mora em `ItemNames` e é aplicada pelo `RoomInventoryRepository` a
+  cada gravação; o `LatinNameBackfill` completa catálogo e itens antigos na abertura e após sincronizar.
+- `LatinNameResolver` (domain-inventory/naming), nesta ordem: dicionário de itens em inglês (PokéAPI)
+  → energia básica → **Pokémon** = espécie em inglês (PokéAPI, por nome ja/zh) + formas (Mega, Hisuian,
+  Radiant, máscaras da Ogerpon...), donos (`ロケット団の` → Team Rocket's) e sufixo (ex, VMAX...) →
+  nome da mesma carta no **TCG indonésio** da TCGdex (Treinadores; latino, mas em indonésio) →
+  romanização (kana → romaji; ideogramas pelo ICU `Han-Latin`, Android 10+).
+- Dicionário: `data/data-recognition/src/main/assets/latin_names.tsv`, gerado por
+  `tools/latin-names/build_latin_names.py` (PokéAPI + TCGdex ja/zh-tw/id). O script também gera
+  `domain-inventory/src/test/resources/latin_names_validation.tsv`: o `LatinNameResolverTest` exige
+  ≥98% (hoje 99,1% de 800 Pokémon; as 7 diferenças são inglês × indonésio, ex. "Cornerstone Mask Ogerpon").
+- Preços: a busca por nome no MYP usa o nome latino só quando ele é inglês (Pokémon/itens/energias).
+
 ## Pendências conhecidas
 - Release com R8: falta testar captura, reconhecimento, preços e CSV na versão release.
 - Medir a variante `roi` no harness; melhorar o recorte (OpenCV acha o contorno em ~50% das fotos).

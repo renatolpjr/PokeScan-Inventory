@@ -67,6 +67,11 @@ data class ScannedCardItemEntity(
     val recognitionIssue: String? = null,
     /** 1 = o preço veio do MYP Cards (pode ser atualizado sozinho); 0 = digitado. Versão 4. */
     @ColumnInfo(defaultValue = "0") val priceFromMarket: Int = 0,
+    /**
+     * Nome impresso em ideogramas/kana (cartas japonesas e chinesas); `name` fica com o nome em
+     * letras latinas. null = o nome impresso já é latino. Versão 6.
+     */
+    val originalName: String? = null,
 )
 
 @Entity(
@@ -120,6 +125,8 @@ data class CatalogCardEntity(
     val hp: Int? = null,
     val types: List<String> = emptyList(),
     val syncedAt: Long,
+    /** Nome em letras latinas quando `name` está em japonês/chinês (`LatinNameResolver`). Versão 6. */
+    val latinName: String? = null,
 )
 
 @Entity(

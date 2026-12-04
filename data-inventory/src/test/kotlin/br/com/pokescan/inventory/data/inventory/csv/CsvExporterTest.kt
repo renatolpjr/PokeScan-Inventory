@@ -13,10 +13,23 @@ class CsvExporterTest {
     private val exporter = CsvExporter()
 
     @Test
-    fun `cabecalho tem 36 colunas na ordem exata`() {
-        assertThat(CsvExporter.HEADERS).hasSize(36)
+    fun `cabecalho tem 37 colunas na ordem exata`() {
+        assertThat(CsvExporter.HEADERS).hasSize(37)
         assertThat(CsvExporter.HEADERS.first()).isEqualTo("id")
-        assertThat(CsvExporter.HEADERS.last()).isEqualTo("tcgdex_id")
+        assertThat(CsvExporter.HEADERS[35]).isEqualTo("tcgdex_id")
+        assertThat(CsvExporter.HEADERS.last()).isEqualTo("original_name")
+    }
+
+    @Test
+    fun `carta japonesa sai com nome latino e o impresso na ultima coluna`() {
+        val row = sampleRow(name = "Charizard ex").copy(originalName = "リザードンex")
+        val completo = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.COMPLETO, csvIncludeBom = false)))
+        val enxuto = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.ENXUTO, csvIncludeBom = false)))
+        val cols = parseCsvLine(completo.lines()[1])
+        assertThat(cols).hasSize(37)
+        assertThat(cols[3]).isEqualTo("Charizard ex")
+        assertThat(cols[36]).isEqualTo("リザードンex")
+        assertThat(parseCsvLine(enxuto.lines()[1])[36]).isEmpty()
     }
 
     @Test
@@ -93,7 +106,7 @@ class CsvExporterTest {
         val csv = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.COMPLETO, csvIncludeBom = false)))
         val cols = csv.lines()[1].let(::parseCsvLine)
 
-        assertThat(cols).hasSize(36)
+        assertThat(cols).hasSize(37)
         assertThat(cols[1]).isEqualTo("SV01-001")
         assertThat(cols[3]).isEqualTo("Pokémon Açúcar")
         assertThat(cols[13]).isEqualTo("Português")

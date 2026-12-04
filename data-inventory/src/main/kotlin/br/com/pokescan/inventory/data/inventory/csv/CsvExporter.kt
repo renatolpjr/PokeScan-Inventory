@@ -25,6 +25,8 @@ data class CsvCardRowInput(
     val price: Double? = null,
     val comparePrice: Double? = null,
     val costPrice: Double? = null,
+    /** Nome impresso em japonês/chinês (`name` vai sempre em letras latinas). */
+    val originalName: String? = null,
 )
 
 class CsvExporter {
@@ -43,7 +45,8 @@ class CsvExporter {
         return when (settings.csvEncoding) {
             CsvEncoding.UTF8_BOM -> UTF8_BOM + text.toByteArray(StandardCharsets.UTF_8)
             CsvEncoding.UTF8 -> text.toByteArray(StandardCharsets.UTF_8)
-            // Caracteres fora do Windows-1252 (ex.: japonês) viram "?" nessa opção.
+            // Caracteres fora do Windows-1252 (ex.: japonês) viram "?" nessa opção: só afeta a
+            // coluna original_name, porque `name` já é sempre o nome em letras latinas.
             CsvEncoding.WINDOWS_1252 -> text.toByteArray(Charset.forName("windows-1252"))
         }
     }
@@ -87,6 +90,7 @@ class CsvExporter {
             "",
             "",
             row.tcgdexId.uppercase(),
+            if (complete) row.originalName.orEmpty() else "",
         )
     }
 
@@ -125,7 +129,7 @@ class CsvExporter {
             "comparePrice", "costPrice", "stock", "stockMin", "language", "brand", "expansion", "rarity",
             "edition", "cardNumber", "condition", "cardVersion", "weight", "height", "width", "length",
             "ncm", "seoTitle", "metaDescription", "isHighlighted", "isFeatured", "isBestSeller", "isNewRelease",
-            "gameId", "categoryId", "collectionId", "tcgdex_id",
+            "gameId", "categoryId", "collectionId", "tcgdex_id", "original_name",
         )
     }
 }

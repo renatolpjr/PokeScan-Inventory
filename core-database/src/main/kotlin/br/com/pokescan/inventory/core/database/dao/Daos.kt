@@ -77,11 +77,11 @@ interface ScannedCardItemDao {
         INSERT INTO scanned_card_items (
             id, batchId, tcgdexId, sku, skuManuallyEdited, name, expansion, cardNumber, rarity,
             tcgdexImageUrl, language, languageCode, condition, cardVersion, stock, price, costPrice,
-            localPhotoUri, confidenceScore, reviewStatus, createdAt, updatedAt, recognitionIssue
+            localPhotoUri, confidenceScore, reviewStatus, createdAt, updatedAt, recognitionIssue, originalName
         ) VALUES (
             :id, :batchId, :tcgdexId, :sku, :skuManuallyEdited, :name, :expansion, :cardNumber, :rarity,
             :tcgdexImageUrl, :language, :languageCode, :condition, :cardVersion, :stock, :price, :costPrice,
-            :localPhotoUri, :confidenceScore, :reviewStatus, :createdAt, :updatedAt, :recognitionIssue
+            :localPhotoUri, :confidenceScore, :reviewStatus, :createdAt, :updatedAt, :recognitionIssue, :originalName
         )
         """,
     )
@@ -109,6 +109,7 @@ interface ScannedCardItemDao {
         createdAt: Long,
         updatedAt: Long,
         recognitionIssue: String?,
+        originalName: String? = null,
     )
 
     @Query("UPDATE scanned_card_items SET stock = stock + :delta, updatedAt = :updatedAt WHERE id = :id")
@@ -162,6 +163,7 @@ interface ScannedCardItemDao {
             reviewStatus = :reviewStatus,
             recognitionIssue = :recognitionIssue,
             priceFromMarket = :priceFromMarket,
+            originalName = :originalName,
             updatedAt = :updatedAt
         WHERE id = :id
         """,
@@ -189,6 +191,7 @@ interface ScannedCardItemDao {
         updatedAt: Long,
         recognitionIssue: String?,
         priceFromMarket: Int,
+        originalName: String?,
     )
 
     /**
@@ -225,6 +228,10 @@ interface ScannedCardItemDao {
 
     @Query("SELECT * FROM scanned_card_items")
     suspend fun listAll(): List<ScannedCardItemEntity>
+
+    /** Backfill do nome latino (v6): só os dois campos de nome. */
+    @Query("UPDATE scanned_card_items SET name = :name, originalName = :originalName WHERE id = :id")
+    suspend fun updateNames(id: String, name: String, originalName: String?)
 }
 
 @Dao
@@ -270,7 +277,10 @@ interface CatalogDao {
     @Upsert
     suspend fun upsertCards(cards: List<CatalogCardEntity>)
 
-    @Query("SELECT * FROM catalog_cards WHERE lang = :lang AND name LIKE '%' || :name || '%' ORDER BY name")
+    @Query(
+        "SELECT * FROM catalog_cards WHERE lang = :lang AND (name LIKE '%' || :name || '%' " +
+            "OR latinName LIKE '%' || :name || '%') ORDER BY COALESCE(latinName, name)",
+    )
     fun searchCardsByName(lang: String, name: String): Flow<List<CatalogCardEntity>>
 
     @Query("SELECT * FROM catalog_cards WHERE setId = :setId AND lang = :lang")
@@ -359,6 +369,13 @@ interface CatalogDao {
 
     @Query("SELECT * FROM catalog_cards WHERE id IN (:ids) AND lang = :lang")
     suspend fun findCardsByIds(ids: List<String>, lang: String): List<CatalogCardEntity>
+
+    /** Cartas em japonês/chinês ainda sem nome latino (backfill da v6 e catálogos antigos). */
+    @Query("SELECT * FROM catalog_cards WHERE lang IN (:langs) AND latinName IS NULL LIMIT :limit")
+    suspend fun findCardsWithoutLatinName(langs: List<String>, limit: Int): List<CatalogCardEntity>
+
+    @Query("UPDATE catalog_cards SET latinName = :latinName WHERE id = :cardId AND lang = :lang")
+    suspend fun updateLatinName(cardId: String, lang: String, latinName: String)
 
     /** Sigla vinda do mapa fixo de siglas impressas (quando a sincronização não trouxe). */
     @Query("SELECT printedCode FROM printed_code_map WHERE setId = :setId ORDER BY confidence DESC LIMIT 1")
@@ -474,6 +491,7 @@ suspend fun ScannedCardItemDao.upsertSummingStock(
     createdAt: Long,
     updatedAt: Long,
     recognitionIssue: String? = null,
+    originalName: String? = null,
 ) {
     val existingId = getIdByBatchAndSku(batchId, sku)
     if (existingId != null) {
@@ -487,6 +505,7 @@ suspend fun ScannedCardItemDao.upsertSummingStock(
         condition = condition, cardVersion = cardVersion, stock = stock, price = price, costPrice = costPrice,
         localPhotoUri = localPhotoUri, confidenceScore = confidenceScore, reviewStatus = reviewStatus,
         createdAt = createdAt, updatedAt = updatedAt, recognitionIssue = recognitionIssue,
+        originalName = originalName,
     )
 }
 

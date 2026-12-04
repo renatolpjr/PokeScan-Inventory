@@ -21,6 +21,9 @@ import br.com.pokescan.inventory.domain.inventory.CatalogSources
 import br.com.pokescan.inventory.domain.inventory.CardIdentity
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
 import br.com.pokescan.inventory.domain.inventory.ReviewCandidateOption
+import br.com.pokescan.inventory.domain.inventory.naming.ItemNames
+import br.com.pokescan.inventory.domain.inventory.naming.LatinNameResolver
+import br.com.pokescan.inventory.domain.inventory.naming.LatinScript
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -32,9 +35,11 @@ class RoomInventoryRepository @Inject constructor(
     private val itemDao: ScannedCardItemDao,
     private val candidateDao: RecognitionCandidateDao,
     private val catalogDao: CatalogDao,
+    private val latinNames: LatinNameResolver,
 ) : InventoryRepository {
 
     override suspend fun upsertScannedCardAndRefreshBatch(item: ScannedCardItem): String {
+        val item = withLatinName(item)
         return database.withTransaction {
             itemDao.upsertSummingStock(
                 id = item.id,
@@ -60,6 +65,7 @@ class RoomInventoryRepository @Inject constructor(
                 createdAt = item.createdAt,
                 updatedAt = item.updatedAt,
                 recognitionIssue = item.recognitionIssue?.encode(),
+                originalName = item.originalName,
             )
             refreshBatchCounters(item.batchId)
             itemDao.getIdByBatchAndSku(item.batchId, item.sku) ?: item.id
@@ -114,6 +120,7 @@ class RoomInventoryRepository @Inject constructor(
     override suspend fun getItemById(itemId: String): ScannedCardItem? = itemDao.getById(itemId)?.toDomain()
 
     override suspend fun updateItem(item: ScannedCardItem) {
+        val item = withLatinName(item)
         database.withTransaction {
             itemDao.updateById(
                 id = item.id,
@@ -141,6 +148,7 @@ class RoomInventoryRepository @Inject constructor(
                     ?.takeIf { item.reviewStatus != ReviewStatus.CONFIRMED }
                     ?.encode(),
                 priceFromMarket = if (item.priceFromMarket) 1 else 0,
+                originalName = item.originalName,
             )
             refreshBatchCounters(item.batchId)
         }
@@ -183,7 +191,8 @@ class RoomInventoryRepository @Inject constructor(
         val set = catalogDao.findSetInAllLanguages(setId).firstOrNull { it.lang == language }
         return ReviewCandidateOption(
             tcgdexId = id,
-            nome = if (CatalogSources.isPokeWallet(id)) CatalogSources.cleanPokeWalletName(name) else name,
+            nome = latinNameOf(this),
+            nomeOriginal = name.takeIf { LatinScript.needsLatin(it) },
             numero = CardIdentity.fullNumber(localId, set?.printedTotal, CatalogSources.isPokeWallet(setId)) ?: localId,
             colecao = set?.name ?: setName,
             raridade = rarity,
@@ -244,6 +253,22 @@ class RoomInventoryRepository @Inject constructor(
         existing.id
     }
 
+    /**
+     * Nome principal sempre em letras latinas; o impresso em ideogramas vai para `originalName`
+     * (regra em [ItemNames], com o nome latino calculado na sincronização do catálogo).
+     */
+    private suspend fun withLatinName(item: ScannedCardItem): ScannedCardItem {
+        val cards = catalogDao.findCardInAllLanguages(item.tcgdexId)
+        val card = cards.firstOrNull { it.lang == item.languageCode } ?: cards.firstOrNull()
+        return ItemNames.normalize(item, card?.name, card?.let(::latinNameOf), latinNames)
+    }
+
+    private fun latinNameOf(card: br.com.pokescan.inventory.core.database.entity.CatalogCardEntity): String = when {
+        CatalogSources.isPokeWallet(card.id) -> CatalogSources.cleanPokeWalletName(card.name)
+        !card.latinName.isNullOrBlank() -> card.latinName!!
+        else -> latinNames.latinOrSelf(card.name)
+    }
+
     private suspend fun refreshBatchCounters(batchId: String) {
         val total = itemDao.sumStockByBatch(batchId)
         val reviewed = itemDao.countConfirmedByBatch(batchId)
@@ -277,6 +302,7 @@ class RoomInventoryRepository @Inject constructor(
             updatedAt = updatedAt,
             recognitionIssue = RecognitionDiagnosis.decode(recognitionIssue),
             priceFromMarket = priceFromMarket == 1,
+            originalName = originalName,
         )
     }
 }

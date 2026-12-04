@@ -8,6 +8,8 @@ import br.com.pokescan.inventory.core.database.dao.MarketPriceDao
 import br.com.pokescan.inventory.core.database.entity.MarketPriceEntity
 import br.com.pokescan.inventory.core.database.entity.MypSetFormatEntity
 import br.com.pokescan.inventory.domain.inventory.CatalogSources
+import br.com.pokescan.inventory.domain.inventory.naming.LatinNameResolver
+import br.com.pokescan.inventory.domain.inventory.naming.LatinNameSource
 import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPrice
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceCalculator
@@ -52,6 +54,8 @@ class DefaultMarketPriceRepository(
     private val logger: AppLogger,
     private val clock: ClockProvider,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** Nome em inglês das cartas japonesas/chinesas para a busca por nome (null nos testes). */
+    private val latinNames: LatinNameResolver? = null,
 ) : MarketPriceRepository {
 
     private val store = RoomMypSetFormatStore(dao, clock)
@@ -258,6 +262,9 @@ class DefaultMarketPriceRepository(
         val names = cards.sortedBy { LANGUAGE_ORDER.indexOf(it.lang).let { i -> if (i < 0) 99 else i } }
             .filter { it.lang in LANGUAGE_ORDER || pokeWallet }
             .map { if (pokeWallet) CatalogSources.cleanPokeWalletName(it.name) else it.name }
+            // Japonês/chinês: o nome em inglês calculado (Pokémon, itens, energias). O nome do TCG
+            // indonésio e a romanização não existem no MYP e só gastariam a cota da busca.
+            .plus(cards.mapNotNull { card -> latinNames?.resolve(card.name)?.takeIf { it.source in MYP_SEARCHABLE }?.value })
             .distinct()
         // Total impresso: o da coleção (TCGdex, ou aprendido pelo rodapé nas da PokéWallet); senão
         // o de um item desta carta com a numeração completa ("246/208").
@@ -325,5 +332,6 @@ class DefaultMarketPriceRepository(
         const val MAX_DETAIL = 500
         const val NOT_FOUND_RETRY_MS = 7L * 24 * 60 * 60 * 1000
         private val LANGUAGE_ORDER = listOf("en", "pt")
+        private val MYP_SEARCHABLE = setOf(LatinNameSource.DICIONARIO, LatinNameSource.POKEMON, LatinNameSource.ENERGIA)
     }
 }

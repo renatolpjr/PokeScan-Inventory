@@ -191,7 +191,7 @@ internal fun buildInventoryView(
     val byFilters = items.filter { item ->
         (filters.idioma == null || item.language == filters.idioma) &&
             (filters.colecao == null || item.expansion == filters.colecao) &&
-            (needle.isEmpty() || listOfNotNull(item.name, item.cardNumber, item.expansion, item.sku, item.tcgdexId)
+            (needle.isEmpty() || listOfNotNull(item.name, item.originalName, item.cardNumber, item.expansion, item.sku, item.tcgdexId)
                 .any { normalizeForSearch(it).contains(needle) })
     }
     val counts = InventoryTab.entries.associateWith { tab -> byFilters.count { tab.accepts(it.reviewStatus) } }

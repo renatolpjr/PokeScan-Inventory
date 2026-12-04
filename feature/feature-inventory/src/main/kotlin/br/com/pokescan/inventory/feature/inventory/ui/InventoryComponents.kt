@@ -627,12 +627,18 @@ internal fun BadgeConfianca(indicador: IndicadorConfianca) {
 }
 
 @Composable
-internal fun CampoTexto(label: String, value: String, onValueChange: (String) -> Unit) {
+internal fun CampoTexto(
+    label: String,
+    value: String,
+    supportingText: String? = null,
+    onValueChange: (String) -> Unit,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
+        supportingText = supportingText?.let { { Text(it) } },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,
     )

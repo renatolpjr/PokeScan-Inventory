@@ -39,4 +39,9 @@ data class ScannedCardItem(
     val recognitionIssue: RecognitionDiagnosis? = null,
     /** O preço de venda veio do MYP Cards (é atualizado junto com o preço de mercado). */
     val priceFromMarket: Boolean = false,
+    /**
+     * Nome impresso em ideogramas/kana (cartas japonesas e chinesas). [name] é sempre o nome em
+     * letras latinas; este campo é derivado da carta do catálogo ao gravar (ver `ItemNameRules`).
+     */
+    val originalName: String? = null,
 )
