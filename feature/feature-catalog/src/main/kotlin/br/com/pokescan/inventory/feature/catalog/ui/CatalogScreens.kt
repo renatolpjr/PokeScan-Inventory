@@ -1,5 +1,18 @@
 package br.com.pokescan.inventory.feature.catalog.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import br.com.pokescan.inventory.core.designsystem.EmptyState
+import br.com.pokescan.inventory.core.designsystem.SectionCard
+import br.com.pokescan.inventory.core.designsystem.SectionHeader
+import br.com.pokescan.inventory.core.designsystem.Spacing
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +61,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,9 +89,16 @@ fun CatalogRoute(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.m, bottom = Spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
+        item {
+            Text(
+                "Catálogo",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(start = Spacing.xs),
+            )
+        }
         item {
             SyncPanel(
                 state = state,
@@ -113,6 +132,7 @@ fun CatalogRoute(
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 label = { Text("Buscar coleção, sigla ou id") },
+                shape = MaterialTheme.shapes.extraLarge,
             )
         }
         item {
@@ -125,27 +145,28 @@ fun CatalogRoute(
 
         if (!state.loading && state.sets.isEmpty()) {
             item {
-                Text(
-                    text = if (state.totalSets == 0) {
+                EmptyState(
+                    title = if (state.totalSets == 0) {
                         "Nenhuma coleção de ${catalogLanguageLabel(state.language)} no aparelho ainda. " +
                             "Toque em \"Sincronizar ${catalogLanguageLabel(state.language)}\"."
                     } else {
                         "Nenhuma coleção encontrada para \"${state.query}\"."
                     },
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(vertical = 24.dp),
+                    icon = Icons.Outlined.CollectionsBookmark,
                 )
             }
         }
 
         items(state.sets, key = { "${it.language}:${it.id}" }) { set ->
-            SetRow(
-                set = set,
-                syncing = state.syncStatus.isSyncing(set),
-                onClick = { onOpenSet(set.language, set.id) },
-                onSync = { viewModel.sincronizarColecao(set.id) },
-            )
-            HorizontalDivider()
+            Column(modifier = Modifier.animateItem()) {
+                SetRow(
+                    set = set,
+                    syncing = state.syncStatus.isSyncing(set),
+                    onClick = { onOpenSet(set.language, set.id) },
+                    onSync = { viewModel.sincronizarColecao(set.id) },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
         }
     }
 }
@@ -158,14 +179,18 @@ private fun SyncPanel(
     onToggleAuto: (Boolean) -> Unit,
 ) {
     val status = state.syncStatus
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Sincronização do catálogo", style = MaterialTheme.typography.titleMedium)
-            Text(statusText(status), style = MaterialTheme.typography.bodyMedium)
+    SectionCard {
+        Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+            SectionHeader(title = "Sincronização do catálogo", icon = Icons.Outlined.CloudSync)
+            Text(statusText(status), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
+            val fracao by animateFloatAsState(
+                if (status.total > 0) (status.done.toFloat() / status.total).coerceIn(0f, 1f) else 0f,
+                label = "progresso-sincronizacao",
+            )
             when {
                 status.state == CatalogSyncState.RUNNING && status.total > 0 -> LinearProgressIndicator(
-                    progress = { (status.done.toFloat() / status.total).coerceIn(0f, 1f) },
+                    progress = { fracao },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 status.isActive -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -221,8 +246,8 @@ private fun statusText(status: CatalogSyncStatus): String = when (status.state) 
 @Composable
 private fun SourcePanel(state: CatalogUiState, onChoose: (CatalogSource) -> Unit) {
     val language = catalogLanguageLabel(state.language)
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    SectionCard {
+        Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Text("Fonte dos dados de $language", style = MaterialTheme.typography.titleSmall)
             if (!state.pokeWalletAvailable) {
                 Text(
@@ -273,7 +298,10 @@ private fun SetRow(
     onSync: () -> Unit,
 ) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = {
             AsyncImage(
                 model = set.symbolUrl?.let { "$it.png" },
@@ -383,8 +411,8 @@ fun CatalogSetRoute(
                     if (state.syncingThisSet) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                    Button(onClick = viewModel::sincronizar, enabled = !state.syncingThisSet) {
-                        Icon(Icons.Filled.Sync, contentDescription = null)
+                    FilledTonalButton(onClick = viewModel::sincronizar, enabled = !state.syncingThisSet) {
+                        Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text("  Sincronizar esta coleção")
                     }
                 }
@@ -392,9 +420,9 @@ fun CatalogSetRoute(
         }
         if (!state.loading && state.cards.isEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    "Nenhuma carta desta coleção no aparelho. Toque em \"Sincronizar esta coleção\".",
-                    modifier = Modifier.padding(vertical = 24.dp),
+                EmptyState(
+                    title = "Nenhuma carta desta coleção no aparelho. Toque em \"Sincronizar esta coleção\".",
+                    icon = Icons.Outlined.CollectionsBookmark,
                 )
             }
         }
@@ -414,16 +442,18 @@ private fun CardTile(card: CatalogCardInfo, loadOnTap: Boolean) {
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(63f / 88f)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .then(if (showImage) Modifier else Modifier.clickable { showImage = true }),
             contentAlignment = Alignment.Center,
         ) {
             if (card.imageBaseUrl != null && !showImage) {
-                Card(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("toque para\nver a imagem", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
+                Text(
+                    "toque para\nver a imagem",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
             } else if (card.imageBaseUrl != null) {
                 AsyncImage(
                     model = CatalogSources.lowResImage(card.imageBaseUrl),
@@ -432,10 +462,20 @@ private fun CardTile(card: CatalogCardInfo, loadOnTap: Boolean) {
                     contentScale = ContentScale.Fit,
                 )
             } else {
-                Text("sem imagem", style = MaterialTheme.typography.labelSmall)
+                Text(
+                    "sem imagem",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
-        Text(card.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            card.name,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = Spacing.xs),
+        )
         Text(
             "#${card.localId}",
             style = MaterialTheme.typography.labelSmall,

@@ -1,6 +1,29 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import br.com.pokescan.inventory.core.designsystem.LoadingState
+import br.com.pokescan.inventory.core.designsystem.SectionHeader
+import br.com.pokescan.inventory.core.designsystem.Spacing
+import br.com.pokescan.inventory.core.designsystem.tabular
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -79,6 +101,7 @@ fun CardDetailRoute(
 }
 
 /** Detalhe/edição da carta sem ViewModel (prévias e testes de UI). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CardDetailScreen(
     state: CardDetailUiState,
@@ -93,25 +116,34 @@ internal fun CardDetailScreen(
 ) {
     var confirmarExclusao by rememberSaveable { mutableStateOf(false) }
 
-    Scaffold(snackbarHost = { SnackbarHost(hostState = snackbarHostState) }) { padding ->
+    Scaffold(
+        modifier = modifier,
+        topBar = {
+            TopAppBar(
+                title = { Text("Detalhe da carta", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { padding ->
         if (state.carregando) {
-            Box(
-                modifier = modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("Carregando detalhe...")
-            }
+            LoadingState("Carregando detalhe...", Modifier.padding(padding))
             return@Scaffold
         }
 
         LazyColumn(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .consumeWindowInsets(padding)
+                // Teclado aberto: a lista encolhe e o campo em edição continua visível.
+                .imePadding(),
+            contentPadding = PaddingValues(start = Spacing.l, end = Spacing.l, top = Spacing.xs, bottom = Spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
             item {
                 AsyncImage(
@@ -119,18 +151,35 @@ internal fun CardDetailScreen(
                     contentDescription = "Imagem ampliada da carta ${state.nome}",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(280.dp),
+                        .height(300.dp)
+                        .clip(MaterialTheme.shapes.extraLarge)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(Spacing.m),
                 )
             }
             item {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text("Confiança do reconhecimento: ${state.confianca}%", modifier = Modifier.weight(1f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Confiança do reconhecimento: ${state.confianca}%",
+                            style = MaterialTheme.typography.bodyMedium.tabular,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        AnimatedVisibility(visible = state.reprocessando) {
+                            Text(
+                                "Reprocessando a foto… o resultado aparece em instantes.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
                     if (state.temFoto) {
                         BotaoReprocessar(reprocessando = state.reprocessando, onClick = { onAction(CardDetailAction.Reprocessar) })
                     }
-                }
-                if (state.reprocessando) {
-                    Text("Reprocessando a foto… o resultado aparece em instantes.", style = MaterialTheme.typography.bodySmall)
                 }
             }
             state.sugestao?.let { sugestao ->
@@ -140,7 +189,13 @@ internal fun CardDetailScreen(
                 }
             }
             state.identidade?.let { identidade -> item { IdentidadeCard(identidade, state.fonteDados) } }
-            item { HorizontalDivider() }
+            item {
+                SectionHeader(
+                    title = "Dados da carta",
+                    icon = Icons.Outlined.Edit,
+                    modifier = Modifier.padding(top = Spacing.s),
+                )
+            }
             item { CampoTexto("Nome da carta", state.nome) { onAction(CardDetailAction.AtualizarNome(it)) } }
             item {
                 CampoColecao(
@@ -172,13 +227,19 @@ internal fun CardDetailScreen(
                             "Preenchido pelo MYP Cards (acompanha as atualizações de preço). " +
                                 "Se você digitar outro valor, ele passa a ser fixo.",
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
             item { PrecoMercadoCard(precoMercado, onAtualizarPrecoMercado, atualizacaoEmLote) }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = Spacing.s),
+                ) {
                     Button(
                         onClick = { onAction(CardDetailAction.Salvar) },
                         enabled = state.podeSalvar,
@@ -191,19 +252,16 @@ internal fun CardDetailScreen(
                 }
             }
             item {
-                OutlinedButton(
+                TextButton(
                     onClick = { confirmarExclusao = true },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = state.podeExcluir,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
+                    Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(Spacing.s))
                     Text("Excluir carta")
                 }
-            }
-            item {
-                TextButton(
-                    onClick = onBack,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Voltar") }
             }
         }
     }

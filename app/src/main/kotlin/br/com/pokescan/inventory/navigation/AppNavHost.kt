@@ -1,16 +1,31 @@
 package br.com.pokescan.inventory.navigation
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CollectionsBookmark
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Reviews
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Reviews
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,15 +82,16 @@ private data class BottomItem(
     val routeClass: KClass<*>,
     val label: String,
     val icon: ImageVector,
+    val selectedIcon: ImageVector,
     val contentDescription: String,
 )
 
 private val bottomItems = listOf(
-    BottomItem(CapturaRoute, CapturaRoute::class, "Captura", Icons.Outlined.CameraAlt, "Captura"),
-    BottomItem(InventarioRoute, InventarioRoute::class, "Inventário", Icons.Outlined.Inventory2, "Inventário"),
-    BottomItem(RevisaoRoute, RevisaoRoute::class, "Revisão", Icons.Outlined.Reviews, "Revisão rápida"),
-    BottomItem(CatalogoRoute, CatalogoRoute::class, "Catálogo", Icons.Outlined.CollectionsBookmark, "Catálogo de cartas"),
-    BottomItem(ConfiguracoesRoute, ConfiguracoesRoute::class, "Ajustes", Icons.Outlined.Settings, "Configurações"),
+    BottomItem(CapturaRoute, CapturaRoute::class, "Captura", Icons.Outlined.CameraAlt, Icons.Filled.CameraAlt, "Captura"),
+    BottomItem(InventarioRoute, InventarioRoute::class, "Inventário", Icons.Outlined.Inventory2, Icons.Filled.Inventory2, "Inventário"),
+    BottomItem(RevisaoRoute, RevisaoRoute::class, "Revisão", Icons.Outlined.Reviews, Icons.Filled.Reviews, "Revisão rápida"),
+    BottomItem(CatalogoRoute, CatalogoRoute::class, "Catálogo", Icons.Outlined.CollectionsBookmark, Icons.Filled.CollectionsBookmark, "Catálogo de cartas"),
+    BottomItem(ConfiguracoesRoute, ConfiguracoesRoute::class, "Ajustes", Icons.Outlined.Settings, Icons.Filled.Settings, "Configurações"),
 )
 
 @Composable
@@ -84,6 +100,9 @@ fun PokeScanAppRoot() {
 
     Scaffold(
         bottomBar = { AppBottomBar(navController = navController) },
+        // Só a barra inferior entra no padding: a barra de status fica com cada tela (a Captura
+        // desenha a câmera por baixo dela; as outras aplicam o inset em [StatusBarSafe]).
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
         NavHost(
             navController = navController,
@@ -93,45 +112,64 @@ fun PokeScanAppRoot() {
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding),
+            // Transição curta e discreta entre telas (só opacidade: barato e sem "saltos").
+            enterTransition = { fadeIn(tween(TRANSITION_MS)) },
+            exitTransition = { fadeOut(tween(TRANSITION_MS)) },
+            popEnterTransition = { fadeIn(tween(TRANSITION_MS)) },
+            popExitTransition = { fadeOut(tween(TRANSITION_MS)) },
         ) {
             composable<CapturaRoute> {
                 CaptureRoute()
             }
             composable<InventarioRoute> {
-                InventoryRoute(
-                    onOpenDetail = { navController.navigate(DetalheRoute(itemId = it)) },
-                    // Revisão é uma aba: abrir como troca de aba (não empilhar sobre o Inventário),
-                    // senão voltar ao Inventário restaurava a pilha "Inventário → Revisão".
-                    onOpenQuickReview = { navController.navigateToTab(RevisaoRoute) },
-                    onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
-                )
+                StatusBarSafe {
+                    InventoryRoute(
+                        onOpenDetail = { navController.navigate(DetalheRoute(itemId = it)) },
+                        // Revisão é uma aba: abrir como troca de aba (não empilhar sobre o Inventário),
+                        // senão voltar ao Inventário restaurava a pilha "Inventário → Revisão".
+                        onOpenQuickReview = { navController.navigateToTab(RevisaoRoute) },
+                        onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
+                    )
+                }
             }
             composable<RevisaoRoute> {
-                QuickReviewRoute(
-                    onOpenDetail = { navController.navigate(DetalheRoute(itemId = it)) },
-                    onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
-                )
+                StatusBarSafe {
+                    QuickReviewRoute(
+                        onOpenDetail = { navController.navigate(DetalheRoute(itemId = it)) },
+                        onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
+                    )
+                }
             }
             composable<CatalogoRoute> {
-                CatalogRoute(
-                    onOpenSet = { language, setId -> navController.navigate(ColecaoRoute(language, setId)) },
-                )
+                StatusBarSafe {
+                    CatalogRoute(
+                        onOpenSet = { language, setId -> navController.navigate(ColecaoRoute(language, setId)) },
+                    )
+                }
             }
             composable<ColecaoRoute> {
-                CatalogSetRoute(onBack = { navController.popBackStack() })
+                StatusBarSafe {
+                    CatalogSetRoute(onBack = { navController.popBackStack() })
+                }
             }
             composable<ConfiguracoesRoute> {
-                SettingsRoute(onOpenLogs = { navController.navigate(RegistrosRoute) })
+                StatusBarSafe {
+                    SettingsRoute(onOpenLogs = { navController.navigate(RegistrosRoute) })
+                }
             }
             composable<RegistrosRoute> {
-                LogsRoute(onBack = { navController.popBackStack() })
+                StatusBarSafe {
+                    LogsRoute(onBack = { navController.popBackStack() })
+                }
             }
             composable<DetalheRoute> {
-                CardDetailRoute(
-                    onBack = { navController.popBackStack() },
-                    onDeleted = { navController.popBackStack() },
-                    onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
-                )
+                StatusBarSafe {
+                    CardDetailRoute(
+                        onBack = { navController.popBackStack() },
+                        onDeleted = { navController.popBackStack() },
+                        onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
+                    )
+                }
             }
         }
     }
@@ -141,17 +179,38 @@ fun PokeScanAppRoot() {
 private fun AppBottomBar(navController: NavHostController) {
     val destination = navController.currentBackStackEntryAsState().value?.destination
 
-    NavigationBar {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         bottomItems.forEach { item ->
             val selected = destination?.hierarchy?.any { it.hasRoute(item.routeClass) } == true
             NavigationBarItem(
                 selected = selected,
                 onClick = { navController.navigateToTab(item.route) },
-                icon = { Icon(item.icon, contentDescription = item.contentDescription) },
-                label = { Text(item.label) },
+                // Ícone preenchido na aba ativa, contornado nas demais (padrão do Material 3).
+                icon = {
+                    Icon(
+                        if (selected) item.selectedIcon else item.icon,
+                        contentDescription = item.contentDescription,
+                    )
+                },
+                label = { Text(item.label, style = MaterialTheme.typography.labelMedium) },
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
+                ),
             )
         }
     }
+}
+
+private const val TRANSITION_MS = 180
+
+/** Aplica (e consome) o inset da barra de status: o conteúdo começa logo abaixo dela. */
+@Composable
+private fun StatusBarSafe(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars),
+    ) { content() }
 }
 
 /** Troca de aba da barra inferior: cada aba mantém (e restaura) o próprio histórico. */

@@ -1,5 +1,9 @@
 package br.com.pokescan.inventory.feature.settings.ui
 
+import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.Icons
+import br.com.pokescan.inventory.core.designsystem.SectionHeader
+import br.com.pokescan.inventory.core.designsystem.Spacing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -104,8 +108,8 @@ internal fun PricingSection(
     // remember (não rememberSaveable): o token não deve ir para o estado salvo da Activity.
     var token by remember { mutableStateOf("") }
     val uriHandler = LocalUriHandler.current
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Preços (MYP Cards)", style = MaterialTheme.typography.titleMedium)
+    Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.m)) {
+        SectionHeader(title = "Preços (MYP Cards)", icon = Icons.Outlined.Sell)
         Text(
             "Mínimo, médio e máximo em reais, buscados no MYP Cards para cada carta identificada. " +
                 "Cartas novas são consultadas automaticamente depois do reconhecimento; depois da validade " +

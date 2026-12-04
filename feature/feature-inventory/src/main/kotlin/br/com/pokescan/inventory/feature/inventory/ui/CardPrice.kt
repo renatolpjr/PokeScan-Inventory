@@ -1,5 +1,13 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.runtime.getValue
+import br.com.pokescan.inventory.core.designsystem.SectionCard
+import br.com.pokescan.inventory.core.designsystem.SectionHeader
+import br.com.pokescan.inventory.core.designsystem.Spacing
+import br.com.pokescan.inventory.core.designsystem.tabular
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -119,9 +127,9 @@ internal fun PrecoMercadoCard(
     if (!state.disponivel) return
     val uriHandler = LocalUriHandler.current
     val preco = state.preco
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Preço de mercado (NM)", style = MaterialTheme.typography.titleMedium)
+    SectionCard {
+        Column(modifier = Modifier.padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            SectionHeader(title = "Preço de mercado (NM)", icon = Icons.Outlined.Sell)
             when {
                 preco == null -> Text("Ainda não consultado.")
                 preco.status == MarketPriceStatus.FOUND -> {
@@ -130,7 +138,11 @@ internal fun PrecoMercadoCard(
                         ValorPreco("Médio", preco.avg, Modifier.weight(1f))
                         ValorPreco("Máximo", preco.max, Modifier.weight(1f))
                     }
-                    Text("Atualizado em ${formatarData(preco.fetchedAt)}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Atualizado em ${formatarData(preco.fetchedAt)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 preco.status == MarketPriceStatus.NOT_FOUND ->
                     Text("Carta não encontrada no MYP Cards (ou sem ofertas neste idioma).")
@@ -158,7 +170,8 @@ internal fun PriceUpdateBanner(estado: PriceUpdateState, modifier: Modifier = Mo
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val fracao = estado.fraction
         if (fracao != null) {
-            LinearProgressIndicator(progress = { fracao }, modifier = Modifier.fillMaxWidth())
+            val animada by animateFloatAsState(fracao, label = "progresso-precos")
+            LinearProgressIndicator(progress = { animada }, modifier = Modifier.fillMaxWidth())
         } else {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
@@ -178,8 +191,8 @@ internal fun PriceUpdateBanner(estado: PriceUpdateState, modifier: Modifier = Mo
 @Composable
 private fun ValorPreco(rotulo: String, valor: Double?, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
-        Text(rotulo, style = MaterialTheme.typography.labelMedium)
-        Text(valor?.let(::formatarReais) ?: "—", style = MaterialTheme.typography.titleSmall)
+        Text(rotulo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(valor?.let(::formatarReais) ?: "—", style = MaterialTheme.typography.titleMedium.tabular)
     }
 }
 

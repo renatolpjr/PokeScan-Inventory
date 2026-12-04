@@ -1,6 +1,19 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import br.com.pokescan.inventory.core.designsystem.PokeScanTheme
+import br.com.pokescan.inventory.core.designsystem.SectionCard
+import br.com.pokescan.inventory.core.designsystem.Spacing
+import br.com.pokescan.inventory.core.designsystem.StatusPill
+import br.com.pokescan.inventory.core.designsystem.tabular
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.pager.HorizontalPager
@@ -80,6 +93,8 @@ internal fun InventoryTabs(state: InventoryUiState, onSelect: (InventoryTab) -> 
     ScrollableTabRow(
         selectedTabIndex = tabs.indexOf(state.filtros.tab),
         edgePadding = 0.dp,
+        containerColor = Color.Transparent,
+        divider = {},
     ) {
         tabs.forEach { tab ->
             Tab(
@@ -110,6 +125,7 @@ internal fun FilterBar(
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 placeholder = { Text("Nome, número ou SKU") },
+                shape = MaterialTheme.shapes.extraLarge,
             )
             IconButton(onClick = onSelectMode) {
                 Icon(Icons.Filled.Checklist, contentDescription = "Selecionar cartas")
@@ -269,52 +285,83 @@ internal fun InventoryItemRow(
     selecionado: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    val fundo by animateColorAsState(
+        if (selecionado) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        label = "fundo-item",
+    )
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        colors = if (selecionado) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        } else {
-            CardDefaults.cardColors()
-        },
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = fundo),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(Spacing.m),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (selecionando) {
+            AnimatedVisibility(visible = selecionando) {
                 Checkbox(checked = selecionado, onCheckedChange = { onClick() })
             }
+            // Miniatura na proporção da carta (63×88), com cantos suaves e fundo enquanto carrega.
             AsyncImage(
                 model = item.imagemUri,
                 contentDescription = "Miniatura da carta ${item.nome}",
-                modifier = Modifier.size(64.dp),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .width(52.dp)
+                    .aspectRatio(63f / 88f)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(item.nome, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     item.numeroColecao.ifBlank { "Número/coleção não identificado" },
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     BadgeConfianca(item.indicador)
-                    Text("${item.confianca}% · ${item.idioma} · ×${item.quantidade}", style = MaterialTheme.typography.bodySmall)
-                }
-                item.sugestao?.let { sugestao ->
                     Text(
-                        "⚠ ${sugestao.titulo}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        maxLines = 2,
+                        "${item.confianca}% · ${item.idioma} · ×${item.quantidade}",
+                        style = MaterialTheme.typography.labelMedium.tabular,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+                item.sugestao?.let { sugestao ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Outlined.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            sugestao.titulo,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -324,18 +371,22 @@ internal fun InventoryItemRow(
 /** Numeração completa, sigla e coleção oficiais (catálogo da TCGdex). */
 @Composable
 internal fun IdentidadeCard(identidade: CardIdentity, fonteDados: String? = null) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    SectionCard {
+        Column(modifier = Modifier.fillMaxWidth().padding(Spacing.l), verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.l),
             ) {
                 ItemIdentidade("Número", identidade.fullNumber, Modifier.weight(1f))
                 ItemIdentidade("Sigla", identidade.setCode, Modifier.weight(1f))
                 ItemIdentidade("Coleção", identidade.setName, Modifier.weight(2f))
             }
             fonteDados?.let {
-                Text("Dados da carta: $it", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Dados da carta: $it",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -344,7 +395,7 @@ internal fun IdentidadeCard(identidade: CardIdentity, fonteDados: String? = null
 @Composable
 internal fun ItemIdentidade(rotulo: String, valor: String?, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
-        Text(rotulo, style = MaterialTheme.typography.labelMedium)
+        Text(rotulo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(valor ?: "—", style = MaterialTheme.typography.titleSmall)
     }
 }
@@ -393,7 +444,12 @@ internal fun ReviewCarousel(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            Text("✓ ${state.confirmados}", style = MaterialTheme.typography.titleMedium)
+            StatusPill(
+                text = "✓ ${state.confirmados}",
+                containerColor = PokeScanTheme.statusColors.successContainer,
+                contentColor = PokeScanTheme.statusColors.onSuccessContainer,
+                showDot = false,
+            )
             // Lixeira no topo, longe dos botões de ação lá embaixo (evita toque acidental).
             if (atual != null) {
                 BotaoReprocessar(reprocessando = false, onClick = onReprocess, modifier = Modifier.padding(start = 4.dp))
@@ -405,6 +461,19 @@ internal fun ReviewCarousel(
                     )
                 }
             }
+        }
+
+        if (state.fila.isNotEmpty()) {
+            val progresso by animateFloatAsState(
+                (state.posicaoFila + 1).toFloat() / state.fila.size,
+                label = "progresso-revisao",
+            )
+            LinearProgressIndicator(
+                progress = { progresso },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.l),
+            )
         }
 
         if (confirmarExclusao && atual != null) {
@@ -435,6 +504,7 @@ internal fun ReviewCarousel(
             val offset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction).absoluteValue
             val scale = 1f - 0.18f * offset.coerceIn(0f, 1f)
             Card(
+                shape = MaterialTheme.shapes.extraLarge,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -451,10 +521,22 @@ internal fun ReviewCarousel(
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
                     )
-                    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        shape = CircleShape,
+                        modifier = Modifier.padding(Spacing.s),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             BadgeConfianca(item.indicador)
-                            Text("${item.confianca}%", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                "${item.confianca}%",
+                                style = MaterialTheme.typography.labelLarge.tabular,
+                                modifier = Modifier.padding(end = Spacing.s),
+                            )
                         }
                     }
                 }
@@ -485,12 +567,23 @@ internal fun ReviewCarousel(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 items(state.candidatos, key = { it.tcgdexId }) { candidato ->
-                    Card(modifier = Modifier.width(120.dp).clickable { onConfirm(candidato) }) {
-                        Column(modifier = Modifier.padding(6.dp)) {
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier
+                            .width(120.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .clickable { onConfirm(candidato) },
+                    ) {
+                        Column(modifier = Modifier.padding(Spacing.s), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             AsyncImage(
                                 model = candidato.imagemUrl,
                                 contentDescription = "Candidata ${candidato.nome}",
-                                modifier = Modifier.fillMaxWidth().aspectRatio(63f / 88f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(63f / 88f)
+                                    .clip(MaterialTheme.shapes.small)
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
                             )
                             Text(candidato.nome, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
@@ -520,21 +613,17 @@ internal fun ReviewCarousel(
 
 @Composable
 internal fun BadgeConfianca(indicador: IndicadorConfianca) {
-    val (texto, cor) = when (indicador) {
-        IndicadorConfianca.ALTA -> "Alta" to MaterialTheme.colorScheme.primary
-        IndicadorConfianca.REVISAR -> "Revisar" to MaterialTheme.colorScheme.tertiary
-        IndicadorConfianca.BAIXA -> "Baixa" to MaterialTheme.colorScheme.error
-    }
-    Surface(
-        color = cor.copy(alpha = 0.15f),
-        modifier = Modifier.background(cor.copy(alpha = 0.15f)),
-    ) {
-        Text(
-            text = texto,
-            color = cor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+    val status = PokeScanTheme.statusColors
+    val (texto, fundo, cor) = when (indicador) {
+        IndicadorConfianca.ALTA -> Triple("Alta", status.successContainer, status.onSuccessContainer)
+        IndicadorConfianca.REVISAR -> Triple("Revisar", status.warningContainer, status.onWarningContainer)
+        IndicadorConfianca.BAIXA -> Triple(
+            "Baixa",
+            MaterialTheme.colorScheme.errorContainer,
+            MaterialTheme.colorScheme.onErrorContainer,
         )
     }
+    StatusPill(text = texto, containerColor = fundo, contentColor = cor)
 }
 
 @Composable
@@ -545,6 +634,7 @@ internal fun CampoTexto(label: String, value: String, onValueChange: (String) ->
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
+        shape = MaterialTheme.shapes.medium,
     )
     Spacer(modifier = Modifier.height(4.dp))
 }

@@ -1,5 +1,45 @@
 package br.com.pokescan.inventory.feature.capture.ui
 
+import android.app.Activity
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BurstMode
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.core.view.WindowCompat
+import br.com.pokescan.inventory.core.designsystem.PokeScanTheme
+import br.com.pokescan.inventory.core.designsystem.Spacing
+import br.com.pokescan.inventory.core.designsystem.tabular
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -38,7 +78,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -179,110 +218,253 @@ fun CaptureRoute(
         }
     }
 
+    // A câmera fica sempre no escuro: o tema escuro do app vale para esta tela em qualquer modo,
+    // e os ícones da barra de status ficam claros sobre o preto.
+    LightStatusBarIcons()
+    PokeScanTheme(darkTheme = true) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = Spacing.m, vertical = Spacing.s),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .background(Color(0xFF101014)),
+            ) {
+                if (state.cameraPermissionGranted) {
+                    AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
+                    CaptureOverlay(
+                        cardDetected = cardDetected,
+                        burstEnabled = state.burstEnabled,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = flash.value }
+                            .background(Color.White),
+                    )
+                } else {
+                    CameraPermissionPrompt(
+                        denied = cameraPermissionDenied,
+                        onRequest = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                        onOpenSettings = {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        },
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+            }
+
+            CaptureStatusPanel(state)
+
+            CaptureControls(
+                cameraEnabled = state.cameraPermissionGranted,
+                burstEnabled = state.burstEnabled,
+                onCapture = ::captureOnce,
+                onGallery = {
+                    multiPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onSingleImage = {
+                    singlePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onFolder = { folderLauncher.launch(null) },
+                onBurstChange = viewModel::setBurstEnabled,
+            )
+        }
+    }
+}
+
+/** Mensagens e progresso da fila, num painel discreto que só aparece quando há o que mostrar. */
+@Composable
+private fun CaptureStatusPanel(state: CaptureUiState) {
+    val visible = state.statusMessage.isNotBlank() || state.scanProgress.isNotBlank() || state.batchProgress != null
+    AnimatedVisibility(visible = visible, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.m),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            ) {
+                if (state.statusMessage.isNotBlank()) {
+                    Text(text = state.statusMessage, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (state.scanProgress.isNotBlank()) {
+                    Text(
+                        text = state.scanProgress,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                state.batchProgress?.let { progress ->
+                    Text(
+                        text = "Fila: ${progress.done}/${progress.total} concluídos • falhas ${progress.failed} • estado ${progress.workerState}",
+                        style = MaterialTheme.typography.bodySmall.tabular,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (progress.total > 0) {
+                        val fraction by animateFloatAsState(
+                            targetValue = (progress.done + progress.failed).toFloat() / progress.total,
+                            label = "progresso-fila",
+                        )
+                        LinearProgressIndicator(
+                            progress = { fraction.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = Spacing.xs),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Barra de comandos: o obturador no centro, as fontes de imagem e o disparo contínuo nas laterais. */
+@Composable
+private fun CaptureControls(
+    cameraEnabled: Boolean,
+    burstEnabled: Boolean,
+    onCapture: () -> Unit,
+    onGallery: () -> Unit,
+    onSingleImage: () -> Unit,
+    onFolder: () -> Unit,
+    onBurstChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = Spacing.xs),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ControlButton(icon = Icons.Outlined.PhotoLibrary, label = "Galeria", onClick = onGallery)
+        ControlButton(icon = Icons.Outlined.Image, label = "1 imagem", onClick = onSingleImage)
+        ShutterButton(enabled = cameraEnabled, onClick = onCapture)
+        ControlButton(icon = Icons.Outlined.Folder, label = "Pasta (SAF)", onClick = onFolder)
+        BurstToggle(checked = burstEnabled, onCheckedChange = onBurstChange)
+    }
+}
+
+@Composable
+private fun ControlButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    ControlButtonLayout(icon, label, selected = false, action = Modifier.clickable(role = Role.Button, onClick = onClick))
+}
+
+/** Ícone num círculo translúcido + rótulo; [action] é o modificador de clique/alternância. */
+@Composable
+private fun ControlButtonLayout(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    action: Modifier,
+) {
+    val container by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.12f),
+        label = "fundo-botao",
+    )
+    val content by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
+        label = "icone-botao",
+    )
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .width(64.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .then(action)
+            .padding(vertical = Spacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(container),
+            contentAlignment = Alignment.Center,
         ) {
-            if (state.cameraPermissionGranted) {
-                AndroidView(modifier = Modifier.fillMaxSize(), factory = { previewView })
-                CaptureOverlay(cardDetected = cardDetected, modifier = Modifier.fillMaxSize())
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = flash.value }
-                        .background(Color.White),
-                )
-            } else {
-                CameraPermissionPrompt(
-                    denied = cameraPermissionDenied,
-                    onRequest = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                    onOpenSettings = {
-                        context.startActivity(
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    },
-                    modifier = Modifier.align(Alignment.Center),
-                )
+            Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(22.dp))
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.85f),
+            maxLines = 1,
+        )
+    }
+}
+
+/** Disparo contínuo: mesmo visual dos outros botões, com estado de liga/desliga para acessibilidade. */
+@Composable
+private fun BurstToggle(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    ControlButtonLayout(
+        icon = Icons.Outlined.BurstMode,
+        label = "Contínuo",
+        selected = checked,
+        action = Modifier
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .semantics { contentDescription = "Disparo contínuo" },
+    )
+}
+
+/** Obturador: anel branco com miolo que "afunda" ao toque. */
+@Composable
+private fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.86f else 1f, label = "obturador")
+    Box(
+        modifier = Modifier
+            .size(76.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
+            .border(4.dp, Color.White, CircleShape)
+            .padding(8.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
             }
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.toggleable(
-                value = state.burstEnabled,
-                role = Role.Switch,
-                onValueChange = viewModel::setBurstEnabled,
-            ),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Disparo contínuo", color = Color.White)
-                Text(
-                    text = when {
-                        !state.burstEnabled -> "Desligado: use o botão Capturar"
-                        cardDetected -> "Carta detectada — segure parado"
-                        else -> "Aguardando uma carta na moldura"
-                    },
-                    color = Color.White.copy(alpha = 0.75f),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Switch(checked = state.burstEnabled, onCheckedChange = null)
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = ::captureOnce,
-                enabled = state.cameraPermissionGranted,
-                modifier = Modifier.weight(1f),
-            ) { Text("Capturar") }
-
-            Button(
-                onClick = {
-                    multiPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                modifier = Modifier.weight(1f),
-            ) { Text("Galeria") }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = {
-                    singlePickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                },
-                modifier = Modifier.weight(1f),
-            ) { Text("1 imagem") }
-
-            Button(
-                onClick = { folderLauncher.launch(null) },
-                modifier = Modifier.weight(1f),
-            ) { Text("Pasta (SAF)") }
-        }
-
-        if (state.statusMessage.isNotBlank()) {
-            Text(text = state.statusMessage, color = Color.White, style = MaterialTheme.typography.bodyMedium)
-        }
-        if (state.scanProgress.isNotBlank()) {
-            Text(text = state.scanProgress, color = Color.White, style = MaterialTheme.typography.bodySmall)
-        }
-        state.batchProgress?.let { progress ->
-            Text(
-                text = "Fila: ${progress.done}/${progress.total} concluídos • falhas ${progress.failed} • estado ${progress.workerState}",
-                color = Color.White,
-                style = MaterialTheme.typography.bodySmall,
+            .clip(CircleShape)
+            .background(Color.White)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
             )
-        }
+            .semantics { contentDescription = "Capturar" },
+    )
+}
+
+/** Ícones claros na barra de status enquanto a Captura (fundo preto) estiver na tela. */
+@Composable
+private fun LightStatusBarIcons() {
+    val view = LocalView.current
+    if (view.isInEditMode) return
+    DisposableEffect(view) {
+        val window = (view.context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val anterior = controller?.isAppearanceLightStatusBars
+        controller?.isAppearanceLightStatusBars = false
+        onDispose { if (anterior != null) controller.isAppearanceLightStatusBars = anterior }
     }
 }
 
@@ -294,30 +476,46 @@ private fun CameraPermissionPrompt(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.padding(24.dp),
+        modifier = modifier.padding(Spacing.xl),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.CameraAlt,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(32.dp),
+            )
+        }
         Text(
             text = "A câmera é usada para fotografar as cartas. As imagens ficam no aparelho.",
             color = Color.White,
             style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
         )
         Button(onClick = onRequest) { Text("Permitir câmera") }
         if (denied) {
             Text(
                 text = "Se a permissão foi negada definitivamente, ative-a nas configurações do app.",
-                color = Color.White,
+                color = Color.White.copy(alpha = 0.75f),
                 style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
             )
-            Button(onClick = onOpenSettings) { Text("Abrir configurações") }
+            FilledTonalButton(onClick = onOpenSettings) { Text("Abrir configurações") }
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CaptureOverlay(cardDetected: Boolean, modifier: Modifier = Modifier) {
+private fun CaptureOverlay(cardDetected: Boolean, burstEnabled: Boolean, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     // Só os insets ainda não consumidos: o Scaffold da navegação já aplicou as barras do sistema.
     var consumed by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
@@ -325,6 +523,13 @@ private fun CaptureOverlay(cardDetected: Boolean, modifier: Modifier = Modifier)
     val topInset = with(density) { insets.getTop(density).toDp().value }
     val bottomInset = with(density) { insets.getBottom(density).toDp().value }
     val calculator = remember { OverlayFrameCalculator() }
+
+    // Verde quando há carta na moldura; branco enquanto aguarda (transição suave entre os dois).
+    val guideColor by animateColorAsState(
+        targetValue = if (cardDetected) Color(0xFF7CE495) else Color.White,
+        animationSpec = tween(durationMillis = 220),
+        label = "cor-moldura",
+    )
 
     BoxWithConstraints(modifier = modifier.onConsumedWindowInsetsChanged { consumed = it }) {
         val frame = calculator.calculate(
@@ -353,37 +558,55 @@ private fun CaptureOverlay(cardDetected: Boolean, modifier: Modifier = Modifier)
                 blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
             )
 
-            // Verde quando há carta na moldura; amarelo enquanto aguarda.
-            val guideColor = if (cardDetected) Color(0xFF4CFF7A) else Color(0xFFE6FF6A)
             val corner = width * 0.08f
-            val stroke = 4.dp.toPx()
+            val stroke = 3.dp.toPx()
             // canto superior esquerdo
-            drawLine(guideColor, Offset(left, top), Offset(left + corner, top), stroke)
-            drawLine(guideColor, Offset(left, top), Offset(left, top + corner), stroke)
+            drawLine(guideColor, Offset(left, top), Offset(left + corner, top), stroke, cap = StrokeCap.Round)
+            drawLine(guideColor, Offset(left, top), Offset(left, top + corner), stroke, cap = StrokeCap.Round)
             // superior direito
-            drawLine(guideColor, Offset(left + width - corner, top), Offset(left + width, top), stroke)
-            drawLine(guideColor, Offset(left + width, top), Offset(left + width, top + corner), stroke)
+            drawLine(guideColor, Offset(left + width - corner, top), Offset(left + width, top), stroke, cap = StrokeCap.Round)
+            drawLine(guideColor, Offset(left + width, top), Offset(left + width, top + corner), stroke, cap = StrokeCap.Round)
             // inferior esquerdo
-            drawLine(guideColor, Offset(left, top + height - corner), Offset(left, top + height), stroke)
-            drawLine(guideColor, Offset(left, top + height), Offset(left + corner, top + height), stroke)
+            drawLine(guideColor, Offset(left, top + height - corner), Offset(left, top + height), stroke, cap = StrokeCap.Round)
+            drawLine(guideColor, Offset(left, top + height), Offset(left + corner, top + height), stroke, cap = StrokeCap.Round)
             // inferior direito
-            drawLine(guideColor, Offset(left + width - corner, top + height), Offset(left + width, top + height), stroke)
-            drawLine(guideColor, Offset(left + width, top + height - corner), Offset(left + width, top + height), stroke)
+            drawLine(guideColor, Offset(left + width - corner, top + height), Offset(left + width, top + height), stroke, cap = StrokeCap.Round)
+            drawLine(guideColor, Offset(left + width, top + height - corner), Offset(left + width, top + height), stroke, cap = StrokeCap.Round)
 
+            // Contorno fino da moldura, entre os cantos.
             drawRoundRect(
-                color = Color.Transparent,
+                color = Color.White.copy(alpha = 0.28f),
                 topLeft = Offset(left, top),
                 size = Size(width, height),
-                cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
+                cornerRadius = CornerRadius(12.dp.toPx(), 12.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx()),
             )
         }
 
-        Text(
-            text = "Centralize a carta na moldura 63×88",
-            color = Color.White,
+        // Dica no topo: com o disparo contínuo ligado, mostra se a carta foi detectada.
+        Surface(
+            color = Color.Black.copy(alpha = 0.55f),
+            contentColor = Color.White,
+            shape = CircleShape,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 20.dp),
-        )
+                .padding(top = Spacing.l),
+        ) {
+            AnimatedContent(
+                targetState = when {
+                    !burstEnabled -> "Centralize a carta na moldura 63×88"
+                    cardDetected -> "Carta detectada — segure parado"
+                    else -> "Aguardando uma carta na moldura"
+                },
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(160)) },
+                label = "dica-captura",
+            ) { dica ->
+                Text(
+                    text = dica,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = Spacing.l, vertical = Spacing.s),
+                )
+            }
+        }
     }
 }
