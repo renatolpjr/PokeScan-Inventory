@@ -1,9 +1,11 @@
 package br.com.pokescan.inventory.data.inventory.repository
 
+import kotlinx.coroutines.CoroutineDispatcher
+import br.com.pokescan.inventory.core.common.PokeScanDispatchers
+import br.com.pokescan.inventory.core.common.Dispatcher
 import android.content.Context
 import android.net.Uri
 import br.com.pokescan.inventory.core.common.runCatchingCancellable
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import br.com.pokescan.inventory.core.datastore.SettingsDataStore
 import br.com.pokescan.inventory.core.model.ExportSettings
@@ -30,6 +32,7 @@ class DefaultSettingsRepository @Inject constructor(
     private val marketPriceRepository: MarketPriceRepository,
     @ApplicationContext private val context: Context,
     private val logger: AppLogger,
+    @Dispatcher(PokeScanDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SettingsRepository {
 
     private val exporter = CsvExporter()
@@ -44,7 +47,7 @@ class DefaultSettingsRepository @Inject constructor(
         settingsDataStore.setAutoApproveThreshold(value)
     }
 
-    override suspend fun exportInventoryCsv(destinationUri: String): Result<String> = withContext(Dispatchers.IO) {
+    override suspend fun exportInventoryCsv(destinationUri: String): Result<String> = withContext(ioDispatcher) {
         runCatchingCancellable {
             val items = inventoryRepository.listItemsSnapshot()
             val exportSettings = settingsDataStore.exportSettings.first()

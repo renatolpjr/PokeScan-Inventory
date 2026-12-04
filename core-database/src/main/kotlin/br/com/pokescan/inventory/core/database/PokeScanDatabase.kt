@@ -64,6 +64,11 @@ abstract class PokeScanDatabase : RoomDatabase() {
     abstract fun cardDataDao(): CardDataDao
 
     companion object {
+        /** Todas as migrações, em ordem. Use esta lista no builder e nos testes. */
+        val ALL_MIGRATIONS: Array<Migration> by lazy {
+            arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        }
+
         /**
          * v2: motivo da não identificação no item. `ALTER TABLE ... ADD COLUMN` funciona em todo
          * SQLite do minSdk (Android 8+); a coluna é anulável e sem default, como a entidade.

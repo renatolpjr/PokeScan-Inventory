@@ -1,4 +1,4 @@
-package br.com.pokescan.inventory.ui.theme
+package br.com.pokescan.inventory.core.designsystem
 
 import android.app.Activity
 import android.os.Build

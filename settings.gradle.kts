@@ -23,6 +23,7 @@ rootProject.name = "pokescan_inventory"
 include(
     ":app",
     ":core-common",
+    ":core-designsystem",
     ":core-model",
     ":core-database",
     ":core-datastore",

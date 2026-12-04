@@ -63,6 +63,8 @@ android {
 
 dependencies {
     implementation(project(":core-common"))
+    implementation(project(":core-designsystem"))
+    implementation(libs.kotlinx.coroutines.android)
     implementation(project(":core-database"))
     implementation(project(":domain-inventory"))
     implementation(project(":data-inventory"))

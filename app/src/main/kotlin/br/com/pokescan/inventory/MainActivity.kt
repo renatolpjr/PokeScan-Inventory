@@ -5,7 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import br.com.pokescan.inventory.navigation.PokeScanAppRoot
-import br.com.pokescan.inventory.ui.theme.PokeScanTheme
+import br.com.pokescan.inventory.core.designsystem.PokeScanTheme
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint

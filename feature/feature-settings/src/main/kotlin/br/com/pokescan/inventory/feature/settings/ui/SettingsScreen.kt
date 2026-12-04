@@ -41,12 +41,16 @@ import br.com.pokescan.inventory.domain.inventory.ExportInventoryCsvUseCase
 import br.com.pokescan.inventory.domain.inventory.ManageFallbackApiKeyUseCase
 import br.com.pokescan.inventory.domain.inventory.ObserveRecognitionSettingsUseCase
 import br.com.pokescan.inventory.domain.inventory.UpdateRecognitionSettingsUseCase
+import br.com.pokescan.inventory.core.designsystem.ObserveAsEvents
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -67,75 +71,73 @@ class SettingsViewModel @Inject constructor(
     private val manageFallbackApiKeyUseCase: ManageFallbackApiKeyUseCase,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(SettingsUiState())
-    val uiState = _uiState.asStateFlow()
+    /** Estado só da tela: limite enquanto o usuário arrasta e exportação em andamento. */
+    private data class EstadoLocal(val limiteArrastando: Int? = null, val exportando: Boolean = false)
 
-    private val _eventos = MutableSharedFlow<String>()
-    val eventos = _eventos.asSharedFlow()
+    private val local = MutableStateFlow(EstadoLocal())
 
-    init {
-        viewModelScope.launch {
-            manageFallbackApiKeyUseCase.observeHasKey().collect { hasKey ->
-                _uiState.update { it.copy(apiKeyConfigurada = hasKey) }
-            }
-        }
-        viewModelScope.launch {
-            observeRecognitionSettingsUseCase.execute().collect { settings ->
-                _uiState.update {
-                    it.copy(
-                        fallbackAtivo = settings.lowConfidenceFallbackEnabled,
-                        consentimentoAtivo = settings.lowConfidenceFallbackConsent,
-                        limiteAprovacao = settings.autoApproveThreshold,
-                    )
-                }
-            }
-        }
-    }
+    val uiState: StateFlow<SettingsUiState> = combine(
+        manageFallbackApiKeyUseCase.observeHasKey(),
+        observeRecognitionSettingsUseCase.execute(),
+        local,
+    ) { hasKey, settings, tela ->
+        SettingsUiState(
+            fallbackAtivo = settings.lowConfidenceFallbackEnabled,
+            consentimentoAtivo = settings.lowConfidenceFallbackConsent,
+            limiteAprovacao = tela.limiteArrastando ?: settings.autoApproveThreshold,
+            exportando = tela.exportando,
+            apiKeyConfigurada = hasKey,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState())
+
+    private val _eventos = Channel<String>(Channel.BUFFERED)
+    val eventos = _eventos.receiveAsFlow()
 
     fun salvarApiKey(apiKey: String) {
         viewModelScope.launch {
             manageFallbackApiKeyUseCase.save(apiKey)
-                .onSuccess { _eventos.emit("API key salva com criptografia no aparelho.") }
-                .onFailure { _eventos.emit("Não foi possível salvar a API key: ${it.message ?: "erro desconhecido"}") }
+                .onSuccess { _eventos.send("API key salva com criptografia no aparelho.") }
+                .onFailure { _eventos.send("Não foi possível salvar a API key: ${it.message ?: "erro desconhecido"}") }
         }
     }
 
     fun removerApiKey() {
         viewModelScope.launch {
             manageFallbackApiKeyUseCase.clear()
-                .onSuccess { _eventos.emit("API key removida.") }
-                .onFailure { _eventos.emit("Falha ao remover API key.") }
+                .onSuccess { _eventos.send("API key removida.") }
+                .onFailure { _eventos.send("Falha ao remover API key.") }
         }
     }
 
     fun alternarFallback(ativo: Boolean) {
         viewModelScope.launch {
-            val consentimento = if (ativo) _uiState.value.consentimentoAtivo else false
+            val consentimento = if (ativo) uiState.value.consentimentoAtivo else false
             updateRecognitionSettingsUseCase.execute(enableFallback = ativo, enableConsent = consentimento)
-            if (!ativo) _eventos.emit("Fallback desligado. Consentimento foi desativado automaticamente.")
+            if (!ativo) _eventos.send("Fallback desligado. Consentimento foi desativado automaticamente.")
         }
     }
 
     /** Enquanto arrasta: só a tela. */
-    fun moverLimite(valor: Int) = _uiState.update { it.copy(limiteAprovacao = RecognitionSettings.clampThreshold(valor)) }
+    fun moverLimite(valor: Int) = local.update { it.copy(limiteArrastando = RecognitionSettings.clampThreshold(valor)) }
 
     /** Ao soltar: grava (vale para as próximas fotos e reprocessamentos). */
     fun salvarLimite() {
-        val valor = _uiState.value.limiteAprovacao
+        val valor = uiState.value.limiteAprovacao
         viewModelScope.launch {
             updateRecognitionSettingsUseCase.setAutoApproveThreshold(valor)
-            _eventos.emit("Aprovação automática a partir de $valor%. Abaixo disso a carta vai para revisão.")
+            local.update { it.copy(limiteArrastando = null) }
+            _eventos.send("Aprovação automática a partir de $valor%. Abaixo disso a carta vai para revisão.")
         }
     }
 
     fun alternarConsentimento(ativo: Boolean) {
-        if (!_uiState.value.fallbackAtivo && ativo) {
-            viewModelScope.launch { _eventos.emit("Ative o fallback antes de registrar consentimento LGPD.") }
+        if (!uiState.value.fallbackAtivo && ativo) {
+            viewModelScope.launch { _eventos.send("Ative o fallback antes de registrar consentimento LGPD.") }
             return
         }
         viewModelScope.launch {
             updateRecognitionSettingsUseCase.execute(
-                enableFallback = _uiState.value.fallbackAtivo,
+                enableFallback = uiState.value.fallbackAtivo,
                 enableConsent = ativo,
             )
         }
@@ -145,13 +147,13 @@ class SettingsViewModel @Inject constructor(
 
     fun exportarCsv(destinoUri: String) {
         viewModelScope.launch {
-            _uiState.update { it.copy(exportando = true) }
+            local.update { it.copy(exportando = true) }
             val resultado = exportInventoryCsvUseCase.execute(destinoUri)
-            _uiState.update { it.copy(exportando = false) }
+            local.update { it.copy(exportando = false) }
             resultado.onSuccess { path ->
-                _eventos.emit("CSV exportado: $path")
+                _eventos.send("CSV exportado: $path")
             }.onFailure {
-                _eventos.emit("Falha ao exportar CSV: ${it.message ?: "erro desconhecido"}")
+                _eventos.send("Falha ao exportar CSV: ${it.message ?: "erro desconhecido"}")
             }
         }
     }
@@ -177,12 +179,8 @@ fun SettingsRoute(
         ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri -> if (uri != null) viewModel.exportarCsv(uri.toString()) }
 
-    LaunchedEffect(Unit) {
-        viewModel.eventos.collect { msg -> snackbar.showSnackbar(msg) }
-    }
-    LaunchedEffect(Unit) {
-        pricingViewModel.eventos.collect { msg -> snackbar.showSnackbar(msg) }
-    }
+    ObserveAsEvents(viewModel.eventos) { msg -> snackbar.showSnackbar(msg) }
+    ObserveAsEvents(pricingViewModel.eventos) { msg -> snackbar.showSnackbar(msg) }
 
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
         Column(

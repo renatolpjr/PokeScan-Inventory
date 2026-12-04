@@ -1,5 +1,9 @@
 package br.com.pokescan.inventory.data.inventory.work
 
+import br.com.pokescan.inventory.core.common.ApplicationScope
+import kotlinx.coroutines.CoroutineDispatcher
+import br.com.pokescan.inventory.core.common.PokeScanDispatchers
+import br.com.pokescan.inventory.core.common.Dispatcher
 import android.content.Context
 import android.util.Log
 import androidx.hilt.work.HiltWorker
@@ -208,8 +212,9 @@ class CatalogSyncScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val catalogDao: CatalogDao,
     private val settingsDataStore: SettingsDataStore,
+    @ApplicationScope private val scope: CoroutineScope,
+    @Dispatcher(PokeScanDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val workManager: WorkManager get() = WorkManager.getInstance(context)
 
     private val constraints = Constraints.Builder()
@@ -219,7 +224,7 @@ class CatalogSyncScheduler @Inject constructor(
 
     /** Na abertura do app: baixa o catálogo se ainda estiver vazio e aplica a preferência semanal. */
     fun scheduleOnStartup() {
-        scope.launch {
+        scope.launch(ioDispatcher) {
             if (catalogDao.countCards() == 0) enqueue(ALL_WORK, workDataOf())
             applyAutoSync(settingsDataStore.catalogAutoSync.first())
         }

@@ -89,6 +89,9 @@ class SettingsViewModelTest {
             manageFallbackApiKeyUseCase = ManageFallbackApiKeyUseCase(keyRepo),
         )
 
+        // uiState é WhileSubscribed: precisa de alguém coletando, como a tela.
+        val coleta = launch { vm.uiState.collect {} }
+
         vm.salvarApiKey("  chave-teste  ")
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(keyRepo.saved).isEqualTo("chave-teste")
@@ -98,6 +101,31 @@ class SettingsViewModelTest {
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(keyRepo.saved).isNull()
         assertThat(vm.uiState.value.apiKeyConfigurada).isFalse()
+        coleta.cancel()
+    }
+
+    @Test
+    fun `limite arrastado aparece na tela e so grava ao soltar`() = runTest {
+        val repo = FakeSettingsRepository()
+        val vm = SettingsViewModel(
+            observeRecognitionSettingsUseCase = ObserveRecognitionSettingsUseCase(repo),
+            updateRecognitionSettingsUseCase = UpdateRecognitionSettingsUseCase(repo),
+            exportInventoryCsvUseCase = ExportInventoryCsvUseCase(repo),
+            manageFallbackApiKeyUseCase = ManageFallbackApiKeyUseCase(keyRepo),
+        )
+        val coleta = launch { vm.uiState.collect {} }
+        dispatcher.scheduler.advanceUntilIdle()
+
+        vm.moverLimite(75)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(vm.uiState.value.limiteAprovacao).isEqualTo(75)
+        assertThat(repo.settingsFlow.value.autoApproveThreshold).isNotEqualTo(75)
+
+        vm.salvarLimite()
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(repo.settingsFlow.value.autoApproveThreshold).isEqualTo(75)
+        assertThat(vm.uiState.value.limiteAprovacao).isEqualTo(75)
+        coleta.cancel()
     }
 
     @Test
@@ -132,6 +160,10 @@ class SettingsViewModelTest {
 
         override suspend fun updateRecognitionSettings(settings: RecognitionSettings) {
             settingsFlow.value = settings
+        }
+
+        override suspend fun setAutoApproveThreshold(value: Int) {
+            settingsFlow.value = settingsFlow.value.copy(autoApproveThreshold = value)
         }
 
         override suspend fun exportInventoryCsv(destinationUri: String): Result<String> {
