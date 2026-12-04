@@ -56,6 +56,10 @@ abstract class RecognitionBindsModule {
 
     @Binds
     @Singleton
+    abstract fun bindManualCardLookup(impl: br.com.pokescan.inventory.data.recognition.RoomManualCardLookup): br.com.pokescan.inventory.domain.inventory.ManualCardLookup
+
+    @Binds
+    @Singleton
     abstract fun bindVisualEmbedder(impl: MediaPipeVisualEmbedder): VisualEmbedder
 
     @Binds

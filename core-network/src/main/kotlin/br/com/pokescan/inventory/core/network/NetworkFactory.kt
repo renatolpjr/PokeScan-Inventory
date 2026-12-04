@@ -53,6 +53,7 @@ object NetworkFactory {
     fun createMypCardsApi(
         client: OkHttpClient,
         tokenProvider: () -> String?,
+        callLog: Interceptor? = null,
         baseUrl: String = MYP_CARDS_BASE_URL,
     ): MypCardsApi {
         val withToken = client.newBuilder()
@@ -65,9 +66,65 @@ object NetworkFactory {
                 }
                 chain.proceed(request)
             }
+            .apply { callLog?.let(::addInterceptor) }
             .build()
         return retrofit(baseUrl, withToken).create(MypCardsApi::class.java)
     }
+
+    const val POKEWALLET_BASE_URL = "https://api.pokewallet.io/"
+
+    /** Cliente da TCGdex para consultas interativas: desiste em [timeoutSeconds] (padrão 4 s). */
+    fun createFastTcgdexApi(
+        client: OkHttpClient,
+        timeoutSeconds: Long = 4,
+        baseUrl: String = TCGDEX_BASE_URL,
+        callLog: Interceptor? = null,
+    ): TcgdexApi {
+        val fast = client.newBuilder()
+            .apply { callLog?.let(::addInterceptor) }
+            .callTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .connectTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .build()
+        return createApi(baseUrl, fast)
+    }
+
+    const val TCGDEX_BASE_URL = "https://api.tcgdex.net/"
+
+    /**
+     * Cliente da PokéWallet. [keyProvider] devolve a chave (cabeçalho `X-API-Key`), lida a cada
+     * requisição; sem chave a requisição segue sem o cabeçalho e a API responde 401.
+     */
+    fun createPokeWalletApi(
+        client: OkHttpClient,
+        keyProvider: () -> String?,
+        timeoutSeconds: Long = 6,
+        baseUrl: String = POKEWALLET_BASE_URL,
+        callLog: Interceptor? = null,
+    ): PokeWalletApi {
+        val withKey = client.newBuilder()
+            .callTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .addInterceptor(pokeWalletKeyInterceptor(keyProvider))
+            .apply { callLog?.let(::addInterceptor) }
+            .build()
+        return retrofit(baseUrl, withKey).create(PokeWalletApi::class.java)
+    }
+
+    /** Interceptor que põe `X-API-Key` só nas chamadas à PokéWallet (também serve para baixar imagens). */
+    fun pokeWalletKeyInterceptor(keyProvider: () -> String?): Interceptor = Interceptor { chain ->
+        val request = chain.request()
+        val key = keyProvider()?.trim()?.takeIf { it.isNotEmpty() }
+        if (key == null || request.url.host != POKEWALLET_HOST) {
+            chain.proceed(request)
+        } else {
+            chain.proceed(request.newBuilder().header("X-API-Key", key).build())
+        }
+    }
+
+    const val POKEWALLET_HOST = "api.pokewallet.io"
+
+    /** Chave da PokéWallet vinda do `local.properties` no build (vazia se não houver). */
+    val buildPokeWalletKey: String? get() = BuildConfig.POKEWALLET_API_KEY.takeIf { it.isNotBlank() }
 
     private fun retrofit(baseUrl: String, client: OkHttpClient): Retrofit {
         val json = Json { ignoreUnknownKeys = true }

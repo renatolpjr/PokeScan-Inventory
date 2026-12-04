@@ -39,6 +39,7 @@ class SecretStore(
     companion object {
         const val DEFAULT_SECRET_KEY = "encrypted_api_key"
         const val MYP_CARDS_TOKEN_KEY = "encrypted_mypcards_token"
+        const val POKEWALLET_KEY = "encrypted_pokewallet_key"
     }
 }
 

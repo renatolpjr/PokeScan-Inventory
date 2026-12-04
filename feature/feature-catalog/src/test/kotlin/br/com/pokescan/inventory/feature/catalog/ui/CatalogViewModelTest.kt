@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import br.com.pokescan.inventory.domain.inventory.CatalogCardInfo
 import br.com.pokescan.inventory.domain.inventory.CatalogRepository
 import br.com.pokescan.inventory.domain.inventory.CatalogSetInfo
+import br.com.pokescan.inventory.domain.inventory.CatalogSource
+import br.com.pokescan.inventory.domain.inventory.carddata.BackupStatus
+import br.com.pokescan.inventory.domain.inventory.carddata.CardDataBackupSettings
 import br.com.pokescan.inventory.domain.inventory.CatalogSyncState
 import br.com.pokescan.inventory.domain.inventory.CatalogSyncStatus
 import com.google.common.truth.Truth.assertThat
@@ -27,6 +30,7 @@ class CatalogViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private val repo = FakeCatalogRepository()
+    private val backup = FakeBackupSettings()
 
     @Before
     fun setup() {
@@ -40,7 +44,7 @@ class CatalogViewModelTest {
 
     @Test
     fun `lista colecoes do idioma e totaliza cartas`() = runTest(dispatcher) {
-        val vm = CatalogViewModel(repo)
+        val vm = CatalogViewModel(repo, backup)
         val job = launch { vm.uiState.collect {} }
         advanceUntilIdle()
 
@@ -54,7 +58,7 @@ class CatalogViewModelTest {
 
     @Test
     fun `busca ignora acentos e encontra pela sigla`() = runTest(dispatcher) {
-        val vm = CatalogViewModel(repo)
+        val vm = CatalogViewModel(repo, backup)
         val job = launch { vm.uiState.collect {} }
 
         vm.buscar("escarlate")
@@ -69,7 +73,7 @@ class CatalogViewModelTest {
 
     @Test
     fun `troca de idioma e sincronizacoes chamam o repositorio`() = runTest(dispatcher) {
-        val vm = CatalogViewModel(repo)
+        val vm = CatalogViewModel(repo, backup)
         val job = launch { vm.uiState.collect {} }
 
         vm.selecionarIdioma("en")
@@ -101,6 +105,36 @@ class CatalogViewModelTest {
         vm.sincronizar()
         assertThat(repo.calls).contains("set:pt:sv01")
         job.cancel()
+    }
+
+    @Test
+    fun `fonte por idioma so aceita PokeWallet onde ela tem colecoes`() = runTest(dispatcher) {
+        val vm = CatalogViewModel(repo, backup)
+        val job = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.pokeWalletAvailable).isFalse()
+
+        // Português: a PokéWallet não tem coleções, a escolha é ignorada.
+        vm.escolherFonte(CatalogSource.POKEWALLET)
+        advanceUntilIdle()
+        assertThat(repo.calls).isEmpty()
+
+        vm.selecionarIdioma("zh-tw")
+        vm.escolherFonte(CatalogSource.POKEWALLET)
+        advanceUntilIdle()
+        assertThat(repo.calls).containsExactly("source:zh-tw:POKEWALLET")
+        assertThat(vm.uiState.value.source).isEqualTo(CatalogSource.POKEWALLET)
+        assertThat(vm.uiState.value.pokeWalletAvailable).isTrue()
+        assertThat(vm.uiState.value.pokeWallet?.configured).isTrue()
+        job.cancel()
+    }
+
+    private class FakeBackupSettings : CardDataBackupSettings {
+        override fun observeStatus(): Flow<BackupStatus> = MutableStateFlow(
+            BackupStatus(true, "Ajustes", 3, 100, 10, 1000, null, null, null),
+        )
+        override suspend fun saveKey(key: String) = Unit
+        override suspend fun clearKey() = Unit
     }
 
     private class FakeCatalogRepository : CatalogRepository {
@@ -141,6 +175,16 @@ class CatalogViewModelTest {
 
         override fun syncSet(language: String, setId: String) {
             calls += "set:$language:$setId"
+        }
+
+        val sources = MutableStateFlow(mapOf<String, CatalogSource>())
+
+        override fun observeSource(language: String): Flow<CatalogSource> =
+            sources.map { it[language] ?: CatalogSource.TCGDEX }
+
+        override suspend fun setSource(language: String, source: CatalogSource) {
+            calls += "source:$language:${source.name}"
+            sources.value = sources.value + (language to source)
         }
 
         private fun set(id: String, name: String, code: String?, cards: Int, syncedAt: Long?) = CatalogSetInfo(

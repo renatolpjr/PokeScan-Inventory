@@ -278,3 +278,41 @@ data class AppLogEntity(
     val detail: String? = null,
     val tcgdexId: String? = null,
 )
+
+/**
+ * Cache dos dados de carta obtidos pelo fluxo resiliente (TCGdex com timeout curto ou PokéWallet).
+ * `origin`: TCGDEX ou POKEWALLET. `externalId`: id da carta na PokéWallet (mapeamento
+ * tcgdexId ↔ PokéWallet, para não buscar de novo). `types`/`attacks`: listas pelo conversor.
+ */
+@Entity(tableName = "card_data_cache", primaryKeys = ["tcgdexId", "languageCode"])
+data class CardDataCacheEntity(
+    val tcgdexId: String,
+    val languageCode: String,
+    val origin: String,
+    val name: String,
+    val setName: String? = null,
+    val setCode: String? = null,
+    val number: String? = null,
+    val printedTotal: Int? = null,
+    val rarity: String? = null,
+    val imageUrl: String? = null,
+    val hp: Int? = null,
+    val types: List<String> = emptyList(),
+    val attacks: List<String> = emptyList(),
+    val externalId: String? = null,
+    val fetchedAt: Long,
+)
+
+/** Limitador e circuit breaker de uma API externa (`api` = "pokewallet"). */
+@Entity(tableName = "api_quota_state")
+data class ApiQuotaStateEntity(
+    @PrimaryKey val api: String,
+    val hourWindowStart: Long,
+    val hourCount: Int,
+    val dayWindowStart: Long,
+    val dayCount: Int,
+    val consecutiveFailures: Int,
+    val openUntil: Long,
+    val reportedRemainingHour: Int? = null,
+    val reportedRemainingDay: Int? = null,
+)

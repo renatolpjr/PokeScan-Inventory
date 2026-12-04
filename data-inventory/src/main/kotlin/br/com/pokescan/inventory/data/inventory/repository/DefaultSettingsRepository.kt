@@ -40,6 +40,10 @@ class DefaultSettingsRepository @Inject constructor(
         settingsDataStore.updateRecognitionSettings(settings)
     }
 
+    override suspend fun setAutoApproveThreshold(value: Int) {
+        settingsDataStore.setAutoApproveThreshold(value)
+    }
+
     override suspend fun exportInventoryCsv(destinationUri: String): Result<String> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
             val items = inventoryRepository.listItemsSnapshot()
@@ -86,6 +90,12 @@ class DefaultSettingsRepository @Inject constructor(
 
     override suspend fun setCsvMarketPrice(value: MarketPriceField) {
         settingsDataStore.setCsvMarketPrice(value)
+    }
+
+    override fun observePriceMaxAgeHours(): Flow<Int> = settingsDataStore.priceMaxAgeHours
+
+    override suspend fun setPriceMaxAgeHours(hours: Int) {
+        settingsDataStore.setPriceMaxAgeHours(hours)
     }
 
     private fun MarketPrice.pick(field: MarketPriceField): Double? = when (field) {

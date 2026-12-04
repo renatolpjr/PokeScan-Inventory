@@ -41,6 +41,23 @@ class SettingsDataStoreTest {
     }
 
     @Test
+    fun `limite de aprovacao automatica tem padrao 60 e fica entre 40 e 100`() = runTest {
+        val sut = newStore("threshold.preferences_pb")
+        assertThat(sut.recognitionSettings.first().autoApproveThreshold).isEqualTo(60)
+
+        sut.setAutoApproveThreshold(75)
+        assertThat(sut.recognitionSettings.first().autoApproveThreshold).isEqualTo(75)
+        // Ligar/desligar o fallback não mexe no limite.
+        sut.updateRecognitionSettings(RecognitionSettings(lowConfidenceFallbackEnabled = true))
+        assertThat(sut.recognitionSettings.first().autoApproveThreshold).isEqualTo(75)
+
+        sut.setAutoApproveThreshold(10)
+        assertThat(sut.recognitionSettings.first().autoApproveThreshold).isEqualTo(40)
+        sut.setAutoApproveThreshold(150)
+        assertThat(sut.recognitionSettings.first().autoApproveThreshold).isEqualTo(100)
+    }
+
+    @Test
     fun `escreve e le configuracoes`() = runTest {
         val sut = newStore("write.preferences_pb")
         val exportSettings = ExportSettings(

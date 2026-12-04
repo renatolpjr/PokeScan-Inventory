@@ -43,6 +43,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +57,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.pokescan.inventory.domain.inventory.CatalogCardInfo
 import br.com.pokescan.inventory.domain.inventory.CatalogSetInfo
+import br.com.pokescan.inventory.domain.inventory.CatalogSource
+import br.com.pokescan.inventory.domain.inventory.CatalogSources
 import br.com.pokescan.inventory.domain.inventory.CatalogSyncState
 import br.com.pokescan.inventory.domain.inventory.CatalogSyncStatus
 import coil3.compose.AsyncImage
@@ -96,6 +101,9 @@ fun CatalogRoute(
                     )
                 }
             }
+        }
+        item {
+            SourcePanel(state = state, onChoose = viewModel::escolherFonte)
         }
         item {
             OutlinedTextField(
@@ -152,7 +160,7 @@ private fun SyncPanel(
     val status = state.syncStatus
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Sincronização com a TCGdex", style = MaterialTheme.typography.titleMedium)
+            Text("Sincronização do catálogo", style = MaterialTheme.typography.titleMedium)
             Text(statusText(status), style = MaterialTheme.typography.bodyMedium)
 
             when {
@@ -203,8 +211,54 @@ private fun statusText(status: CatalogSyncStatus): String = when (status.state) 
     }
     CatalogSyncState.QUEUED -> "Na fila — começa quando houver internet."
     CatalogSyncState.WAITING_RETRY -> "A última tentativa falhou (rede). Uma nova tentativa já está agendada."
+    CatalogSyncState.WAITING_QUOTA -> "Pausada pela cota da PokéWallet" +
+        (status.resumeAt?.let { " — continua sozinha por volta de ${formatTime(it)}." } ?: " — continua sozinha quando a cota liberar.")
     CatalogSyncState.FAILED -> "A última sincronização falhou. Verifique a internet e tente de novo."
     CatalogSyncState.IDLE -> "Nenhuma sincronização em andamento."
+}
+
+/** Escolha da fonte do idioma selecionado: TCGdex (padrão) ou PokéWallet. */
+@Composable
+private fun SourcePanel(state: CatalogUiState, onChoose: (CatalogSource) -> Unit) {
+    val language = catalogLanguageLabel(state.language)
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Fonte dos dados de $language", style = MaterialTheme.typography.titleSmall)
+            if (!state.pokeWalletAvailable) {
+                Text(
+                    "Só a TCGdex tem o catálogo de $language.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                return@Column
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CatalogSource.entries.forEach { source ->
+                    FilterChip(
+                        selected = state.source == source,
+                        onClick = { onChoose(source) },
+                        label = { Text(source.label) },
+                    )
+                }
+            }
+            val pw = state.pokeWallet
+            val text = when {
+                state.source == CatalogSource.TCGDEX ->
+                    "Os botões de sincronizar baixam $language da TCGdex. Coleções já baixadas de outra fonte continuam no aparelho."
+                pw != null && !pw.configured ->
+                    "Falta a chave da PokéWallet: cole em Ajustes → Fontes de dados antes de sincronizar."
+                else -> buildString {
+                    append("Os botões de sincronizar baixam $language da PokéWallet")
+                    if (state.language.startsWith("zh")) append(" (coleções da China continental, chinês simplificado)")
+                    append(". Cada coleção custa 1 consulta; a cota é de ${pw?.hourlyLimit ?: 100}/hora")
+                    if (pw != null) append(" (usadas ${pw.usedThisHour} nesta hora, ${pw.usedToday}/${pw.dailyLimit} hoje)")
+                    append(". Se a cota acabar, a sincronização pausa e continua sozinha depois. ")
+                    append("As imagens também gastam cota e só carregam quando você toca na carta.")
+                }
+            }
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 private fun CatalogSyncStatus.isSyncing(set: CatalogSetInfo): Boolean = state == CatalogSyncState.RUNNING && (
@@ -232,7 +286,8 @@ private fun SetRow(
             val code = set.printedCode?.let { "$it · " }.orEmpty()
             val date = set.releaseDate?.let { " · $it" }.orEmpty()
             val synced = set.lastSyncedAt?.let { "atualizada ${formatDate(it)}" } ?: "cartas não baixadas"
-            Text("$code${set.id}$date\n$synced", style = MaterialTheme.typography.bodySmall)
+            val source = if (CatalogSources.isPokeWallet(set.id)) "PokéWallet · " else ""
+            Text("$source$code${set.id}$date\n$synced", style = MaterialTheme.typography.bodySmall)
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -303,6 +358,13 @@ fun CatalogSetRoute(
                         contentScale = ContentScale.Fit,
                     )
                     val code = set.printedCode?.let { "Sigla $it · " }.orEmpty()
+                    if (state.fromPokeWallet) {
+                        Text(
+                            "Coleção da PokéWallet. Cada imagem gasta 1 consulta da cota: toque numa carta para ver a imagem.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
                         "$code${catalogLanguageLabel(set.language)} · id ${set.id}" +
                             (set.releaseDate?.let { " · lançada em $it" }.orEmpty()),
@@ -336,23 +398,35 @@ fun CatalogSetRoute(
                 )
             }
         }
-        items(state.cards, key = { it.id }) { card -> CardTile(card) }
+        items(state.cards, key = { it.id }) { card -> CardTile(card, loadOnTap = state.fromPokeWallet) }
     }
 }
 
+/**
+ * Carta da grade. Com [loadOnTap] (PokéWallet) a imagem só é baixada depois de um toque, porque
+ * cada download conta na cota; depois disso o cache de disco do Coil guarda a imagem.
+ */
 @Composable
-private fun CardTile(card: CatalogCardInfo) {
+private fun CardTile(card: CatalogCardInfo, loadOnTap: Boolean) {
+    var showImage by rememberSaveable(card.id) { mutableStateOf(!loadOnTap) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(63f / 88f)
-                .clip(RoundedCornerShape(6.dp)),
+                .clip(RoundedCornerShape(6.dp))
+                .then(if (showImage) Modifier else Modifier.clickable { showImage = true }),
             contentAlignment = Alignment.Center,
         ) {
-            if (card.imageBaseUrl != null) {
+            if (card.imageBaseUrl != null && !showImage) {
+                Card(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("toque para\nver a imagem", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            } else if (card.imageBaseUrl != null) {
                 AsyncImage(
-                    model = "${card.imageBaseUrl}/low.webp",
+                    model = CatalogSources.lowResImage(card.imageBaseUrl),
                     contentDescription = "Carta ${card.name}",
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit,
@@ -372,3 +446,6 @@ private fun CardTile(card: CatalogCardInfo) {
 
 private fun formatDate(millis: Long): String =
     DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(millis))
+
+private fun formatTime(millis: Long): String =
+    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(millis))

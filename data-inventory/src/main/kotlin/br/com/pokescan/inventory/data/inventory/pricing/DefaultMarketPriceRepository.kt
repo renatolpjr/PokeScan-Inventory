@@ -7,6 +7,7 @@ import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.database.dao.MarketPriceDao
 import br.com.pokescan.inventory.core.database.entity.MarketPriceEntity
 import br.com.pokescan.inventory.core.database.entity.MypSetFormatEntity
+import br.com.pokescan.inventory.domain.inventory.CatalogSources
 import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPrice
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceCalculator
@@ -24,7 +25,9 @@ import kotlinx.coroutines.CancellationException
 import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
 import br.com.pokescan.inventory.core.datastore.SettingsDataStore
 import br.com.pokescan.inventory.core.model.MarketPriceField
-import br.com.pokescan.inventory.core.network.TcgdexApi
+import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRepository
+import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRequest
+import br.com.pokescan.inventory.domain.inventory.carddata.CardDataSource
 import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
 import br.com.pokescan.inventory.domain.inventory.logging.LogLevel
 import br.com.pokescan.inventory.domain.inventory.logging.LogType
@@ -44,7 +47,7 @@ class DefaultMarketPriceRepository(
     private val catalogDao: CatalogDao,
     private val itemDao: ScannedCardItemDao,
     private val gateway: MypCardsGateway,
-    private val tcgdexApi: TcgdexApi,
+    private val cardDataRepository: CardDataRepository,
     private val settingsDataStore: SettingsDataStore,
     private val logger: AppLogger,
     private val clock: ClockProvider,
@@ -149,13 +152,19 @@ class DefaultMarketPriceRepository(
         val catalogLang = catalogLanguage(languageCode)
         val cards = catalogDao.findCardInAllLanguages(tcgdexId)
         val known = cards.firstOrNull { it.lang == catalogLang && !it.rarity.isNullOrBlank() }?.rarity
+        var source: CardDataSource? = null
+        // Idioma do item primeiro (só cache + TCGdex); o inglês pode cair na PokéWallet.
+        // A TCGdex grava a raridade no catálogo pelo cache do fluxo resiliente.
         val rarity = known ?: listOf(catalogLang, "en").distinct().firstNotNullOfOrNull { lang ->
-            fetchRarity(lang, tcgdexId)?.also { catalogDao.updateRarity(tcgdexId, lang, it) }
+            fetchRarity(lang, tcgdexId, allowBackup = lang == "en")?.let { (value, from) ->
+                source = from
+                value
+            }
         }
         if (rarity == null) {
             logger.log(
                 LogLevel.AVISO, LogType.DADOS_CARTA, cards.firstOrNull()?.name ?: tcgdexId,
-                "Raridade não encontrada na TCGdex", tcgdexId = tcgdexId,
+                "Raridade não encontrada (cache, TCGdex e PokéWallet)", tcgdexId = tcgdexId,
             )
             return@withContext false
         }
@@ -163,19 +172,21 @@ class DefaultMarketPriceRepository(
         if (updated > 0) {
             logger.log(
                 LogLevel.INFO, LogType.DADOS_CARTA, cards.firstOrNull()?.name ?: tcgdexId,
-                "Raridade preenchida: $rarity ($updated item(ns))", tcgdexId = tcgdexId,
+                "Raridade preenchida: $rarity ($updated item(ns))" + (source?.let { " · fonte: ${it.label}" } ?: ""), tcgdexId = tcgdexId,
             )
         }
         true
     }
 
-    private suspend fun fetchRarity(lang: String, tcgdexId: String): String? = try {
-        tcgdexApi.getCardDetail(lang, tcgdexId).rarity?.takeIf { it.isNotBlank() }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG, "raridade $lang/$tcgdexId: ${e.javaClass.simpleName}")
-        null
+    /** Raridade pelo fluxo resiliente (cache → TCGdex → PokéWallet) e a fonte que respondeu. */
+    private suspend fun fetchRarity(lang: String, tcgdexId: String, allowBackup: Boolean): Pair<String, CardDataSource>? {
+        val result = cardDataRepository.getCard(
+            CardDataRequest(tcgdexId = tcgdexId, languageCode = lang, requireRarity = true, allowBackup = allowBackup),
+        ) ?: return null
+        val rarity = result.data.rarity?.takeIf { it.isNotBlank() } ?: return null
+        val from = result.complementedBy ?: result.cachedFrom ?: result.source
+        if (from == CardDataSource.POKEWALLET) Log.i(TAG, "raridade $lang/$tcgdexId via PokéWallet: $rarity")
+        return rarity to from
     }
 
     /** O item ainda não tem raridade? */
@@ -191,7 +202,14 @@ class DefaultMarketPriceRepository(
     ) {
         val title = target.names.firstOrNull()?.let { "$it (${target.tcgdexId}, ${lang.uppercase()})" }
             ?: "${target.tcgdexId} (${lang.uppercase()})"
-        val tentativas = "Tentativas: " + resolution.attempts.joinToString(", ")
+        val tentativas = buildString {
+            append("Carta: ${target.tcgdexId} · coleção ${target.setId} · sigla ${target.printedCode ?: "-"} · ")
+            append("número ${target.localId}/${target.printedTotal ?: "?"} · idioma ${lang.uppercase()}\n")
+            if (target.names.isNotEmpty()) append("Nomes para busca: ${target.names.joinToString(", ")}\n")
+            append("Tentativas (na ordem):\n")
+            resolution.attempts.forEachIndexed { i, a -> append("  ${i + 1}. $a\n") }
+            append("Cada chamada aparece como registro \"MYP Cards\" com requisição, resposta e tempo.")
+        }
         when (entity.status) {
             MarketPriceStatus.FOUND.name -> logger.log(
                 LogLevel.INFO, LogType.PRECO, title,
@@ -233,15 +251,22 @@ class DefaultMarketPriceRepository(
         val setId = card?.setId ?: tcgdexId.substringBeforeLast('-', "").ifEmpty { return null }
         val localId = card?.localId ?: tcgdexId.substringAfterLast('-')
         val sets = catalogDao.findSetInAllLanguages(setId)
-        // Nome em inglês primeiro (o MYP sempre tem name_en), depois português.
+        val pokeWallet = CatalogSources.isPokeWallet(tcgdexId)
+        // Nome em inglês primeiro (o MYP sempre tem name_en), depois português. Cartas da PokéWallet
+        // (chinês) vêm com o nome em inglês: vale também, sem o "(CSV9.5C 246)" do fim.
         val names = cards.sortedBy { LANGUAGE_ORDER.indexOf(it.lang).let { i -> if (i < 0) 99 else i } }
-            .filter { it.lang in LANGUAGE_ORDER }
-            .map { it.name }
+            .filter { it.lang in LANGUAGE_ORDER || pokeWallet }
+            .map { if (pokeWallet) CatalogSources.cleanPokeWalletName(it.name) else it.name }
+            .distinct()
+        // Total impresso: o da coleção (TCGdex, ou aprendido pelo rodapé nas da PokéWallet); senão
+        // o de um item desta carta com a numeração completa ("246/208").
+        val printedTotal = sets.firstNotNullOfOrNull { it.printedTotal }
+            ?: itemDao.findFullCardNumber(tcgdexId)?.substringAfter('/')?.trim()?.trimStart('0')?.toIntOrNull()
         return PriceTarget(
             tcgdexId = tcgdexId,
             setId = setId,
             localId = localId,
-            printedTotal = sets.firstNotNullOfOrNull { it.printedTotal },
+            printedTotal = printedTotal,
             printedCode = sets.firstNotNullOfOrNull { it.printedCode },
             names = names,
             knownProductId = dao.getKnownProductId(tcgdexId),

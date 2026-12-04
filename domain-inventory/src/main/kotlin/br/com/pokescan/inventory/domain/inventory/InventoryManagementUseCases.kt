@@ -113,8 +113,8 @@ class DeleteInventoryItemUseCase @Inject constructor(
 class ListReviewCandidatesUseCase @Inject constructor(
     private val repository: InventoryRepository,
 ) {
-    suspend fun execute(itemId: String): List<ReviewCandidateOption> {
-        return repository.listReviewCandidates(itemId = itemId)
+    suspend fun execute(itemId: String, language: String = "pt"): List<ReviewCandidateOption> {
+        return repository.listReviewCandidates(itemId = itemId, language = language)
     }
 }
 

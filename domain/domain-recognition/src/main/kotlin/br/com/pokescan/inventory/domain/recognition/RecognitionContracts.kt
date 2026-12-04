@@ -21,6 +21,12 @@ interface CandidateCatalog {
     /** Traduz o código impresso (ex.: `SVI`) para o `set.id` da TCGdex (ex.: `sv01`). */
     suspend fun resolveSetId(printedCode: String?): String? = null
 
+    /**
+     * Como [resolveSetId], mas pode usar o resto da leitura (número, total, idioma) para casar uma
+     * sigla lida torta (ex.: chinês "J301C" → coleção "30THC" que tem a carta 036).
+     */
+    suspend fun resolveSetIdFor(fields: OcrFields, language: String): String? = resolveSetId(fields.setCode)
+
     /** O catálogo do idioma tem cartas sincronizadas no aparelho. */
     suspend fun hasCatalog(language: String): Boolean = true
 }

@@ -7,6 +7,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import br.com.pokescan.inventory.core.database.dao.AppLogDao
+import br.com.pokescan.inventory.core.database.dao.CardDataDao
 import br.com.pokescan.inventory.core.database.dao.BatchDao
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.database.dao.MarketPriceDao
@@ -15,7 +16,9 @@ import br.com.pokescan.inventory.core.database.dao.RecognitionCandidateDao
 import br.com.pokescan.inventory.core.database.dao.ScanQueueDao
 import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
 import br.com.pokescan.inventory.core.database.dao.VisionEmbeddingDao
+import br.com.pokescan.inventory.core.database.entity.ApiQuotaStateEntity
 import br.com.pokescan.inventory.core.database.entity.AppLogEntity
+import br.com.pokescan.inventory.core.database.entity.CardDataCacheEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogCardEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
 import br.com.pokescan.inventory.core.database.entity.InventoryBatchEntity
@@ -41,8 +44,10 @@ import org.json.JSONArray
         MypSetFormatEntity::class,
         MarketPriceEntity::class,
         AppLogEntity::class,
+        CardDataCacheEntity::class,
+        ApiQuotaStateEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 @TypeConverters(DatabaseConverters::class)
@@ -56,6 +61,7 @@ abstract class PokeScanDatabase : RoomDatabase() {
     abstract fun scanQueueDao(): ScanQueueDao
     abstract fun marketPriceDao(): MarketPriceDao
     abstract fun appLogDao(): AppLogDao
+    abstract fun cardDataDao(): CardDataDao
 
     companion object {
         /**
@@ -111,6 +117,35 @@ abstract class PokeScanDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `idx_logs_timestamp` ON `app_logs` (`timestamp`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `idx_logs_type_timestamp` ON `app_logs` (`type`, `timestamp`)")
+            }
+        }
+
+        /** v5: cache de dados de carta (TCGdex/PokéWallet) e estado do limitador das APIs. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `card_data_cache` (
+                        `tcgdexId` TEXT NOT NULL, `languageCode` TEXT NOT NULL, `origin` TEXT NOT NULL,
+                        `name` TEXT NOT NULL, `setName` TEXT, `setCode` TEXT, `number` TEXT,
+                        `printedTotal` INTEGER, `rarity` TEXT, `imageUrl` TEXT, `hp` INTEGER,
+                        `types` TEXT NOT NULL, `attacks` TEXT NOT NULL, `externalId` TEXT,
+                        `fetchedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`tcgdexId`, `languageCode`)
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `api_quota_state` (
+                        `api` TEXT NOT NULL, `hourWindowStart` INTEGER NOT NULL, `hourCount` INTEGER NOT NULL,
+                        `dayWindowStart` INTEGER NOT NULL, `dayCount` INTEGER NOT NULL,
+                        `consecutiveFailures` INTEGER NOT NULL, `openUntil` INTEGER NOT NULL,
+                        `reportedRemainingHour` INTEGER, `reportedRemainingDay` INTEGER,
+                        PRIMARY KEY(`api`)
+                    )
+                    """.trimIndent(),
+                )
             }
         }
     }

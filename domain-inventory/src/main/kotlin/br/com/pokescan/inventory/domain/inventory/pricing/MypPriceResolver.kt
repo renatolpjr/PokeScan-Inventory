@@ -1,5 +1,7 @@
 package br.com.pokescan.inventory.domain.inventory.pricing
 
+import br.com.pokescan.inventory.domain.inventory.CatalogSources
+
 /** Resultado de uma chamada ao MYP Cards. */
 sealed interface MypLookup {
     data class Found(val product: MypProduct) : MypLookup
@@ -101,37 +103,62 @@ class MypPriceResolver(
         }
 
         // 3. Busca por nome.
-        val editionCodes = listOfNotNull(knowledge?.editionCode, target.printedCode).distinct()
-        for (name in target.names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
-            attempts += "nome:$name"
-            val results = gateway.searchByName(name)
-                ?: return PriceResolution.Failed("falha na busca por nome", attempts)
-            val pick = MypCardCodes.pickFromSearch(
-                results = results,
-                localId = target.localId,
-                printedTotal = target.printedTotal,
-                editionCodes = editionCodes,
-                learnedPrefix = knowledge?.format?.prefix,
-            )
-            if (pick != null) return found(target, pick, pick.editionCode ?: editionCode, "busca por nome", attempts)
+        suspend fun byName(): PriceResolution? {
+            val editionCodes = listOfNotNull(knowledge?.editionCode, target.printedCode).distinct()
+            for (name in target.names.map { it.trim() }.filter { it.isNotEmpty() }.distinct()) {
+                val results = gateway.searchByName(name)
+                if (results == null) {
+                    attempts += "nome:$name → falha"
+                    return PriceResolution.Failed("falha na busca por nome", attempts)
+                }
+                val pick = MypCardCodes.pickFromSearch(
+                    results = results,
+                    localId = target.localId,
+                    printedTotal = target.printedTotal,
+                    editionCodes = editionCodes,
+                    learnedPrefix = knowledge?.format?.prefix,
+                )
+                attempts += "nome:$name → ${results.size} resultado(s)" + (pick?.let { ", escolhida ${it.cardCode}" } ?: ", nenhuma igual")
+                if (pick != null) return found(target, pick, pick.editionCode ?: editionCode, "busca por nome", attempts)
+            }
+            return null
         }
 
         // 4. Variações do código.
-        val candidates = MypCardCodes.candidates(
-            localId = target.localId,
-            printedTotal = target.printedTotal,
-            editionCode = editionCode,
-            learned = knowledge?.format,
-            maxCandidates = maxCodeAttempts + tried.size,
-        ).filterNot { it in tried }.take(maxCodeAttempts)
-        for (code in candidates) {
-            attempts += code
-            when (val result = gateway.productByCode(code)) {
-                is MypLookup.Found -> return found(target, result.product, editionCode, "variação do código", attempts)
-                is MypLookup.Failed -> return PriceResolution.Failed(result.reason, attempts)
-                MypLookup.NotFound -> Unit
+        suspend fun byCodeVariants(): PriceResolution? {
+            val candidates = MypCardCodes.candidates(
+                localId = target.localId,
+                printedTotal = target.printedTotal,
+                editionCode = editionCode,
+                learned = knowledge?.format,
+                maxCandidates = maxCodeAttempts + tried.size,
+            ).filterNot { it in tried }.take(maxCodeAttempts)
+            for (code in candidates) {
+                tried += code
+                when (val result = gateway.productByCode(code)) {
+                    is MypLookup.Found -> {
+                        attempts += "$code → encontrada"
+                        return found(target, result.product, editionCode, "variação do código", attempts)
+                    }
+                    is MypLookup.Failed -> {
+                        attempts += "$code → falha (${result.reason})"
+                        return PriceResolution.Failed(result.reason, attempts)
+                    }
+                    MypLookup.NotFound -> attempts += "$code → não existe"
+                }
             }
+            return null
         }
+
+        // Coleções da PokéWallet (chinês) quase nunca aparecem na busca por nome (os nomes
+        // do MYP são em inglês/português e a busca devolve dezenas de impressões): o código
+        // montado com a sigla impressa (CSV9.5C → pokemon_csv95c_246/208) é tentado primeiro.
+        val result = if (CatalogSources.isPokeWallet(target.tcgdexId)) {
+            byCodeVariants() ?: byName()
+        } else {
+            byName() ?: byCodeVariants()
+        }
+        if (result != null) return result
 
         store.recordFailure(target.setId)
         return PriceResolution.NotFound(attempts)

@@ -148,7 +148,20 @@ class BatchScanWorker @AssistedInject constructor(
         val cardLanguageCode = if (stage.language != null) CatalogLanguages.skuCode(cardLanguage) else languageCode
         val cardLanguageName = if (stage.language != null) CatalogLanguages.displayName(cardLanguage) else languageName
         val identifiedId = stage.tcgdexId
-        val catalogCard = identifiedId?.let { upsertScannedCardUseCase.findCatalogCard(it, cardLanguage) }
+        var catalogCard = identifiedId?.let { upsertScannedCardUseCase.findCatalogCard(it, cardLanguage) }
+        // O rodapé lido completa o que o catálogo não tem (coleções da PokéWallet): o total impresso
+        // vai para a coleção (numeração "246/208" e código do MYP das próximas cartas) e a raridade
+        // impressa ("SAR") para a carta. Só quando o número lido é o da carta escolhida.
+        if (identifiedId != null && catalogCard != null && sameNumber(catalogCard.numero, stage.printedNumber)) {
+            val learnedTotal = stage.printedTotal?.trimStart('0')?.toIntOrNull()?.let { total ->
+                runCatching { upsertScannedCardUseCase.learnPrintedTotal(identifiedId, cardLanguage, total) }.getOrDefault(false)
+            } == true
+            val learnedRarity = stage.printedRarity?.let { rarity ->
+                runCatching { upsertScannedCardUseCase.learnRarity(identifiedId, cardLanguage, rarity) }.getOrDefault(false)
+            } == true
+            if (learnedTotal || learnedRarity) catalogCard = upsertScannedCardUseCase.findCatalogCard(identifiedId, cardLanguage)
+        }
+        val printedFullNumber = printedFullNumber(catalogCard?.numero, stage.printedNumber, stage.printedTotal)
         val autoApproved = identifiedId != null && stage.reviewStatus == ReviewStatus.AUTO_APPROVED
 
         // Só cartas aprovadas automaticamente usam o SKU determinístico (e somam estoque).
@@ -176,8 +189,8 @@ class BatchScanWorker @AssistedInject constructor(
                 sku = sku,
                 name = catalogCard?.nome ?: if (identifiedId == null) "Carta não identificada" else identifiedId,
                 expansion = catalogCard?.colecao,
-                cardNumber = catalogCard?.numero,
-                rarity = catalogCard?.raridade,
+                cardNumber = printedFullNumber,
+                rarity = catalogCard?.raridade ?: stage.printedRarity,
                 tcgdexImageUrl = catalogCard?.imagemUrl,
                 language = cardLanguageName,
                 languageCode = cardLanguageCode,

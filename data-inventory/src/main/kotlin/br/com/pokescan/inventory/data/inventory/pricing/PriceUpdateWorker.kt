@@ -14,6 +14,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
+import br.com.pokescan.inventory.core.datastore.SettingsDataStore
 import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
 import br.com.pokescan.inventory.data.inventory.work.BatchScanNotificationFactory
 import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
@@ -28,6 +29,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -45,10 +47,13 @@ class PriceUpdateWorker @AssistedInject constructor(
     private val repository: DefaultMarketPriceRepository,
     private val notificationFactory: BatchScanNotificationFactory,
     private val logger: AppLogger,
+    private val settingsDataStore: SettingsDataStore,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
         val force = inputData.getBoolean(KEY_FORCE, false)
+        // Validade dos preços escolhida em Ajustes (padrão: 24 h).
+        val maxAgeMs = settingsDataStore.priceMaxAgeHours.first() * HOUR_MS
         val done = mutableSetOf<Pair<String, String>>()
         var found = 0
         var notFound = 0
@@ -62,7 +67,7 @@ class PriceUpdateWorker @AssistedInject constructor(
             val pending = names.keys
                 .filterNot { it in done }
                 .filter { (id, lang) ->
-                    force || repository.needsUpdate(id, lang, MAX_AGE_MS) || repository.needsRarity(id)
+                    force || repository.needsUpdate(id, lang, maxAgeMs) || repository.needsRarity(id)
                 }
             if (pending.isEmpty()) break
             val total = done.size + pending.size
@@ -79,7 +84,7 @@ class PriceUpdateWorker @AssistedInject constructor(
                 done += key
                 try {
                     if (repository.needsRarity(id)) repository.ensureRarity(id, lang)
-                    if (force || repository.needsUpdate(id, lang, MAX_AGE_MS)) {
+                    if (force || repository.needsUpdate(id, lang, maxAgeMs)) {
                         when (repository.refresh(id, lang)?.status) {
                             MarketPriceStatus.FOUND -> found += 1
                             MarketPriceStatus.NOT_FOUND -> notFound += 1
@@ -122,7 +127,7 @@ class PriceUpdateWorker @AssistedInject constructor(
         const val PROGRESS_TOTAL = "total"
         const val PROGRESS_CURRENT = "current"
         const val UNIQUE_WORK = "market_price_update"
-        const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+        const val HOUR_MS = 60L * 60 * 1000
     }
 }
 

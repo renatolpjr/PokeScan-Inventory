@@ -37,6 +37,15 @@ interface InventoryRepository {
     suspend fun cardIdentity(tcgdexId: String, language: String): CardIdentity? = null
 
     /**
+     * Total impresso lido no rodapé de uma carta de coleção sem total no catálogo (PokéWallet):
+     * grava na coleção, para a numeração completa e o código do MYP. true se gravou.
+     */
+    suspend fun learnPrintedTotal(tcgdexId: String, language: String, printedTotal: Int): Boolean = false
+
+    /** Raridade impressa lida no rodapé, gravada no catálogo se ele não tiver. */
+    suspend fun learnRarity(tcgdexId: String, language: String, rarity: String): Boolean = false
+
+    /**
      * Atualiza o item. Se o novo SKU já existir em outro item do mesmo lote, os dois são
      * mesclados (estoque somado) em vez de violar o índice único `(batchId, sku)`.
      * Retorna o id do item que permanece.
@@ -57,6 +66,12 @@ class UpsertScannedCardUseCase @Inject constructor(
     suspend fun saveCandidates(batchId: String, sku: String, candidateIds: List<String>) {
         repository.saveRecognitionCandidates(batchId, sku, candidateIds)
     }
+
+    suspend fun learnPrintedTotal(tcgdexId: String, language: String, printedTotal: Int): Boolean =
+        repository.learnPrintedTotal(tcgdexId, language, printedTotal)
+
+    suspend fun learnRarity(tcgdexId: String, language: String, rarity: String): Boolean =
+        repository.learnRarity(tcgdexId, language, rarity)
 
     suspend fun findCatalogCard(tcgdexId: String, language: String): ReviewCandidateOption? =
         repository.findCatalogCard(tcgdexId, language)

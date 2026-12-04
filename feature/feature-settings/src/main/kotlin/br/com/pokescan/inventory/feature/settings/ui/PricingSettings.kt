@@ -80,6 +80,13 @@ class PricingSettingsViewModel @Inject constructor(
     fun escolherPrecoNoCsv(campo: MarketPriceField) {
         viewModelScope.launch { settingsRepository.setCsvMarketPrice(campo) }
     }
+
+    val validadeHoras = settingsRepository.observePriceMaxAgeHours()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 24)
+
+    fun escolherValidade(horas: Int) {
+        viewModelScope.launch { settingsRepository.setPriceMaxAgeHours(horas) }
+    }
 }
 
 @Composable
@@ -91,6 +98,8 @@ internal fun PricingSection(
     onRemoverToken: () -> Unit,
     onAtualizarTodos: () -> Unit,
     onEscolherPrecoNoCsv: (MarketPriceField) -> Unit,
+    validadeHoras: Int = 24,
+    onEscolherValidade: (Int) -> Unit = {},
 ) {
     // remember (não rememberSaveable): o token não deve ir para o estado salvo da Activity.
     var token by remember { mutableStateOf("") }
@@ -99,7 +108,8 @@ internal fun PricingSection(
         Text("Preços (MYP Cards)", style = MaterialTheme.typography.titleMedium)
         Text(
             "Mínimo, médio e máximo em reais, buscados no MYP Cards para cada carta identificada. " +
-                "Cartas novas são consultadas automaticamente depois do reconhecimento; os preços valem por 7 dias.",
+                "Cartas novas são consultadas automaticamente depois do reconhecimento; depois da validade " +
+                "escolhida abaixo, a próxima atualização busca de novo.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Button(
@@ -132,6 +142,19 @@ internal fun PricingSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RadioButton(selected = precoNoCsv == campo, onClick = null)
+                Text(rotulo, modifier = Modifier.padding(start = 8.dp))
+            }
+        }
+
+        Text("Validade dos preços", style = MaterialTheme.typography.titleSmall)
+        listOf(12 to "12 horas", 24 to "24 horas", 168 to "7 dias").forEach { (horas, rotulo) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = validadeHoras == horas, role = Role.RadioButton) { onEscolherValidade(horas) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = validadeHoras == horas, onClick = null)
                 Text(rotulo, modifier = Modifier.padding(start = 8.dp))
             }
         }

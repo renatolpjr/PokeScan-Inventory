@@ -6,11 +6,12 @@ import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.database.dao.MarketPriceDao
 import br.com.pokescan.inventory.core.database.dao.ScannedCardItemDao
 import br.com.pokescan.inventory.core.datastore.SettingsDataStore
-import br.com.pokescan.inventory.core.network.TcgdexApi
+import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRepository
 import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
 import br.com.pokescan.inventory.core.network.MypCardsApi
 import br.com.pokescan.inventory.core.network.NetworkFactory
 import br.com.pokescan.inventory.core.security.KeystoreCryptoManager
+import br.com.pokescan.inventory.data.inventory.logging.HttpCallRecorder
 import br.com.pokescan.inventory.core.security.SecretStore
 import br.com.pokescan.inventory.core.security.SharedPreferencesSecureStorage
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceRepository
@@ -75,8 +76,15 @@ object PricingModule {
 
     @Provides
     @Singleton
-    fun provideMypCardsApi(client: OkHttpClient, tokens: SecretStoreMypCardsTokenRepository): MypCardsApi =
-        NetworkFactory.createMypCardsApi(client, tokenProvider = tokens::current)
+    fun provideMypCardsApi(
+        client: OkHttpClient,
+        tokens: SecretStoreMypCardsTokenRepository,
+        recorder: HttpCallRecorder,
+    ): MypCardsApi = NetworkFactory.createMypCardsApi(
+        client,
+        tokenProvider = tokens::current,
+        callLog = recorder.interceptor(HttpCallRecorder.MYP),
+    )
 
     @Provides
     @Singleton
@@ -86,7 +94,7 @@ object PricingModule {
         catalogDao: CatalogDao,
         itemDao: ScannedCardItemDao,
         api: MypCardsApi,
-        tcgdexApi: TcgdexApi,
+        cardDataRepository: CardDataRepository,
         settingsDataStore: SettingsDataStore,
         logger: AppLogger,
         tokens: SecretStoreMypCardsTokenRepository,
@@ -97,7 +105,7 @@ object PricingModule {
         catalogDao = catalogDao,
         itemDao = itemDao,
         gateway = RetrofitMypCardsGateway(api, MypRateLimiter(hasToken = { tokens.current() != null })),
-        tcgdexApi = tcgdexApi,
+        cardDataRepository = cardDataRepository,
         settingsDataStore = settingsDataStore,
         logger = logger,
         clock = clock,

@@ -111,4 +111,23 @@ class MypCardCodesTest {
         prices = emptyList(),
         link = null,
     )
+
+    @Test
+    fun `sigla com ponto vira a do MYP sem ponto e o total impresso entra no codigo`() {
+        assertThat(MypCardCodes.normalizeEdition("CSV9.5C")).isEqualTo("CSV95C")
+        assertThat(MypCardCodes.defaultPrefix("CSV9.5C")).isEqualTo("pokemon_csv95c_")
+        val eevee = MypCardCodes.candidates("246", 208, "CSV9.5C", null, maxCandidates = 20)
+        assertThat(eevee.first()).isEqualTo("pokemon_csv95c_246/208")
+        assertThat(eevee).contains("pokemon_csv9.5c_246/208")
+        assertThat(MypCardCodes.candidates("36", 103, "30THC", null, maxCandidates = 20))
+            .contains("pokemon_30thc_036/103")
+    }
+
+    @Test
+    fun `busca por nome reconhece a edicao CSV95C pela sigla impressa com ponto`() {
+        val eevee = MypProduct(1, "pokemon_csv95c_246/208", "CSV95C", null, null, emptyList(), null)
+        val outra = MypProduct(2, "pokemon_sv8a_246/187", "SV8A", null, null, emptyList(), null)
+        val pick = MypCardCodes.pickFromSearch(listOf(outra, eevee), "246", null, listOf("CSV9.5C"), null)
+        assertThat(pick).isEqualTo(eevee)
+    }
 }

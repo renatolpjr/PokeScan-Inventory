@@ -21,7 +21,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import br.com.pokescan.inventory.core.model.RecognitionSettings
+import kotlin.math.roundToInt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +53,8 @@ import kotlinx.coroutines.launch
 data class SettingsUiState(
     val fallbackAtivo: Boolean = false,
     val consentimentoAtivo: Boolean = false,
+    /** Confiança mínima (%) para aprovar sozinha; abaixo vai para revisão. */
+    val limiteAprovacao: Int = RecognitionSettings.DEFAULT_AUTO_APPROVE_THRESHOLD,
     val exportando: Boolean = false,
     val apiKeyConfigurada: Boolean = false,
 )
@@ -80,6 +85,7 @@ class SettingsViewModel @Inject constructor(
                     it.copy(
                         fallbackAtivo = settings.lowConfidenceFallbackEnabled,
                         consentimentoAtivo = settings.lowConfidenceFallbackConsent,
+                        limiteAprovacao = settings.autoApproveThreshold,
                     )
                 }
             }
@@ -107,6 +113,18 @@ class SettingsViewModel @Inject constructor(
             val consentimento = if (ativo) _uiState.value.consentimentoAtivo else false
             updateRecognitionSettingsUseCase.execute(enableFallback = ativo, enableConsent = consentimento)
             if (!ativo) _eventos.emit("Fallback desligado. Consentimento foi desativado automaticamente.")
+        }
+    }
+
+    /** Enquanto arrasta: só a tela. */
+    fun moverLimite(valor: Int) = _uiState.update { it.copy(limiteAprovacao = RecognitionSettings.clampThreshold(valor)) }
+
+    /** Ao soltar: grava (vale para as próximas fotos e reprocessamentos). */
+    fun salvarLimite() {
+        val valor = _uiState.value.limiteAprovacao
+        viewModelScope.launch {
+            updateRecognitionSettingsUseCase.setAutoApproveThreshold(valor)
+            _eventos.emit("Aprovação automática a partir de $valor%. Abaixo disso a carta vai para revisão.")
         }
     }
 
@@ -152,6 +170,7 @@ fun SettingsRoute(
     val tokenConfigurado by pricingViewModel.tokenConfigurado.collectAsStateWithLifecycle()
     val atualizacao by pricingViewModel.atualizacao.collectAsStateWithLifecycle()
     val precoNoCsv by pricingViewModel.precoNoCsv.collectAsStateWithLifecycle()
+    val validadePrecos by pricingViewModel.validadeHoras.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     // O usuário escolhe onde salvar (Downloads, Drive...): filesDir não é acessível a ele.
     val exportLauncher = rememberLauncherForActivityResult(
@@ -174,6 +193,29 @@ fun SettingsRoute(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Reconhecimento", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Aprovar sozinha a partir de ${state.limiteAprovacao}% de confiança",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Slider(
+                        value = state.limiteAprovacao.toFloat(),
+                        onValueChange = { viewModel.moverLimite((it / 5).roundToInt() * 5) },
+                        onValueChangeFinished = viewModel::salvarLimite,
+                        valueRange = RecognitionSettings.MIN_AUTO_APPROVE_THRESHOLD.toFloat()..
+                            RecognitionSettings.MAX_AUTO_APPROVE_THRESHOLD.toFloat(),
+                        steps = (RecognitionSettings.MAX_AUTO_APPROVE_THRESHOLD - RecognitionSettings.MIN_AUTO_APPROVE_THRESHOLD) / 5 - 1,
+                    )
+                    Text(
+                        "Abaixo disso a carta vai para revisão. Cartas reconhecidas só pelo número " +
+                            "(sem sigla nem nome confirmando) sempre vão para revisão.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Privacidade e LGPD", style = MaterialTheme.typography.titleMedium)
@@ -213,7 +255,13 @@ fun SettingsRoute(
                     onRemoverToken = pricingViewModel::removerToken,
                     onAtualizarTodos = pricingViewModel::atualizarTodos,
                     onEscolherPrecoNoCsv = pricingViewModel::escolherPrecoNoCsv,
+                    validadeHoras = validadePrecos,
+                    onEscolherValidade = pricingViewModel::escolherValidade,
                 )
+            }
+
+            Card(modifier = Modifier.fillMaxWidth()) {
+                CardDataSourcesSection(onMensagem = { msg -> snackbar.showSnackbar(msg) })
             }
 
             Card(modifier = Modifier.fillMaxWidth()) {

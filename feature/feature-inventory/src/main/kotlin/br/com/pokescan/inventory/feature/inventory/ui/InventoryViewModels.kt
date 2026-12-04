@@ -7,9 +7,13 @@ import br.com.pokescan.inventory.core.model.CardVersion
 import br.com.pokescan.inventory.core.model.Condition
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
+import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
 import br.com.pokescan.inventory.domain.inventory.ConfirmItemWithCandidateUseCase
 import br.com.pokescan.inventory.domain.inventory.DeleteInventoryItemUseCase
 import br.com.pokescan.inventory.domain.inventory.GetCardIdentityUseCase
+import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
+import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRepository
+import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRequest
 import br.com.pokescan.inventory.domain.inventory.GetInventoryItemByIdUseCase
 import br.com.pokescan.inventory.domain.inventory.InventoryBulkActionsUseCase
 import br.com.pokescan.inventory.domain.inventory.ListReviewCandidatesUseCase
@@ -204,159 +208,6 @@ private fun normalizeForSearch(value: String): String =
         .replace("\\p{Mn}+".toRegex(), "")
 
 @HiltViewModel
-class CardDetailViewModel @Inject constructor(
-    private val getInventoryItemByIdUseCase: GetInventoryItemByIdUseCase,
-    private val updateInventoryItemUseCase: UpdateInventoryItemUseCase,
-    private val markItemReviewedUseCase: MarkItemReviewedUseCase,
-    private val deleteInventoryItemUseCase: DeleteInventoryItemUseCase,
-    private val getCardIdentityUseCase: GetCardIdentityUseCase,
-    savedStateHandle: SavedStateHandle,
-) : ViewModel() {
-
-    private val itemId: String = checkNotNull(savedStateHandle["itemId"])
-    private var itemOriginal: ScannedCardItem? = null
-
-    private val _uiState = MutableStateFlow(CardDetailUiState())
-    val uiState = _uiState.asStateFlow()
-
-    private val _eventos = MutableSharedFlow<String>()
-    val eventos = _eventos.asSharedFlow()
-
-    init {
-        carregar()
-    }
-
-    fun atualizarNome(valor: String) = _uiState.update { it.copy(nome = valor, podeSalvar = true) }
-    fun atualizarColecao(valor: String) = _uiState.update { it.copy(colecao = valor, podeSalvar = true) }
-    fun atualizarNumero(valor: String) = _uiState.update { it.copy(numero = valor, podeSalvar = true) }
-    fun atualizarRaridade(valor: String) = _uiState.update { it.copy(raridade = valor, podeSalvar = true) }
-    fun atualizarIdioma(valor: String) = _uiState.update { it.copy(idioma = valor, podeSalvar = true) }
-    fun atualizarCondicao(valor: String) = _uiState.update { it.copy(condicao = valor, podeSalvar = true) }
-    fun atualizarQuantidade(valor: String) = _uiState.update { it.copy(quantidade = valor, podeSalvar = true) }
-    fun atualizarSku(valor: String) = _uiState.update { it.copy(sku = valor, podeSalvar = true) }
-    fun atualizarPreco(valor: String) = _uiState.update { it.copy(preco = valor, precoDoMercado = false, podeSalvar = true) }
-
-    /**
-     * O botão "Atualizar preço" já gravou o preço de mercado no item: relê o item e mostra o novo
-     * preço (e a raridade, se veio junto) sem descartar outras edições ainda não salvas.
-     */
-    fun aplicarPrecoDeMercado() {
-        viewModelScope.launch {
-            val salvo = getInventoryItemByIdUseCase.execute(itemId) ?: return@launch
-            val original = itemOriginal ?: return@launch
-            itemOriginal = original.copy(
-                price = salvo.price,
-                priceFromMarket = salvo.priceFromMarket,
-                rarity = original.rarity ?: salvo.rarity,
-            )
-            _uiState.update {
-                it.copy(
-                    preco = salvo.price?.let(::formatarPrecoCampo).orEmpty(),
-                    precoDoMercado = salvo.priceFromMarket,
-                    raridade = it.raridade.ifBlank { salvo.rarity.orEmpty() },
-                )
-            }
-            salvo.price?.let { _eventos.emit("Preço de venda atualizado: ${formatarReais(it)}") }
-        }
-    }
-
-    fun salvarEdicao() {
-        val original = itemOriginal ?: return
-        viewModelScope.launch {
-            val estado = _uiState.value
-            val quantidade = estado.quantidade.toIntOrNull()?.coerceAtLeast(1) ?: 1
-            val preco = parsePreco(estado.preco)
-            if (estado.preco.isNotBlank() && preco == null) {
-                _eventos.emit("Preço inválido: use o formato 12,50 ou 1.234,56")
-                return@launch
-            }
-            val skuEditado = original.skuManuallyEdited || estado.sku.trim() != original.sku
-
-            val atualizado = original.copy(
-                name = estado.nome,
-                expansion = estado.colecao.ifBlank { null },
-                cardNumber = estado.numero.ifBlank { null },
-                rarity = estado.raridade.ifBlank { null },
-                language = estado.idioma,
-                condition = runCatching { Condition.valueOf(estado.condicao) }.getOrDefault(Condition.NM),
-                stock = quantidade,
-                sku = estado.sku.trim(),
-                skuManuallyEdited = skuEditado,
-                price = preco,
-                // Preço digitado à mão deixa de acompanhar o MYP Cards.
-                priceFromMarket = original.priceFromMarket && preco == original.price,
-            )
-            val resultado = runCatching { updateInventoryItemUseCase.execute(atualizado) }
-            resultado.onSuccess { idFinal ->
-                if (idFinal != original.id) {
-                    // SKU igual a outro item do lote: o estoque foi somado nele e este item deixou de existir.
-                    _eventos.emit(MENSAGEM_MESCLADA)
-                    return@launch
-                }
-                itemOriginal = atualizado
-                _uiState.update { it.copy(podeSalvar = false) }
-                _eventos.emit("Alterações salvas com sucesso")
-            }.onFailure { erro ->
-                if (erro is kotlinx.coroutines.CancellationException) throw erro
-                _eventos.emit("Não foi possível salvar: ${erro.message ?: "erro desconhecido"}")
-            }
-        }
-    }
-
-    fun marcarRevisado() {
-        viewModelScope.launch {
-            markItemReviewedUseCase.execute(itemId)
-            _uiState.update { it.copy(reviewStatus = ReviewStatus.CONFIRMED, sugestao = null) }
-            _eventos.emit("Carta marcada como revisada")
-        }
-    }
-
-    fun excluirCarta() {
-        viewModelScope.launch {
-            deleteInventoryItemUseCase.execute(itemId)
-            _eventos.emit(MENSAGEM_EXCLUIDA)
-        }
-    }
-
-    private fun carregar() {
-        viewModelScope.launch {
-            val item = getInventoryItemByIdUseCase.execute(itemId)
-            if (item == null) {
-                _eventos.emit("Carta não encontrada")
-                _uiState.update { it.copy(carregando = false) }
-                return@launch
-            }
-            itemOriginal = item
-            _uiState.update {
-                it.copy(
-                    carregando = false,
-                    itemId = item.id,
-                    imagemUri = item.localPhotoUri ?: item.tcgdexImageUrl,
-                    nome = item.name,
-                    colecao = item.expansion.orEmpty(),
-                    numero = item.cardNumber.orEmpty(),
-                    raridade = item.rarity.orEmpty(),
-                    idioma = item.language,
-                    condicao = item.condition.name,
-                    quantidade = item.stock.toString(),
-                    sku = item.sku,
-                    preco = item.price?.let(::formatarPrecoCampo).orEmpty(),
-                    precoDoMercado = item.priceFromMarket,
-                    confianca = item.confidenceScore,
-                    reviewStatus = item.reviewStatus,
-                    sugestao = item.recognitionIssue
-                        ?.takeIf { item.reviewStatus != ReviewStatus.CONFIRMED }
-                        ?.let(RecognitionAdvice::para),
-                    podeExcluir = true,
-                )
-            }
-            val identidade = runCatching { getCardIdentityUseCase.execute(item) }.getOrNull()
-            _uiState.update { it.copy(identidade = identidade) }
-        }
-    }
-}
-
-@HiltViewModel
 class QuickReviewViewModel @Inject constructor(
     private val observePendingReviewItemsUseCase: ObservePendingReviewItemsUseCase,
     private val listReviewCandidatesUseCase: ListReviewCandidatesUseCase,
@@ -364,6 +215,8 @@ class QuickReviewViewModel @Inject constructor(
     private val markItemReviewedUseCase: MarkItemReviewedUseCase,
     private val updateInventoryItemUseCase: UpdateInventoryItemUseCase,
     private val deleteInventoryItemUseCase: DeleteInventoryItemUseCase,
+    private val bulkActions: InventoryBulkActionsUseCase? = null,
+    private val observeInventoryItemsUseCase: ObserveInventoryItemsUseCase? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(QuickReviewUiState())
@@ -450,6 +303,37 @@ class QuickReviewViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Reprocessa a foto da carta atual (mesmo fluxo do Inventário): sai da fila desta revisão e,
+     * quando o reconhecimento termina, o resultado aparece num snackbar. Se voltar para revisão,
+     * entra de novo na fila.
+     */
+    fun reprocessarAtual() {
+        val item = itemAtual() ?: return
+        val acoes = bulkActions ?: return
+        val foto = item.localPhotoUri
+        viewModelScope.launch {
+            if (foto.isNullOrBlank()) {
+                _eventos.emit("Esta carta não tem foto para reprocessar.")
+                return@launch
+            }
+            val desde = System.currentTimeMillis() - 2_000L
+            val enviados = runCatching { acoes.reprocess(listOf(item.id)) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrDefault(0)
+            if (enviados == 0) {
+                _eventos.emit("Não foi possível reprocessar esta carta.")
+                return@launch
+            }
+            _uiState.update { it.copy(reprocessados = it.reprocessados + 1) }
+            _eventos.emit("Reprocessando a foto…")
+            avancar(item.id)
+            val observar = observeInventoryItemsUseCase ?: return@launch
+            val novo = aguardarReprocessamento(observar, foto, desde)
+            _eventos.emit(MENSAGEM_REPROCESSADA + descreverReprocessamento(novo))
+        }
+    }
+
     /** Carrossel: vai para o próximo item sem resolver o atual (ele continua na fila). */
     fun pular() {
         val pos = pendentes.indexOfFirst { it.id == itemAtualId }
@@ -494,7 +378,7 @@ class QuickReviewViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            val candidatos = listReviewCandidatesUseCase.execute(item.id).map {
+            val candidatos = listReviewCandidatesUseCase.execute(item.id, CatalogLanguages.catalogCode(item.languageCode)).map {
                 CandidatoRapidoUi(
                     tcgdexId = it.tcgdexId,
                     nome = it.nome,

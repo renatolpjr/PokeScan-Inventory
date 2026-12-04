@@ -10,6 +10,8 @@ data class RecognitionInput(
     val language: String = "pt",
     /** Catálogos disponíveis no aparelho: o idioma lido no rodapé só é usado se estiver aqui. */
     val availableLanguages: Set<String> = setOf("pt", "en", "ja", "zh-tw"),
+    /** Confiança mínima (%) para aprovar sozinha (Ajustes; padrão 60). */
+    val autoApproveThreshold: Int = 60,
 )
 
 /** Linha de texto do OCR com posição normalizada (0..1) na carta recortada. */
@@ -39,6 +41,10 @@ data class OcrFields(
     val ocrError: String? = null,
     /** Escrita detectada no texto: "ja" (kana) ou "zh" (só ideogramas); null = latina/indefinida. */
     val detectedScript: String? = null,
+    /** Texto bruto da faixa do rodapé (para o diagnóstico nos Registros). */
+    val footerText: String? = null,
+    /** Raridade impressa depois da numeração ("SAR", "RR", "C"...). */
+    val rarityCode: String? = null,
 ) {
     /**
      * Leitura sem nada que identifique a carta: nem rodapé, nem número, nem nome, ou quase

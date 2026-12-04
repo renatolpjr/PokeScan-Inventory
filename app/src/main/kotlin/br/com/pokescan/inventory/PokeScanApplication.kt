@@ -4,11 +4,17 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import br.com.pokescan.inventory.data.inventory.work.CatalogSyncScheduler
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import dagger.hilt.android.HiltAndroidApp
+import okhttp3.OkHttpClient
 import javax.inject.Inject
+import javax.inject.Named
 
 @HiltAndroidApp
-class PokeScanApplication : Application(), Configuration.Provider {
+class PokeScanApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
@@ -16,12 +22,22 @@ class PokeScanApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var catalogSyncScheduler: CatalogSyncScheduler
 
+    /** Põe a chave nas imagens da PokéWallet e passa esses downloads pela cota. */
+    @Inject
+    @Named("cardImages")
+    lateinit var cardImagesClient: OkHttpClient
+
     override fun onCreate() {
         super.onCreate()
         // Sem o catálogo local o reconhecimento não tem candidatos: baixa se estiver vazio e
         // aplica a sincronização semanal (configurável na aba Catálogo).
         catalogSyncScheduler.scheduleOnStartup()
     }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { cardImagesClient })) }
+            .build()
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()

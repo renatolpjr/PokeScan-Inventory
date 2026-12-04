@@ -22,4 +22,14 @@ data class CatalogSettings(
 data class RecognitionSettings(
     val lowConfidenceFallbackEnabled: Boolean = false,
     val lowConfidenceFallbackConsent: Boolean = false,
-)
+    /** Confiança mínima (%) para aprovar sozinha; abaixo dela a carta vai para revisão. */
+    val autoApproveThreshold: Int = DEFAULT_AUTO_APPROVE_THRESHOLD,
+) {
+    companion object {
+        const val DEFAULT_AUTO_APPROVE_THRESHOLD = 60
+        const val MIN_AUTO_APPROVE_THRESHOLD = 40
+        const val MAX_AUTO_APPROVE_THRESHOLD = 100
+
+        fun clampThreshold(value: Int): Int = value.coerceIn(MIN_AUTO_APPROVE_THRESHOLD, MAX_AUTO_APPROVE_THRESHOLD)
+    }
+}

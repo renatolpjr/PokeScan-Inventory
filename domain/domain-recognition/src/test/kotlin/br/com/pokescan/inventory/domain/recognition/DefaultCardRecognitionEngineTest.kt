@@ -48,7 +48,7 @@ class DefaultCardRecognitionEngineTest {
             fallbackConfigured = true,
         )
 
-        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b2"))
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b2", autoApproveThreshold = 85))
 
         assertThat(result.confidenceScore).isEqualTo(91)
         assertThat(result.reviewStatus).isEqualTo(ReviewStatus.AUTO_APPROVED)
@@ -69,7 +69,7 @@ class DefaultCardRecognitionEngineTest {
             fallbackConfigured = true,
         )
 
-        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b3"))
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b3", autoApproveThreshold = 85))
 
         assertThat(fallback.calls).isEqualTo(0)
         assertThat(result.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
@@ -228,6 +228,44 @@ class DefaultCardRecognitionEngineTest {
         assertThat(result.confidenceScore).isAtMost(60)
         assertThat(result.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
         assertThat(result.diagnosis?.issue).isEqualTo(RecognitionIssue.BAIXA_CONFIANCA)
+    }
+
+    @Test
+    fun `limite configurado decide a aprovacao automatica`() = runTest {
+        // Sigla + nome confirmam a carta, mas a foto não parece com a imagem: confiança média.
+        fun engine() = buildEngine(
+            ocrFields = OcrFields(setCode = "sv02", cardNumber = "001", cardName = "Bulbasaur"),
+            catalogCandidates = listOf(CatalogCardCandidate("sv02-001", "Bulbasaur", "001", "sv02", null, null)),
+            visualScores = mapOf("sv02-001" to -0.20f),
+        )
+        val com60 = engine().recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "t1", autoApproveThreshold = 60))
+        val com85 = engine().recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "t2", autoApproveThreshold = 85))
+
+        assertThat(com60.confidenceScore).isEqualTo(com85.confidenceScore)
+        assertThat(com60.confidenceScore).isIn(com.google.common.collect.Range.closedOpen(60, 85))
+        assertThat(com60.reviewStatus).isEqualTo(ReviewStatus.AUTO_APPROVED)
+        assertThat(com85.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
+    }
+
+    @Test
+    fun `padrao novo aprova a partir de 60 por cento`() = runTest {
+        assertThat(RecognitionInput(uri = "u", batchId = "b").autoApproveThreshold).isEqualTo(60)
+    }
+
+    @Test
+    fun `so o numero nao aprova nem com limite baixo`() = runTest {
+        for ((numero, total) in listOf("065" to null, "065" to "103")) {
+            val engine = buildEngine(
+                ocrFields = OcrFields(cardNumber = numero, cardTotal = total, charCount = 30),
+                catalogCandidates = listOf(
+                    CatalogCardCandidate("me06-065", "Liepard", "065", "me06", null, null, printedTotal = 103),
+                ),
+                visualScores = mapOf("me06-065" to 1.0f),
+            )
+            val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "t3", autoApproveThreshold = 40))
+            assertThat(result.confidenceScore).isAtLeast(40)
+            assertThat(result.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
+        }
     }
 
     @Test

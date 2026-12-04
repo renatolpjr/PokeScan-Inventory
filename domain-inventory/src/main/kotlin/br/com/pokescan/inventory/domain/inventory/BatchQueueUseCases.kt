@@ -121,6 +121,11 @@ data class StageRecognitionResult(
     val language: String? = null,
     /** Motivo quando não foi aprovada automaticamente (para sugerir o que fazer). */
     val diagnosis: RecognitionDiagnosis? = null,
+    /** Número e total lidos no rodapé ("246", "208"), como impressos. */
+    val printedNumber: String? = null,
+    val printedTotal: String? = null,
+    /** Raridade impressa no rodapé ("SAR"). */
+    val printedRarity: String? = null,
 )
 
 class NoOpRecognitionStage @Inject constructor() : RecognitionStage {

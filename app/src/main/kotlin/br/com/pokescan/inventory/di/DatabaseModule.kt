@@ -7,6 +7,7 @@ import br.com.pokescan.inventory.core.common.SystemClockProvider
 import br.com.pokescan.inventory.core.database.PokeScanDatabase
 import br.com.pokescan.inventory.core.database.dao.AppLogDao
 import br.com.pokescan.inventory.core.database.dao.BatchDao
+import br.com.pokescan.inventory.core.database.dao.CardDataDao
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.database.dao.MarketPriceDao
 import br.com.pokescan.inventory.core.database.dao.PrintedCodeMapDao
@@ -34,7 +35,12 @@ object DatabaseModule {
             "pokescan.db",
         )
             .addCallback(PokeScanDatabase.SeedPrintedCodesCallback(context))
-            .addMigrations(PokeScanDatabase.MIGRATION_1_2, PokeScanDatabase.MIGRATION_2_3, PokeScanDatabase.MIGRATION_3_4)
+            .addMigrations(
+                PokeScanDatabase.MIGRATION_1_2,
+                PokeScanDatabase.MIGRATION_2_3,
+                PokeScanDatabase.MIGRATION_3_4,
+                PokeScanDatabase.MIGRATION_4_5,
+            )
             .build()
     }
 
@@ -47,6 +53,7 @@ object DatabaseModule {
     @Provides fun provideScanQueueDao(db: PokeScanDatabase): ScanQueueDao = db.scanQueueDao()
     @Provides fun provideMarketPriceDao(db: PokeScanDatabase): MarketPriceDao = db.marketPriceDao()
     @Provides fun provideAppLogDao(db: PokeScanDatabase): AppLogDao = db.appLogDao()
+    @Provides fun provideCardDataDao(db: PokeScanDatabase): CardDataDao = db.cardDataDao()
 
     @Provides
     @Singleton

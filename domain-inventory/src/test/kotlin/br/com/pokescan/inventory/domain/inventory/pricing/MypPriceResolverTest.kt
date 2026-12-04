@@ -93,4 +93,22 @@ class MypPriceResolverTest {
         assertThat(result).isInstanceOf(PriceResolution.NotFound::class.java)
         assertThat(store.data["base5"]?.failures).isEqualTo(1)
     }
+
+    @Test
+    fun `colecao da PokeWallet tenta o codigo com a sigla sem ponto antes da busca por nome`() = runTest {
+        val eevee = product("pokemon_csv95c_246/208", "CSV95C")
+        val gateway = FakeGateway(byCode = mapOf(eevee.cardCode to eevee))
+        val store = MemoryStore()
+        val resolver = MypPriceResolver(gateway, store)
+
+        val result = resolver.resolve(
+            PriceTarget("pw-abc", "pw--243", "246", 208, "CSV9.5C", listOf("Eevee ex")),
+        )
+
+        assertThat((result as PriceResolution.Found).product.cardCode).isEqualTo("pokemon_csv95c_246/208")
+        assertThat(gateway.codeCalls.first()).isEqualTo("pokemon_csv95c_246/208")
+        assertThat(gateway.nameCalls).isEmpty()
+        assertThat(result.attempts.single()).contains("encontrada")
+        assertThat(store.data["pw--243"]?.format?.prefix).isEqualTo("pokemon_csv95c_")
+    }
 }

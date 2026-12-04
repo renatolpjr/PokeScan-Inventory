@@ -32,7 +32,18 @@ object MypCardCodes {
      * como `BRS:TG` usam a coleção principal (`pokemon_brs_`), como no MYP.
      */
     fun defaultPrefix(editionCode: String): String =
+        "${GAME}_${normalizeEdition(editionCode).lowercase()}_"
+
+    /** Prefixo com a sigla como impressa (com ponto), tentado depois do normal. */
+    private fun rawPrefix(editionCode: String): String =
         "${GAME}_${editionCode.trim().substringBefore(':').lowercase()}_"
+
+    /**
+     * Sigla como o MYP usa: sem ponto, espaço nem hífen ("CSV9.5C" → "CSV95C", como em
+     * `pokemon_csv95c_246/208`), sem a subcoleção da TCGdex ("BRS:TG" → "BRS").
+     */
+    fun normalizeEdition(editionCode: String): String =
+        editionCode.trim().substringBefore(':').uppercase().replace(".", "").replace(" ", "").replace("-", "")
 
     /** Número sem zeros à esquerda e em maiúsculas (`041` → `41`, `tg05` → `TG05`, `000` → `0`). */
     fun normalizeNumber(raw: String): String {
@@ -125,6 +136,7 @@ object MypCardCodes {
         val prefixes = buildList {
             if (editionCode != null) add(defaultPrefix(editionCode))
             if (learned != null && learned.prefix !in this) add(learned.prefix)
+            if (editionCode != null && rawPrefix(editionCode) !in this) add(rawPrefix(editionCode))
         }
         for (prefix in prefixes) {
             val padded = if (numeric) bare.padStart(3, '0') else bare
@@ -173,9 +185,9 @@ object MypCardCodes {
             sameNumber.filter { prefixOf(it.cardCode) == prefix }.singleOrNull()?.let { return it }
         }
 
-        val codes = editionCodes.map { it.uppercase() }.toSet()
+        val codes = editionCodes.map(::normalizeEdition).toSet()
         val byEdition = sameNumber.filter { product ->
-            product.editionCode?.uppercase() in codes ||
+            product.editionCode?.let(::normalizeEdition) in codes ||
                 codes.any { prefixOf(product.cardCode) == defaultPrefix(it) }
         }
         if (byEdition.size == 1) return byEdition.single()

@@ -17,7 +17,12 @@ import androidx.work.workDataOf
 import br.com.pokescan.inventory.core.database.dao.CatalogDao
 import br.com.pokescan.inventory.core.datastore.SettingsDataStore
 import br.com.pokescan.inventory.data.catalog.CatalogSyncManager
+import br.com.pokescan.inventory.data.inventory.catalog.PokeWalletCatalogSync
+import br.com.pokescan.inventory.data.inventory.catalog.PokeWalletQuotaException
+import br.com.pokescan.inventory.data.inventory.catalog.PokeWalletSyncResult
 import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
+import br.com.pokescan.inventory.domain.inventory.CatalogSource
+import br.com.pokescan.inventory.domain.inventory.CatalogSources
 import br.com.pokescan.inventory.domain.inventory.logging.AppLogger
 import br.com.pokescan.inventory.domain.inventory.logging.LogLevel
 import br.com.pokescan.inventory.domain.inventory.logging.LogType
@@ -46,12 +51,19 @@ class CatalogSyncWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted workerParams: WorkerParameters,
     private val catalogSyncManager: CatalogSyncManager,
+    private val pokeWalletSync: PokeWalletCatalogSync,
+    private val settingsDataStore: SettingsDataStore,
+    private val scheduler: CatalogSyncScheduler,
     private val logger: AppLogger,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
         val language = inputData.getString(KEY_LANGUAGE)
         val setId = inputData.getString(KEY_SET_ID)
+
+        if (language != null && setId != null && CatalogSources.isPokeWallet(setId)) {
+            return syncPokeWalletSet(language, setId)
+        }
 
         if (language != null && setId != null) {
             publish(language, setId, done = 0, total = 1, current = setId)
@@ -71,6 +83,10 @@ class CatalogSyncWorker @AssistedInject constructor(
 
         var failures = 0
         for (lang in language?.let(::listOf) ?: CatalogLanguages.PRIMARY_CATALOGS) {
+            if (sourceOf(lang) == CatalogSource.POKEWALLET) {
+                if (!syncPokeWalletLanguage(lang)) failures += 1
+                continue
+            }
             try {
                 val langFailures = catalogSyncManager.sync(lang) { done, total, current ->
                     publish(lang, null, done, total, current)
@@ -93,7 +109,74 @@ class CatalogSyncWorker @AssistedInject constructor(
         return if (failures == 0) Result.success() else retryOrFail()
     }
 
-    private fun retryOrFail(): Result = if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+    private suspend fun sourceOf(language: String): CatalogSource {
+        val chosen = CatalogSource.fromName(settingsDataStore.catalogSource(language).first())
+        return if (chosen == CatalogSource.POKEWALLET && CatalogSources.supportsPokeWallet(language)) chosen else CatalogSource.TCGDEX
+    }
+
+    /** Catálogo de um idioma pela PokéWallet. Devolve false se falhou (cota esgotada não é falha: agenda a retomada). */
+    private suspend fun syncPokeWalletLanguage(lang: String): Boolean {
+        val subject = "Catálogo $lang (PokéWallet)"
+        return try {
+            when (val result = pokeWalletSync.sync(lang) { done, total, current -> publish(lang, null, done, total, current) }) {
+                is PokeWalletSyncResult.Done -> {
+                    logger.log(
+                        if (result.failures == 0) LogLevel.INFO else LogLevel.AVISO,
+                        LogType.CATALOGO,
+                        subject,
+                        "Sincronizado: ${result.sets} coleção(ões) baixada(s), ${result.cards} cartas" +
+                            if (result.failures > 0) ", ${result.failures} com falha" else "",
+                    )
+                    result.failures == 0
+                }
+                is PokeWalletSyncResult.Paused -> {
+                    scheduler.resumePokeWallet(lang, null, result.resumeAt)
+                    logger.log(
+                        LogLevel.AVISO,
+                        LogType.CATALOGO,
+                        subject,
+                        "Pausado em ${result.setsDone}/${result.setsTotal} coleções: ${result.reason}. Retoma às ${formatTime(result.resumeAt)}",
+                    )
+                    true
+                }
+                PokeWalletSyncResult.NotConfigured -> {
+                    logger.log(LogLevel.ERRO, LogType.CATALOGO, subject, "Sem chave da PokéWallet: configure em Ajustes → Fontes de dados")
+                    true
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Falha no catálogo PokéWallet '$lang': ${e.javaClass.simpleName}")
+            logger.log(LogLevel.ERRO, LogType.CATALOGO, subject, "Falha ao sincronizar: ${e.javaClass.simpleName}", e.message)
+            false
+        }
+    }
+
+    private suspend fun syncPokeWalletSet(language: String, setId: String): Result {
+        publish(language, setId, done = 0, total = 1, current = setId)
+        val subject = "$language/$setId (PokéWallet)"
+        return try {
+            val cards = pokeWalletSync.syncSet(language, setId)
+            publish(language, setId, done = 1, total = 1, current = null)
+            logger.log(LogLevel.INFO, LogType.CATALOGO, subject, "Coleção sincronizada: $cards cartas")
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: PokeWalletQuotaException) {
+            scheduler.resumePokeWallet(language, setId, e.resumeAt)
+            logger.log(LogLevel.AVISO, LogType.CATALOGO, subject, "Cota da PokéWallet esgotada. Retoma às ${formatTime(e.resumeAt)}", e.message)
+            Result.success()
+        } catch (e: Exception) {
+            logger.log(LogLevel.ERRO, LogType.CATALOGO, subject, "Falha ao sincronizar a coleção: ${e.javaClass.simpleName}", e.message)
+            retryOrFail()
+        }
+    }
+
+    private fun formatTime(millis: Long): String =
+        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(millis))
+
+    private fun retryOrFail(): Result =if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
 
     private suspend fun publish(language: String, setId: String?, done: Int, total: Int, current: String?) {
         setProgress(
@@ -111,6 +194,7 @@ class CatalogSyncWorker @AssistedInject constructor(
         private const val TAG = "CatalogSyncWorker"
         private const val MAX_ATTEMPTS = 3
         const val WORK_TAG = "catalog_sync"
+        const val RESUME_TAG = "catalog_sync_resume"
         const val KEY_LANGUAGE = "language"
         const val KEY_SET_ID = "set_id"
         const val PROGRESS_DONE = "done"
@@ -151,6 +235,30 @@ class CatalogSyncScheduler @Inject constructor(
         workDataOf(CatalogSyncWorker.KEY_LANGUAGE to language, CatalogSyncWorker.KEY_SET_ID to setId),
     )
 
+    /**
+     * Retomada da sincronização pela PokéWallet quando a cota liberar ([resumeAt], epoch ms).
+     * Substitui uma retomada já agendada para o mesmo idioma/coleção.
+     */
+    fun resumePokeWallet(language: String, setId: String?, resumeAt: Long) {
+        val delayMs = (resumeAt - System.currentTimeMillis()).coerceAtLeast(MIN_RESUME_DELAY_MS) + RESUME_MARGIN_MS
+        val input = if (setId == null) {
+            workDataOf(CatalogSyncWorker.KEY_LANGUAGE to language)
+        } else {
+            workDataOf(CatalogSyncWorker.KEY_LANGUAGE to language, CatalogSyncWorker.KEY_SET_ID to setId)
+        }
+        workManager.enqueueUniqueWork(
+            "$PW_RESUME_PREFIX$language:${setId.orEmpty()}",
+            ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<CatalogSyncWorker>()
+                .setInputData(input)
+                .setConstraints(constraints)
+                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                .addTag(CatalogSyncWorker.WORK_TAG)
+                .addTag(CatalogSyncWorker.RESUME_TAG)
+                .build(),
+        )
+    }
+
     fun applyAutoSync(enabled: Boolean) {
         if (enabled) {
             workManager.enqueueUniquePeriodicWork(
@@ -185,5 +293,8 @@ class CatalogSyncScheduler @Inject constructor(
         const val LANGUAGE_WORK_PREFIX = "catalog_sync_lang:"
         const val SET_WORK_PREFIX = "catalog_sync_set:"
         const val PERIODIC_WORK = "catalog_sync_weekly"
+        const val PW_RESUME_PREFIX = "catalog_sync_pw_resume:"
+        const val MIN_RESUME_DELAY_MS = 60_000L
+        const val RESUME_MARGIN_MS = 30_000L
     }
 }

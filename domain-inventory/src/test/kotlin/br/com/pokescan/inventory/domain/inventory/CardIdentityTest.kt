@@ -26,4 +26,11 @@ class CardIdentityTest {
             .isEqualTo("CRI 041/086 · Caos Ascendente")
         assertThat(CardIdentity("Caos Ascendente", null, null).summary).isEqualTo("Caos Ascendente")
     }
+
+    @Test
+    fun `PokeWallet completa os zeros do numero pela largura do total`() {
+        assertThat(CardIdentity.fullNumber("36", 103, padNumberToTotal = true)).isEqualTo("036/103")
+        assertThat(CardIdentity.fullNumber("246", 208, padNumberToTotal = true)).isEqualTo("246/208")
+        assertThat(CardIdentity.fullNumber("36", 103)).isEqualTo("36/103")
+    }
 }

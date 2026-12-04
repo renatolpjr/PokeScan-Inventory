@@ -1,7 +1,7 @@
 package br.com.pokescan.inventory.feature.settings.ui
 
 import android.content.Intent
-import androidx.compose.animation.animateContentSize
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
@@ -36,6 +37,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -51,7 +55,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -171,6 +177,7 @@ fun LogsRoute(
     val context = LocalContext.current
     var confirmarApagar by remember { mutableStateOf(false) }
     var escolherDatas by remember { mutableStateOf(false) }
+    var aberto by rememberSaveable { mutableStateOf<Long?>(null) }
 
     Scaffold(
         topBar = {
@@ -246,7 +253,7 @@ fun LogsRoute(
                         )
                     }
                 }
-                item(key = entrada.id) { LinhaRegistro(entrada, onBuscar = viewModel::pesquisar) }
+                item(key = entrada.id) { LinhaRegistro(entrada, onAbrir = { aberto = entrada.id }) }
             }
         }
     }
@@ -263,6 +270,17 @@ fun LogsRoute(
                 }) { Text("Apagar") }
             },
             dismissButton = { TextButton(onClick = { confirmarApagar = false }) { Text("Cancelar") } },
+        )
+    }
+
+    aberto?.let { id -> registros.firstOrNull { it.id == id } }?.let { entrada ->
+        DetalheRegistroSheet(
+            entrada = entrada,
+            onFechar = { aberto = null },
+            onBuscar = { termo ->
+                aberto = null
+                viewModel.pesquisar(termo)
+            },
         )
     }
 
@@ -378,13 +396,11 @@ private fun Filtros(
 }
 
 @Composable
-private fun LinhaRegistro(entrada: AppLogEntry, onBuscar: (String) -> Unit) {
-    var aberto by rememberSaveable(entrada.id) { mutableStateOf(false) }
+private fun LinhaRegistro(entrada: AppLogEntry, onAbrir: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize()
-            .clickable { aberto = !aberto },
+            .clickable(onClick = onAbrir),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -393,7 +409,7 @@ private fun LinhaRegistro(entrada: AppLogEntry, onBuscar: (String) -> Unit) {
                 Text(
                     entrada.title,
                     style = MaterialTheme.typography.titleSmall,
-                    maxLines = if (aberto) Int.MAX_VALUE else 1,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -405,21 +421,118 @@ private fun LinhaRegistro(entrada: AppLogEntry, onBuscar: (String) -> Unit) {
             Text(
                 "${entrada.type.label} · ${entrada.message}",
                 style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (aberto) Int.MAX_VALUE else 2,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (aberto) {
-                entrada.detail?.let {
-                    SelectionContainer {
-                        Text(it, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+        }
+    }
+}
+
+/** Parte do detalhe de um registro: seções "## Requisição", "## Resposta", "## Tempo"... */
+internal data class SecaoDetalhe(val titulo: String?, val texto: String)
+
+/**
+ * Divide o detalhe nas seções marcadas por linhas `## Título`. O que vem antes da primeira seção
+ * (ou um detalhe sem seções) fica numa seção sem título.
+ */
+internal fun secoesDoDetalhe(detail: String?): List<SecaoDetalhe> {
+    if (detail.isNullOrBlank()) return emptyList()
+    val secoes = mutableListOf<SecaoDetalhe>()
+    var titulo: String? = null
+    val atual = StringBuilder()
+    fun fechar() {
+        val texto = atual.toString().trim('\n', '\r', ' ')
+        if (texto.isNotEmpty() || titulo != null) secoes += SecaoDetalhe(titulo, texto)
+        atual.clear()
+    }
+    detail.lines().forEach { linha ->
+        if (linha.startsWith("## ")) {
+            fechar()
+            titulo = linha.removePrefix("## ").trim()
+        } else {
+            atual.append(linha).append('\n')
+        }
+    }
+    fechar()
+    return secoes
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DetalheRegistroSheet(entrada: AppLogEntry, onFechar: () -> Unit, onBuscar: (String) -> Unit) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val estado = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    fun copiar(texto: String) {
+        clipboard.setText(AnnotatedString(texto))
+        Toast.makeText(context, "Copiado", Toast.LENGTH_SHORT).show()
+    }
+    ModalBottomSheet(onDismissRequest = onFechar, sheetState = estado) {
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item(key = "cabecalho") {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconeNivel(entrada.level, Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(entrada.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { copiar(entrada.comoTexto()) }) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copiar registro inteiro")
+                        }
+                    }
+                    Text(
+                        "${entrada.type.label} · ${entrada.level.label} · " +
+                            Instant.ofEpochMilli(entrada.timestamp).atZone(ZoneId.systemDefault()).format(DATA_HORA),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SelectionContainer { Text(entrada.message, style = MaterialTheme.typography.bodyMedium) }
+                    entrada.tcgdexId?.let { id ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SelectionContainer {
+                                Text("Carta: $id", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
+                            }
+                            TextButton(onClick = { onBuscar(id) }) { Text("Ver todos desta carta") }
+                        }
                     }
                 }
-                entrada.tcgdexId?.let { id ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SelectionContainer {
-                            Text("Carta: $id", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f, fill = false))
+            }
+            val secoes = secoesDoDetalhe(entrada.detail)
+            if (secoes.isEmpty()) {
+                item(key = "sem-detalhe") {
+                    Text("Sem detalhes adicionais.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            secoes.forEachIndexed { i, secao ->
+                item(key = "secao-$i") {
+                    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    secao.titulo ?: "Detalhes",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = { copiar(secao.texto) }) {
+                                    Icon(
+                                        Icons.Filled.ContentCopy,
+                                        contentDescription = "Copiar ${secao.titulo ?: "detalhes"}",
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                            SelectionContainer {
+                                Text(
+                                    secao.texto.ifEmpty { "(vazio)" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                            }
                         }
-                        TextButton(onClick = { onBuscar(id) }) { Text("Ver todos desta carta") }
                     }
                 }
             }

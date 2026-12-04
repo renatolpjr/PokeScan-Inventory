@@ -21,9 +21,11 @@ data class CardIdentity(
          * Junta o número da carta com o total impresso da coleção, completando o total com zeros
          * até a largura do número ("41" + 86 → "41/86"; "041" + 86 → "041/086"; "TG05" fica só "TG05").
          */
-        fun fullNumber(localId: String?, printedTotal: Int?): String? {
-            val number = localId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            if (printedTotal == null || printedTotal <= 0 || !number.all { it.isDigit() }) return number
+        fun fullNumber(localId: String?, printedTotal: Int?, padNumberToTotal: Boolean = false): String? {
+            val raw = localId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (printedTotal == null || printedTotal <= 0 || !raw.all { it.isDigit() }) return raw
+            // Coleções da PokéWallet guardam o número sem zeros ("36"); o impresso é "036/103".
+            val number = if (padNumberToTotal) raw.padStart(printedTotal.toString().length, '0') else raw
             // Cartas secretas (ex.: 210/198) também levam o total impresso.
             return "$number/${printedTotal.toString().padStart(number.length, '0')}"
         }

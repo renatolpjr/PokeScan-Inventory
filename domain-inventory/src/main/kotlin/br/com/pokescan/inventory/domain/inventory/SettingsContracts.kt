@@ -10,6 +10,8 @@ import javax.inject.Inject
 interface SettingsRepository {
     fun observeRecognitionSettings(): Flow<RecognitionSettings>
     suspend fun updateRecognitionSettings(settings: RecognitionSettings)
+    /** Confiança mínima (%) para aprovar sozinha. */
+    suspend fun setAutoApproveThreshold(value: Int) = Unit
     /** Escreve o CSV no destino escolhido pelo usuário (URI do SAF). Retorna o nome exibível. */
     suspend fun exportInventoryCsv(destinationUri: String): Result<String>
 
@@ -20,6 +22,10 @@ interface SettingsRepository {
     /** Opções do CSV (modo, codificação, separador...). */
     fun observeExportSettings(): Flow<ExportSettings> = flowOf(ExportSettings())
     suspend fun updateExportSettings(transform: (ExportSettings) -> ExportSettings) = Unit
+
+    /** Validade dos preços do MYP Cards em horas (12, 24 ou 168). */
+    fun observePriceMaxAgeHours(): Flow<Int> = flowOf(24)
+    suspend fun setPriceMaxAgeHours(hours: Int) = Unit
 }
 
 class ObserveRecognitionSettingsUseCase @Inject constructor(
@@ -39,6 +45,10 @@ class UpdateRecognitionSettingsUseCase @Inject constructor(
                 lowConfidenceFallbackConsent = normalizedConsent,
             ),
         )
+    }
+
+    suspend fun setAutoApproveThreshold(value: Int) {
+        repository.setAutoApproveThreshold(RecognitionSettings.clampThreshold(value))
     }
 }
 

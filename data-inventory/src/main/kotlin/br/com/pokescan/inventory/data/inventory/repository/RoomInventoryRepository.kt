@@ -17,6 +17,7 @@ import br.com.pokescan.inventory.core.model.RecognitionDiagnosis
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.core.model.SourceType
+import br.com.pokescan.inventory.domain.inventory.CatalogSources
 import br.com.pokescan.inventory.domain.inventory.CardIdentity
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
 import br.com.pokescan.inventory.domain.inventory.ReviewCandidateOption
@@ -170,30 +171,42 @@ class RoomInventoryRepository @Inject constructor(
         val orderedIds = ranked.map { it.tcgdexId }
         val byId = catalogDao.findCardsByIds(orderedIds, language).associateBy { it.id }
         return orderedIds.mapNotNull { tcgdexId ->
-            val card = byId[tcgdexId] ?: return@mapNotNull null
-            ReviewCandidateOption(
-                tcgdexId = tcgdexId,
-                nome = card.name,
-                numero = card.localId,
-                colecao = card.setName,
-                raridade = card.rarity,
-                imagemUrl = card.imageBase?.let { "$it/low.webp" },
-            )
+            byId[tcgdexId]?.let { card -> card.toOption(language) }
         }
     }
 
     override suspend fun findCatalogCard(tcgdexId: String, language: String): ReviewCandidateOption? =
-        catalogDao.findCardsByIds(listOf(tcgdexId), language).firstOrNull()?.let { card ->
-            ReviewCandidateOption(
-                tcgdexId = card.id,
-                nome = card.name,
-                numero = card.localId,
-                colecao = card.setName,
-                raridade = card.rarity,
-                imagemUrl = card.imageBase?.let { "$it/low.webp" },
-            )
-        }
+        catalogDao.findCardsByIds(listOf(tcgdexId), language).firstOrNull()?.toOption(language)
 
+    /** Carta do catálogo com a numeração completa ("036/103") e o nome da coleção. */
+    private suspend fun br.com.pokescan.inventory.core.database.entity.CatalogCardEntity.toOption(language: String): ReviewCandidateOption {
+        val set = catalogDao.findSetInAllLanguages(setId).firstOrNull { it.lang == language }
+        return ReviewCandidateOption(
+            tcgdexId = id,
+            nome = if (CatalogSources.isPokeWallet(id)) CatalogSources.cleanPokeWalletName(name) else name,
+            numero = CardIdentity.fullNumber(localId, set?.printedTotal, CatalogSources.isPokeWallet(setId)) ?: localId,
+            colecao = set?.name ?: setName,
+            raridade = rarity,
+            imagemUrl = CatalogSources.lowResImage(imageBase),
+        )
+    }
+
+
+    override suspend fun learnPrintedTotal(tcgdexId: String, language: String, printedTotal: Int): Boolean {
+        val card = catalogDao.findCardsByIds(listOf(tcgdexId), language).firstOrNull() ?: return false
+        // Só coleções da PokéWallet: as da TCGdex já trazem o total oficial.
+        if (!CatalogSources.isPokeWallet(card.setId)) return false
+        val set = catalogDao.findSetInAllLanguages(card.setId).firstOrNull { it.lang == language } ?: return false
+        if (set.printedTotal != null) return false
+        // Leitura absurda (maior que a coleção inteira) não ensina nada.
+        if (printedTotal <= 0 || printedTotal > (set.total ?: Int.MAX_VALUE)) return false
+        return catalogDao.fillPrintedTotal(card.setId, language, printedTotal) > 0
+    }
+
+    override suspend fun learnRarity(tcgdexId: String, language: String, rarity: String): Boolean {
+        val value = rarity.trim().takeIf { it.isNotEmpty() } ?: return false
+        return catalogDao.fillRarity(tcgdexId, language, value) > 0
+    }
     override suspend fun cardIdentity(tcgdexId: String, language: String): CardIdentity? {
         val cards = catalogDao.findCardInAllLanguages(tcgdexId)
         if (cards.isEmpty()) return null
@@ -206,7 +219,7 @@ class RoomInventoryRepository @Inject constructor(
         return CardIdentity(
             setName = set?.name ?: card.setName,
             setCode = code?.uppercase(),
-            fullNumber = CardIdentity.fullNumber(card.localId, printedTotal),
+            fullNumber = CardIdentity.fullNumber(card.localId, printedTotal, CatalogSources.isPokeWallet(card.setId)),
         )
     }
 

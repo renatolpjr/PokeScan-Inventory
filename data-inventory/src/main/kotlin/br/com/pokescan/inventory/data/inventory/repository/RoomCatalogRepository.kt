@@ -11,6 +11,7 @@ import br.com.pokescan.inventory.data.inventory.work.CatalogSyncScheduler
 import br.com.pokescan.inventory.data.inventory.work.CatalogSyncWorker
 import br.com.pokescan.inventory.domain.inventory.CatalogCardInfo
 import br.com.pokescan.inventory.domain.inventory.CatalogRepository
+import br.com.pokescan.inventory.domain.inventory.CatalogSource
 import br.com.pokescan.inventory.domain.inventory.CatalogSetInfo
 import br.com.pokescan.inventory.domain.inventory.CatalogSyncState
 import br.com.pokescan.inventory.domain.inventory.CatalogSyncStatus
@@ -53,6 +54,12 @@ class RoomCatalogRepository @Inject constructor(
     override fun syncLanguage(language: String) = scheduler.syncLanguage(language)
     override fun syncSet(language: String, setId: String) = scheduler.syncSet(language, setId)
 
+    override fun observeSource(language: String): Flow<CatalogSource> =
+        settingsDataStore.catalogSource(language).map(CatalogSource::fromName)
+
+    override suspend fun setSource(language: String, source: CatalogSource) =
+        settingsDataStore.setCatalogSource(language, source.name)
+
     /** A execução em andamento tem prioridade; o trabalho semanal agendado não conta como ativo. */
     private fun toStatus(infos: List<WorkInfo>): CatalogSyncStatus {
         val oneTime = infos.filter { it.periodicityInfo == null }
@@ -68,7 +75,16 @@ class RoomCatalogRepository @Inject constructor(
                 currentSetName = progress.getString(CatalogSyncWorker.PROGRESS_CURRENT),
             )
         }
-        val waiting = oneTime.firstOrNull { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+        val pending = oneTime.filter { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+        val waiting = pending.firstOrNull { CatalogSyncWorker.RESUME_TAG !in it.tags }
+        val quotaResume = pending.firstOrNull { CatalogSyncWorker.RESUME_TAG in it.tags }
+        if (waiting == null && quotaResume != null) {
+            return CatalogSyncStatus(
+                state = CatalogSyncState.WAITING_QUOTA,
+                language = quotaResume.progress.getString(CatalogSyncWorker.KEY_LANGUAGE),
+                resumeAt = quotaResume.nextScheduleTimeMillis.takeIf { it in 1 until Long.MAX_VALUE },
+            )
+        }
         if (waiting != null) {
             return CatalogSyncStatus(
                 state = if (waiting.runAttemptCount > 0) CatalogSyncState.WAITING_RETRY else CatalogSyncState.QUEUED,

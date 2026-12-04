@@ -26,12 +26,14 @@ class EngineRecognitionStage @Inject constructor(
 
     override suspend fun recognize(uri: String, batchId: String): StageRecognitionResult {
         val language = settingsDataStore.catalogSettings.first().catalogLanguage
+        val threshold = settingsDataStore.recognitionSettings.first().autoApproveThreshold
         val result = cardRecognitionEngine.recognize(
             RecognitionInput(
                 uri = uri,
                 batchId = batchId,
                 language = language,
                 availableLanguages = CatalogLanguages.PRIMARY_CATALOGS.toSet(),
+                autoApproveThreshold = threshold,
             ),
         )
 
@@ -49,11 +51,11 @@ class EngineRecognitionStage @Inject constructor(
             message = when {
                 result.bestTcgdexId == null -> "Não identificada: ${result.diagnosis?.issue?.name ?: "sem candidatas"}"
                 result.reviewStatus == ReviewStatus.AUTO_APPROVED ->
-                    "Identificada: ${result.bestTcgdexId} (${result.confidenceScore}%)"
-                else -> "Para revisão: ${result.bestTcgdexId} (${result.confidenceScore}%)" +
+                    "Identificada: ${result.bestTcgdexId} (${result.confidenceScore}%, limite $threshold%)"
+                else -> "Para revisão: ${result.bestTcgdexId} (${result.confidenceScore}%, limite $threshold%)" +
                     (result.diagnosis?.let { " · ${it.issue.name}" } ?: "")
             },
-            detail = descricao,
+            detail = "$descricao limite_aprovacao=$threshold",
             tcgdexId = result.bestTcgdexId,
         )
 
@@ -64,6 +66,9 @@ class EngineRecognitionStage @Inject constructor(
             topCandidateIds = result.topCandidates.map { it.tcgdexId },
             language = result.language,
             diagnosis = result.diagnosis,
+            printedNumber = result.ocrFields.cardNumber,
+            printedTotal = result.ocrFields.cardTotal,
+            printedRarity = result.ocrFields.rarityCode,
         )
     }
 
@@ -88,9 +93,10 @@ class EngineRecognitionStage @Inject constructor(
                 "ocr_linhas=${f.lineCount} ocr_chars=${f.charCount} escrita=${f.detectedScript ?: "-"} " +
                 "ocr_erro=${f.ocrError ?: "-"} rodape=${if (f.footerMatched) "OK" else "-"} " +
                 "sigla=${f.setCode} idioma_rodape=${f.languageCode} num=${f.cardNumber}/${f.cardTotal} " +
-                "nome=${f.cardName} hp=${f.hp} catalogo=${result.language} candidatas=${result.topCandidates.size} " +
+                "raridade=${f.rarityCode ?: "-"} nome=${f.cardName} hp=${f.hp} catalogo=${result.language} candidatas=${result.topCandidates.size} " +
                 "melhor=${result.bestTcgdexId} conf=${result.confidenceScore} status=${result.reviewStatus} " +
-                "motivo=${result.diagnosis?.encode() ?: "-"} tempos=${result.stageTimingsMs}"
+                "motivo=${result.diagnosis?.encode() ?: "-"} tempos=${result.stageTimingsMs} " +
+                "texto_rodape=\"${f.footerText?.replace('"', '\'') ?: "-"}\""
         }
     }
 }

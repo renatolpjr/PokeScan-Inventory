@@ -533,7 +533,8 @@ fun CardDetailRoute(
     LaunchedEffect(Unit) {
         viewModel.eventos.collect { mensagem ->
             snackbarHostState.showSnackbar(mensagem)
-            if (mensagem == MENSAGEM_EXCLUIDA || mensagem == MENSAGEM_MESCLADA) {
+            // Reprocessada: o item antigo foi substituído pelo novo reconhecimento.
+            if (mensagem == MENSAGEM_EXCLUIDA || mensagem == MENSAGEM_MESCLADA || mensagem.startsWith(MENSAGEM_REPROCESSADA)) {
                 onDeleted()
             }
         }
@@ -568,18 +569,43 @@ fun CardDetailRoute(
                         .height(280.dp),
                 )
             }
-            item { Text("Confiança do reconhecimento: ${state.confianca}%") }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Confiança do reconhecimento: ${state.confianca}%", modifier = Modifier.weight(1f))
+                    if (state.temFoto) {
+                        BotaoReprocessar(reprocessando = state.reprocessando, onClick = viewModel::reprocessar)
+                    }
+                }
+                if (state.reprocessando) {
+                    Text("Reprocessando a foto… o resultado aparece em instantes.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             state.sugestao?.let { sugestao ->
                 item {
                     // Aqui já é a tela de edição: o botão "Editar manualmente" seria redundante.
                     SugestaoCard(sugestao = sugestao, onOpenCatalog = onOpenCatalog, onEdit = null)
                 }
             }
-            state.identidade?.let { identidade -> item { IdentidadeCard(identidade) } }
+            state.identidade?.let { identidade -> item { IdentidadeCard(identidade, state.fonteDados) } }
             item { HorizontalDivider() }
-            item { CampoTexto("Nome", state.nome, viewModel::atualizarNome) }
-            item { CampoTexto("Coleção", state.colecao, viewModel::atualizarColecao) }
-            item { CampoTexto("Número", state.numero, viewModel::atualizarNumero) }
+            item { CampoTexto("Nome da carta", state.nome, viewModel::atualizarNome) }
+            item {
+                CampoColecao(
+                    valor = state.colecao,
+                    sugestoes = state.sugestoesColecao,
+                    onValueChange = viewModel::atualizarColecao,
+                    onEscolher = viewModel::escolherColecao,
+                    onFechar = viewModel::fecharSugestoesColecao,
+                )
+            }
+            item {
+                CampoNumero(
+                    valor = state.numero,
+                    buscando = state.buscandoCarta,
+                    aviso = state.avisoBusca,
+                    onValueChange = viewModel::atualizarNumero,
+                )
+            }
             item { CampoTexto("Raridade", state.raridade, viewModel::atualizarRaridade) }
             item { CampoTexto("Idioma", state.idioma, viewModel::atualizarIdioma) }
             item { CampoTexto("Condição", state.condicao, viewModel::atualizarCondicao) }
@@ -629,6 +655,33 @@ fun CardDetailRoute(
         }
     }
 
+    if (state.opcoesCarta.isNotEmpty()) {
+        EscolherCartaDialog(
+            opcoes = state.opcoesCarta,
+            onEscolher = viewModel::escolherCarta,
+            onCancelar = viewModel::descartarOpcoesCarta,
+        )
+    }
+
+    state.substituicao?.let { pendente ->
+        AlertDialog(
+            onDismissRequest = { viewModel.responderSubstituicao(substituir = false) },
+            title = { Text("Usar os dados do catálogo?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("A carta ${pendente.carta.fullNumber} trocaria o que você digitou:")
+                    pendente.trocas.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.responderSubstituicao(substituir = true) }) { Text("Substituir") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.responderSubstituicao(substituir = false) }) { Text("Manter o meu") }
+            },
+        )
+    }
+
     if (confirmarExclusao) {
         AlertDialog(
             onDismissRequest = { confirmarExclusao = false },
@@ -653,17 +706,20 @@ fun CardDetailRoute(
 
 /** Numeração completa, sigla e coleção oficiais (catálogo da TCGdex). */
 @Composable
-private fun IdentidadeCard(identidade: CardIdentity) {
+private fun IdentidadeCard(identidade: CardIdentity, fonteDados: String? = null) {
     Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            ItemIdentidade("Número", identidade.fullNumber, Modifier.weight(1f))
-            ItemIdentidade("Sigla", identidade.setCode, Modifier.weight(1f))
-            ItemIdentidade("Coleção", identidade.setName, Modifier.weight(2f))
+        Column(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                ItemIdentidade("Número", identidade.fullNumber, Modifier.weight(1f))
+                ItemIdentidade("Sigla", identidade.setCode, Modifier.weight(1f))
+                ItemIdentidade("Coleção", identidade.setName, Modifier.weight(2f))
+            }
+            fonteDados?.let {
+                Text("Dados da carta: $it", style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
@@ -705,6 +761,7 @@ fun QuickReviewRoute(
                 Text("Confirmadas: ${state.confirmados}")
                 Text("Enviadas para edição manual: ${state.pulados}")
                 if (state.excluidos > 0) Text("Excluídas: ${state.excluidos}")
+                if (state.reprocessados > 0) Text("Enviadas para reprocessar: ${state.reprocessados}")
             }
 
             else -> ReviewCarousel(
@@ -719,6 +776,7 @@ fun QuickReviewRoute(
                 onNext = viewModel::pular,
                 onDelete = viewModel::excluirAtual,
                 onOpenCatalog = onOpenCatalog,
+                onReprocess = viewModel::reprocessarAtual,
             )
         }
     }
@@ -738,6 +796,7 @@ private fun ReviewCarousel(
     onNext: () -> Unit,
     onDelete: () -> Unit,
     onOpenCatalog: () -> Unit,
+    onReprocess: () -> Unit,
 ) {
     val pagerState = rememberPagerState(initialPage = state.posicaoFila) { state.fila.size }
     var confirmarExclusao by remember { mutableStateOf(false) }
@@ -770,6 +829,7 @@ private fun ReviewCarousel(
             Text("✓ ${state.confirmados}", style = MaterialTheme.typography.titleMedium)
             // Lixeira no topo, longe dos botões de ação lá embaixo (evita toque acidental).
             if (atual != null) {
+                BotaoReprocessar(reprocessando = false, onClick = onReprocess, modifier = Modifier.padding(start = 4.dp))
                 IconButton(onClick = { confirmarExclusao = true }, modifier = Modifier.padding(start = 8.dp)) {
                     Icon(
                         Icons.Filled.Delete,

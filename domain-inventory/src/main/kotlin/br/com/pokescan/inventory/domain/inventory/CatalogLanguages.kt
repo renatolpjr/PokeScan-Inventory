@@ -13,6 +13,13 @@ object CatalogLanguages {
     fun skuCode(catalogLanguage: String): String =
         catalogLanguage.substringBefore('-').lowercase().ifBlank { "pt" }
 
+    /** Código do item ("pt", "zh") → catálogo local ("pt", "zh-tw"). */
+    fun catalogCode(languageCode: String): String = when (val code = languageCode.trim().lowercase()) {
+        "zh", "zh-cn" -> "zh-tw"
+        "" -> "pt"
+        else -> code
+    }
+
     fun displayName(catalogLanguage: String): String = when (skuCode(catalogLanguage)) {
         "pt" -> "Português"
         "en" -> "Inglês"

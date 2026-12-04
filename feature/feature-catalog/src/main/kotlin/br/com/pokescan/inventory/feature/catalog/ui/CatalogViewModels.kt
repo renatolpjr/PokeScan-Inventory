@@ -7,7 +7,11 @@ import br.com.pokescan.inventory.domain.inventory.CatalogCardInfo
 import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
 import br.com.pokescan.inventory.domain.inventory.CatalogRepository
 import br.com.pokescan.inventory.domain.inventory.CatalogSetInfo
+import br.com.pokescan.inventory.domain.inventory.CatalogSource
+import br.com.pokescan.inventory.domain.inventory.CatalogSources
 import br.com.pokescan.inventory.domain.inventory.CatalogSyncStatus
+import br.com.pokescan.inventory.domain.inventory.carddata.BackupStatus
+import br.com.pokescan.inventory.domain.inventory.carddata.CardDataBackupSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,12 +35,19 @@ data class CatalogUiState(
     val syncedSets: Int = 0,
     val syncStatus: CatalogSyncStatus = CatalogSyncStatus(),
     val autoSyncEnabled: Boolean = true,
+    /** Fonte escolhida para o idioma selecionado. */
+    val source: CatalogSource = CatalogSource.TCGDEX,
+    /** A PokéWallet tem coleções deste idioma (não tem em português). */
+    val pokeWalletAvailable: Boolean = false,
+    /** Chave e cota da PokéWallet (null enquanto carrega). */
+    val pokeWallet: BackupStatus? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CatalogViewModel @Inject constructor(
     private val repository: CatalogRepository,
+    private val backupSettings: CardDataBackupSettings,
 ) : ViewModel() {
 
     private val language = MutableStateFlow(CatalogLanguages.PRIMARY_CATALOGS.first())
@@ -69,7 +80,18 @@ class CatalogViewModel @Inject constructor(
             syncStatus = status,
             autoSyncEnabled = autoSync,
         )
+    }.combine(language.flatMapLatest { lang -> repository.observeSource(lang) }) { state, source ->
+        state.copy(source = source, pokeWalletAvailable = CatalogSources.supportsPokeWallet(state.language))
+    }.combine(backupSettings.observeStatus()) { state, pokeWallet ->
+        state.copy(pokeWallet = pokeWallet)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CatalogUiState())
+
+    /** Fonte do catálogo do idioma selecionado (TCGdex ou PokéWallet). */
+    fun escolherFonte(source: CatalogSource) {
+        val lang = language.value
+        if (source == CatalogSource.POKEWALLET && !CatalogSources.supportsPokeWallet(lang)) return
+        viewModelScope.launch { repository.setSource(lang, source) }
+    }
 
     fun selecionarIdioma(value: String) {
         language.value = value
@@ -103,6 +125,9 @@ data class CatalogSetUiState(
     val cards: List<CatalogCardInfo> = emptyList(),
     val syncStatus: CatalogSyncStatus = CatalogSyncStatus(),
 ) {
+    /** Coleção baixada da PokéWallet: imagens custam cota e só carregam ao tocar. */
+    val fromPokeWallet: Boolean get() = CatalogSources.isPokeWallet(set?.id)
+
     /** Esta coleção (ou o idioma dela inteiro) está sendo sincronizada agora. */
     val syncingThisSet: Boolean
         get() = syncStatus.isActive && set != null &&

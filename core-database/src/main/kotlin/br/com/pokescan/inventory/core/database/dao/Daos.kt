@@ -5,7 +5,9 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Upsert
+import br.com.pokescan.inventory.core.database.entity.ApiQuotaStateEntity
 import br.com.pokescan.inventory.core.database.entity.AppLogEntity
+import br.com.pokescan.inventory.core.database.entity.CardDataCacheEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogCardEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
 import br.com.pokescan.inventory.core.database.entity.CatalogSetWithCardCount
@@ -114,6 +116,10 @@ interface ScannedCardItemDao {
 
     @Query("SELECT id FROM scanned_card_items WHERE batchId = :batchId AND sku = :sku LIMIT 1")
     suspend fun getIdByBatchAndSku(batchId: String, sku: String): String?
+
+    /** Numeração completa ("246/208") já gravada em algum item desta carta. */
+    @Query("SELECT cardNumber FROM scanned_card_items WHERE tcgdexId = :tcgdexId AND cardNumber LIKE '%/%' ORDER BY updatedAt DESC LIMIT 1")
+    suspend fun findFullCardNumber(tcgdexId: String): String?
 
     @Query("SELECT * FROM scanned_card_items ORDER BY createdAt DESC")
     fun observeAllItems(): Flow<List<ScannedCardItemEntity>>
@@ -315,6 +321,50 @@ interface CatalogDao {
 
     @Query("SELECT id FROM catalog_sets WHERE printedCode = :printedCode LIMIT 1")
     suspend fun findSetIdByPrintedCode(printedCode: String): String?
+
+    /** Total impresso aprendido pelo rodapé (coleções da PokéWallet vêm sem ele). Só grava se vazio. */
+    @Query("UPDATE catalog_sets SET printedTotal = :printedTotal WHERE id = :setId AND lang = :lang AND printedTotal IS NULL")
+    suspend fun fillPrintedTotal(setId: String, lang: String, printedTotal: Int): Int
+
+    /** Raridade lida no rodapé; só grava se a carta ainda não tem. */
+    @Query("UPDATE catalog_cards SET rarity = :rarity WHERE id = :cardId AND lang = :lang AND (rarity IS NULL OR rarity = '')")
+    suspend fun fillRarity(cardId: String, lang: String, rarity: String): Int
+
+    /**
+     * Campo "Coleção" da edição manual: nome, sigla (com ou sem ponto) ou id contendo o texto.
+     * Sigla/nome exatos primeiro, depois as coleções mais novas.
+     */
+    @Query(
+        """
+        SELECT * FROM catalog_sets
+        WHERE lang = :lang AND (
+            name LIKE '%' || :query || '%'
+            OR UPPER(COALESCE(printedCode, '')) LIKE '%' || UPPER(:query) || '%'
+            OR REPLACE(UPPER(COALESCE(printedCode, '')), '.', '') LIKE '%' || REPLACE(UPPER(:query), '.', '') || '%'
+            OR UPPER(id) LIKE UPPER(:query) || '%'
+        )
+        ORDER BY
+            CASE WHEN UPPER(COALESCE(printedCode, '')) = UPPER(:query) OR UPPER(name) = UPPER(:query) THEN 0 ELSE 1 END,
+            releaseDate DESC, name
+        LIMIT :limit
+        """,
+    )
+    suspend fun searchSets(lang: String, query: String, limit: Int): List<CatalogSetEntity>
+
+    /** Sigla sem pontos/espaços ("CSV95C" acha "CSV9.5C"): o OCR costuma perder o ponto. */
+    @Query("SELECT id FROM catalog_sets WHERE REPLACE(REPLACE(UPPER(printedCode), '.', ''), ' ', '') = :looseCode LIMIT 1")
+    suspend fun findSetIdByLoosePrintedCode(looseCode: String): String?
+
+    /** Cartas da PokéWallet (id `pw-...`) de um idioma com um destes números, com o total da coleção. */
+    @Query(
+        """
+        SELECT c.* FROM catalog_cards c
+        JOIN catalog_sets s ON s.id = c.setId AND s.lang = c.lang
+        WHERE c.lang = :lang AND c.id LIKE 'pw-%' AND c.localId IN (:localIds)
+        ORDER BY s.releaseDate DESC
+        """,
+    )
+    suspend fun findPokeWalletCardsByLocalIds(lang: String, localIds: List<String>): List<CatalogCardEntity>
 
     @Query("SELECT * FROM catalog_cards WHERE id IN (:ids) AND lang = :lang")
     suspend fun findCardsByIds(ids: List<String>, lang: String): List<CatalogCardEntity>
@@ -533,3 +583,24 @@ interface AppLogDao {
 }
 
 data class AppLogTypeCount(val type: String, val total: Int)
+
+@Dao
+interface CardDataDao {
+    @Query("SELECT * FROM card_data_cache WHERE tcgdexId = :tcgdexId AND languageCode = :languageCode LIMIT 1")
+    suspend fun get(tcgdexId: String, languageCode: String): CardDataCacheEntity?
+
+    @Upsert
+    suspend fun upsert(entity: CardDataCacheEntity)
+
+    @Query("SELECT COUNT(*) FROM card_data_cache WHERE origin = :origin")
+    suspend fun countByOrigin(origin: String): Int
+
+    @Query("SELECT * FROM api_quota_state WHERE api = :api LIMIT 1")
+    suspend fun getQuota(api: String): ApiQuotaStateEntity?
+
+    @Upsert
+    suspend fun upsertQuota(entity: ApiQuotaStateEntity)
+
+    @Query("SELECT * FROM api_quota_state WHERE api = :api LIMIT 1")
+    fun observeQuota(api: String): Flow<ApiQuotaStateEntity?>
+}

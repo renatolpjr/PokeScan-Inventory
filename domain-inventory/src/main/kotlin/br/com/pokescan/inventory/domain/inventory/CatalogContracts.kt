@@ -29,7 +29,8 @@ data class CatalogCardInfo(
     val imageBaseUrl: String?,
 )
 
-enum class CatalogSyncState { IDLE, QUEUED, RUNNING, WAITING_RETRY, FAILED }
+/** WAITING_QUOTA: sincronização pela PokéWallet pausada até a cota liberar ([CatalogSyncStatus.resumeAt]). */
+enum class CatalogSyncState { IDLE, QUEUED, RUNNING, WAITING_RETRY, WAITING_QUOTA, FAILED }
 
 data class CatalogSyncStatus(
     val state: CatalogSyncState = CatalogSyncState.IDLE,
@@ -40,6 +41,8 @@ data class CatalogSyncStatus(
     val done: Int = 0,
     val total: Int = 0,
     val currentSetName: String? = null,
+    /** Quando a sincronização pausada pela cota da PokéWallet volta (epoch ms). */
+    val resumeAt: Long? = null,
 ) {
     val isActive: Boolean
         get() = state == CatalogSyncState.RUNNING || state == CatalogSyncState.QUEUED ||
@@ -58,4 +61,8 @@ interface CatalogRepository {
     fun syncAll()
     fun syncLanguage(language: String)
     fun syncSet(language: String, setId: String)
+
+    /** Fonte escolhida para o catálogo de um idioma (padrão TCGdex). */
+    fun observeSource(language: String): Flow<CatalogSource>
+    suspend fun setSource(language: String, source: CatalogSource)
 }

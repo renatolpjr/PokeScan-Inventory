@@ -1,6 +1,8 @@
 package br.com.pokescan.inventory.feature.inventory.ui
 
 import br.com.pokescan.inventory.domain.inventory.CardIdentity
+import br.com.pokescan.inventory.domain.inventory.CardMatch
+import br.com.pokescan.inventory.domain.inventory.SetSuggestion
 import br.com.pokescan.inventory.core.model.ReviewStatus
 
 enum class IndicadorConfianca {
@@ -92,11 +94,26 @@ data class CardDetailUiState(
     val precoDoMercado: Boolean = false,
     /** Coleção, sigla e numeração completa pelo catálogo (null se a carta não está nele). */
     val identidade: CardIdentity? = null,
+    /** De onde vieram os dados da carta (cache local, TCGdex, PokéWallet). */
+    val fonteDados: String? = null,
     val confianca: Int = 0,
     val reviewStatus: ReviewStatus = ReviewStatus.NEEDS_REVIEW,
     val sugestao: SugestaoReconhecimento? = null,
     val podeSalvar: Boolean = false,
     val podeExcluir: Boolean = false,
+    /** A foto existe no aparelho (pode ser reprocessada). */
+    val temFoto: Boolean = false,
+    val reprocessando: Boolean = false,
+    /** Coleção escolhida na lista de sugestões (null = texto livre). */
+    val colecaoId: String? = null,
+    val sugestoesColecao: List<SetSuggestion> = emptyList(),
+    /** Mais de uma carta com o número digitado: o usuário escolhe. */
+    val opcoesCarta: List<CardMatch> = emptyList(),
+    /** Carta do catálogo aplicada nesta edição (ainda não salva). */
+    val cartaCatalogo: CardMatch? = null,
+    val substituicao: SubstituicaoPendente? = null,
+    val buscandoCarta: Boolean = false,
+    val avisoBusca: String? = null,
 )
 
 data class QuickReviewUiState(
@@ -112,6 +129,7 @@ data class QuickReviewUiState(
     val confirmados: Int = 0,
     val pulados: Int = 0,
     val excluidos: Int = 0,
+    val reprocessados: Int = 0,
     val finalizado: Boolean = false,
 )
 

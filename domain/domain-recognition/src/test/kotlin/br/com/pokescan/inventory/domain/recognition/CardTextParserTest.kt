@@ -90,4 +90,94 @@ class CardTextParserTest {
         assertThat(CardTextParser.cleanName("STAGE1 Gourgeist ex")).isEqualTo("Gourgeist ex")
         assertThat(CardTextParser.cleanName("1進化 ライチュウ")).isEqualTo("ライチュウ")
     }
+
+    @Test
+    fun `pikachu chines 30th C com o C grudado no numero`() {
+        // Rodapé real: [J] [30th C] 036/103 [Pikachu 20/30]; a foto leu "C036/103".
+        for (footer in listOf("J 30th C036/103 20/30", "J 30th C 036/103 20/30", "30thC 036/103")) {
+            val fields = CardTextParser.parse(
+                listOf(
+                    OcrLine("皮卡丘", 0.35f, 0.06f, 0.04f),
+                    OcrLine(footer, 0.30f, 0.95f, 0.015f),
+                ),
+            )
+            assertThat(fields.setCode).isEqualTo("30THC")
+            assertThat(fields.cardNumber).isEqualTo("036")
+            assertThat(fields.cardTotal).isEqualTo("103")
+            assertThat(fields.languageCode).isEqualTo("zh-tw")
+            assertThat(fields.footerMatched).isTrue()
+            assertThat(fields.footerText).isEqualTo(footer)
+        }
+    }
+
+    @Test
+    fun `eevee ex chines csv9 5 C 246 barra 208`() {
+        val fields = CardTextParser.parseText("伊布ex\nH csv9.5 C 246/208 SAR")
+        assertThat(fields.setCode).isEqualTo("CSV9.5C")
+        assertThat(fields.cardNumber).isEqualTo("246")
+        assertThat(fields.cardTotal).isEqualTo("208")
+        assertThat(fields.footerMatched).isTrue()
+    }
+
+    @Test
+    fun `letra solta antes do numero sai mas prefixos de subcolecao ficam`() {
+        assertThat(CardTextParser.parseText("xx C036/103").cardNumber).isEqualTo("036")
+        val tg = CardTextParser.parseText("Illus. abc TG05/TG30")
+        assertThat(tg.cardNumber).isEqualTo("TG05")
+        assertThat(tg.cardTotal).isEqualTo("TG30")
+        assertThat(CardTextParser.numberAndTotal("GG12", "GG70")).isEqualTo("GG12" to "GG70")
+        assertThat(CardTextParser.numberAndTotal("C036", "103")).isEqualTo("036" to "103")
+    }
+
+    @Test
+    fun `pikachu chines com marca e zero lidos tortos J301C o36 barra 103`() {
+        // Texto real do OCR (04/12/2026, foto afbbf5ad): o selo "20/30" não pode virar o número.
+        val fields = CardTextParser.parseText(
+            "皮丘 全国圏茶No.0025鼠宝可多身高04m 体査 llus. Akira Komeyama 拠拠硬市直到出現反面 60ク J301C o36/103 (20/30 般類隊池有着小小的",
+        )
+        assertThat(fields.setCode).isEqualTo("J301C")
+        assertThat(fields.cardNumber).isEqualTo("036")
+        assertThat(fields.cardTotal).isEqualTo("103")
+        assertThat(fields.languageCode).isEqualTo("zh-tw")
+        // Sigla aproximada: o catálogo confirma pela semelhança, não o parser.
+        assertThat(fields.footerMatched).isFalse()
+    }
+
+    @Test
+    fun `marca aproximada so vale para texto chines`() {
+        assertThat(CardTextParser.parseText("Illus. abc XY1C 036/103").setCode).isNull()
+        assertThat(CardTextParser.isMostlyChinese("皮卡丘 充电冲刺 ゾ")).isTrue()
+        assertThat(CardTextParser.isMostlyChinese("ピカチュウ でんき")).isFalse()
+        assertThat(CardTextParser.fixNumberDigits("J301C o36/103")).isEqualTo("J301C 036/103")
+        assertThat(CardTextParser.fixNumberDigits("Pikachu 60")).isEqualTo("Pikachu 60")
+    }
+
+    @Test
+    fun `rodape ocidental continua igual`() {
+        val fields = CardTextParser.parseText("CRI EN 041/086")
+        assertThat(fields.setCode).isEqualTo("CRI")
+        assertThat(fields.languageCode).isEqualTo("en")
+        assertThat(fields.cardNumber).isEqualTo("041")
+    }
+
+    @Test
+    fun `raridade impressa depois da numeracao do rodape`() {
+        assertThat(CardTextParser.printedRarity("CSV9.5C 246/208 SAR")).isEqualTo("SAR")
+        assertThat(CardTextParser.printedRarity("SV3a 065/062 AR")).isEqualTo("AR")
+        assertThat(CardTextParser.printedRarity("036/103 (V20/30")).isNull()
+        assertThat(CardTextParser.printedRarity("246/208 C2026")).isNull()
+        assertThat(CardTextParser.printedRarity("246/208 XYZ")).isNull()
+    }
+
+    @Test
+    fun `parse grava a raridade do rodape quando acha o numero`() {
+        val fields = CardTextParser.parse(
+            listOf(
+                OcrLine("Eevee ex", 0.30f, 0.07f, 0.040f),
+                OcrLine("CSV9.5C 246/208 SAR", 0.25f, 0.94f, 0.015f),
+            ),
+        )
+        assertThat(fields.cardNumber).isNotNull()
+        assertThat(fields.rarityCode).isEqualTo("SAR")
+    }
 }

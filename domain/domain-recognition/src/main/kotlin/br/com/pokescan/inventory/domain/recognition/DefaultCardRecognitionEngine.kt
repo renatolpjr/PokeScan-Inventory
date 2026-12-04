@@ -75,7 +75,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
         var language = cardLanguage ?: input.language
         val cardLanguageSynced = cardLanguage == null ||
             runCatchingCancellable { catalog.hasCatalog(cardLanguage) }.getOrDefault(true)
-        val resolvedSetId = runCatchingCancellable { catalog.resolveSetId(fields.setCode) }.getOrNull()
+        val resolvedSetId = runCatchingCancellable { catalog.resolveSetIdFor(fields, language) }.getOrNull()
 
         val candidatesStart = clockProvider.now()
         var rawCandidates = if (cardLanguageSynced) catalog.findCandidates(fields, language) else emptyList()
@@ -83,9 +83,12 @@ class DefaultCardRecognitionEngine @Inject constructor(
         // catálogo ainda sincronizando): tenta os outros catálogos baixados. Não vale para carta de
         // escrita CJK sem catálogo: casar só pelo número em outro idioma gera falso positivo
         // (ex.: Pikachu chinês 036/103 → Pincurchin DLR 036/103 em português).
-        if (rawCandidates.isEmpty() && cardLanguageSynced && (fields.setCode != null || fields.footerMatched)) {
+        if (rawCandidates.isEmpty() && cardLanguageSynced && !isChinese(language) && (fields.setCode != null || fields.footerMatched)) {
             for (other in input.availableLanguages - language) {
+                // Sigla reconhecida: em outro idioma só vale a mesma coleção (senão o número+total
+                // de uma carta chinesa "30th C 036/103" casaria com outra coleção de 103 cartas).
                 val found = catalog.findCandidates(fields, other)
+                    .filter { resolvedSetId == null || it.setId.equals(resolvedSetId, ignoreCase = true) }
                 if (found.isNotEmpty()) {
                     rawCandidates = found
                     language = other
@@ -127,13 +130,19 @@ class DefaultCardRecognitionEngine @Inject constructor(
         var finalRanked = ranked
         var best = ranked.firstOrNull()
         var confidence = ((best?.score ?: 0.0) * 100).roundToInt().coerceIn(0, 100)
-        // Sem sigla nem nome confirmando, só o número não basta para aprovar sozinho.
+        // Sem sigla nem nome confirmando, só o número não basta para aprovar sozinho, qualquer que
+        // seja o limite configurado (ex.: plano B da PokéWallet sem sigla vai sempre para revisão).
+        var evidenceConfirmed = true
         best?.let { top ->
             val candidate = rawCandidates.first { it.tcgdexId == top.tcgdexId }
-            confidence = confidence.coerceAtMost(maxConfidenceForEvidence(candidate, fields, resolvedSetId))
+            val cap = maxConfidenceForEvidence(candidate, fields, resolvedSetId)
+            evidenceConfirmed = cap >= 100
+            confidence = confidence.coerceAtMost(cap)
         }
+        val threshold = input.autoApproveThreshold.coerceIn(MIN_THRESHOLD, 100)
+        fun approved() = confidence >= threshold && evidenceConfirmed
 
-        if (confidence < FALLBACK_GATE && privacyPolicy.canSendLowConfidenceImages() && fallbackProvider.isConfigured()) {
+        if (!approved() && privacyPolicy.canSendLowConfidenceImages() && fallbackProvider.isConfigured()) {
             val fallbackStart = clockProvider.now()
             val fallback = fallbackProvider.refine(
                 croppedCardImage = cropped.bytes,
@@ -154,12 +163,14 @@ class DefaultCardRecognitionEngine @Inject constructor(
                 finalRanked = listOf(fallbackCandidate) + ranked.filterNot { it.tcgdexId == fallback.tcgdexId }
                 best = finalRanked.first()
                 confidence = fallback.confidenceScore.coerceIn(0, 100)
+                // A visão generativa olhou a carta inteira: a decisão dela vale como confirmação.
+                evidenceConfirmed = true
             }
         }
 
         val status = when {
             best == null -> ReviewStatus.UNIDENTIFIED
-            confidence >= FALLBACK_GATE -> ReviewStatus.AUTO_APPROVED
+            approved() -> ReviewStatus.AUTO_APPROVED
             else -> ReviewStatus.NEEDS_REVIEW
         }
 
@@ -340,6 +351,12 @@ class DefaultCardRecognitionEngine @Inject constructor(
         return total == null || candidate.printedTotal == null || total == candidate.printedTotal
     }
 
+    /**
+     * Carta chinesa: não procura em outros idiomas. O número+total dela casa por acaso com coleções
+     * de outros idiomas (Pikachu 036/103 → Pincurchin DLR 036/103 em português).
+     */
+    private fun isChinese(language: String): Boolean = language.startsWith("zh")
+
     private fun stripZeros(value: String): String = value.trimStart('0').ifEmpty { "0" }
 
     private fun normalizeCardNumber(value: String?): String =
@@ -365,7 +382,8 @@ class DefaultCardRecognitionEngine @Inject constructor(
     }
 
     private companion object {
-        const val FALLBACK_GATE = 85
+        /** Limite mínimo aceito para a aprovação automática (Ajustes vai de 40 a 100). */
+        const val MIN_THRESHOLD = 40
 
         /** Número + total impresso batem, sem sigla/nome: vai para revisão. */
         const val NUMBER_AND_TOTAL_CAP = 80
