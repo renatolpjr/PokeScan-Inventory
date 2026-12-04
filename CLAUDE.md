@@ -10,8 +10,8 @@ no aparelho com o catálogo da [TCGdex](https://tcgdex.dev) e exporta um CSV de 
 - Fases 0–4 entregues; a "Fase 5" (motores reais de visão) está implementada e testada num
   aparelho real (Galaxy S24 Ultra, Android 17): as cartas `CRI EN 041/086` (Gourgeist ex) e
   `DLR PT 065/103` (Liepard) são reconhecidas.
-- Controle de qualidade: `docs/CODE_REVIEW.md` (auditoria, 39/40 itens concluídos; pendente:
-  `assembleRelease` com R8 nunca foi executado).
+- Controle de qualidade: `docs/CODE_REVIEW.md` (auditoria). `assembleRelease` com R8 roda sem avisos
+  (APK ~85 MB) e o release assinado com a chave de debug abriu no S24 sem crash (dez/2026).
 
 ## Build, testes e execução
 ```powershell
@@ -31,10 +31,24 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
   CameraX/ML Kit, rode `check_16kb.py`.
 
 ## Módulos
-`app` · `core-*` (common, model, database/Room, datastore, network/Retrofit, security) ·
+`app` · `core-*` (common, designsystem/tema+prévias, model, database/Room, datastore, network/Retrofit, security) ·
 `domain-inventory` · `domain/domain-recognition` · `data-inventory` · `data-catalog` ·
 `data/data-recognition` · `vision/*` (opencv, ocr/ML Kit, embedding/MediaPipe, fallback/Gemini) ·
 `feature/*` (capture, inventory, settings, catalog).
+
+## Padrões de código (skill `android-development` em `.claude/skills/`)
+- Telas: `XxxRoute` (ViewModel, eventos, navegação) chama `XxxScreen(state, onAction, ...)` sem
+  ViewModel, com `@ThemePreviews` e testes de UI Compose em Robolectric (`InventoryScreensUiTest`).
+  Ações como `sealed interface` (`InventoryAction`, `CardDetailAction`, `QuickReviewAction`) e
+  `viewModel::onAction`.
+- Eventos únicos: `Channel(BUFFERED).receiveAsFlow()` no ViewModel + `ObserveAsEvents` (core-designsystem)
+  na tela. Navegação decide pelo tipo (`InventoryEvent.CartaRemovida`), **nunca** pelo texto da mensagem.
+- Estado: `combine(...).stateIn(WhileSubscribed(5_000))`; teste de ViewModel precisa coletar `uiState`.
+- Coroutines: injete `@Dispatcher(PokeScanDispatchers.IO) CoroutineDispatcher` e `@ApplicationScope
+  CoroutineScope` (core-common, `CoroutinesModule` no app); não crie `CoroutineScope(...)` solto.
+- Room: nova versão = nova `Migration` em `PokeScanDatabase.ALL_MIGRATIONS` + schema exportado;
+  `PokeScanDatabaseMigrationTest` valida cada passo e a preservação dos dados.
+- Testes com DataStore: arquivo em `TemporaryFolder`, nunca caminho fixo (guarda valores entre execuções).
 
 ## Como o reconhecimento funciona
 1. `BatchScanWorker` (WorkManager + Hilt) processa a fila; `EngineRecognitionStage` chama o
@@ -142,7 +156,7 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
 `roi` em `evaluate.py` é uma pendência. Dados e resultados não vão para o Git (reprodutíveis).
 
 ## Pendências conhecidas
-- `assembleRelease` com R8 (regras em `app/proguard-rules.pro`) nunca foi executado.
+- Release com R8: falta testar captura, reconhecimento, preços e CSV na versão release.
 - Medir a variante `roi` no harness; melhorar o recorte (OpenCV acha o contorno em ~50% das fotos).
 - Raridade não vem nas listas da TCGdex: é buscada carta a carta pelo `PriceUpdateWorker`. Japonês/chinês com acerto menor.
 - APK debug ~148 MB.
