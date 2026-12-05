@@ -355,7 +355,7 @@ class QuickReviewViewModel @Inject constructor(
             _eventos.send(InventoryEvent.Mensagem("Reprocessando a foto…"))
             avancar(item.id)
             val observar = observeInventoryItemsUseCase ?: return@launch
-            val novo = aguardarReprocessamento(observar, foto, desde)
+            val novo = aguardarReprocessamento(observar, foto, desde, item.batchId)
             _eventos.send(InventoryEvent.Mensagem(MENSAGEM_REPROCESSADA + descreverReprocessamento(novo)))
         }
     }

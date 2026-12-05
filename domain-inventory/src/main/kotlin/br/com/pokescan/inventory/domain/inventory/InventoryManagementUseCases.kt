@@ -3,6 +3,7 @@ package br.com.pokescan.inventory.domain.inventory
 import br.com.pokescan.inventory.core.common.ClockProvider
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
+import br.com.pokescan.inventory.domain.inventory.photos.ItemPhotoOrganizer
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
@@ -42,11 +43,18 @@ class UpdateInventoryItemUseCase @Inject constructor(
     private val repository: InventoryRepository,
     private val clockProvider: ClockProvider,
     private val buildSkuUseCase: BuildSkuUseCase = BuildSkuUseCase(),
+    private val photoOrganizer: ItemPhotoOrganizer = ItemPhotoOrganizer.NONE,
 ) {
-    /** Retorna o id do item que permanece (pode mudar se houver mescla por SKU igual). */
+    /**
+     * Retorna o id do item que permanece (pode mudar se houver mescla por SKU igual).
+     * Se o SKU mudou, a foto na pasta do lote é renomeada junto.
+     */
     suspend fun execute(item: ScannedCardItem): String {
         val sku = recomputeSku(item, buildSkuUseCase)
-        return repository.updateItemMergingDuplicates(item.copy(sku = sku, updatedAt = clockProvider.now()))
+        val updated = item.copy(sku = sku, updatedAt = clockProvider.now())
+        val remainingId = repository.updateItemMergingDuplicates(updated)
+        photoOrganizer.organizeAfterSave(updated, remainingId)
+        return remainingId
     }
 }
 
@@ -72,9 +80,11 @@ const val UNIDENTIFIED_ID = "UNIDENTIFIED"
 class MarkItemReviewedUseCase @Inject constructor(
     private val repository: InventoryRepository,
     private val clockProvider: ClockProvider,
+    private val photoOrganizer: ItemPhotoOrganizer = ItemPhotoOrganizer.NONE,
 ) {
     suspend fun execute(itemId: String) {
         repository.markItemAsReviewed(itemId, clockProvider.now())
+        photoOrganizer.organizeItem(itemId)
     }
 }
 
@@ -82,6 +92,7 @@ class ConfirmItemWithCandidateUseCase @Inject constructor(
     private val repository: InventoryRepository,
     private val clockProvider: ClockProvider,
     private val buildSkuUseCase: BuildSkuUseCase = BuildSkuUseCase(),
+    private val photoOrganizer: ItemPhotoOrganizer = ItemPhotoOrganizer.NONE,
 ) {
     /** Retorna o id do item que permanece (pode mudar se houver mescla por SKU igual). */
     suspend fun execute(item: ScannedCardItem, candidate: ReviewCandidateOption): String {
@@ -96,9 +107,11 @@ class ConfirmItemWithCandidateUseCase @Inject constructor(
             updatedAt = clockProvider.now(),
         )
         // O SKU provisório (por foto) passa a ser o SKU determinístico da carta confirmada.
-        return repository.updateItemMergingDuplicates(
-            confirmed.copy(sku = recomputeSku(confirmed, buildSkuUseCase)),
-        )
+        val withSku = confirmed.copy(sku = recomputeSku(confirmed, buildSkuUseCase))
+        val remainingId = repository.updateItemMergingDuplicates(withSku)
+        // Carta confirmada: a foto vai para a pasta do lote com o SKU no nome.
+        photoOrganizer.organizeAfterSave(withSku, remainingId)
+        return remainingId
     }
 }
 
@@ -128,10 +141,14 @@ class InventoryBulkActionsUseCase @Inject constructor(
     private val repository: InventoryRepository,
     private val clockProvider: ClockProvider,
     private val photoRequeuer: PhotoRequeuer,
+    private val photoOrganizer: ItemPhotoOrganizer = ItemPhotoOrganizer.NONE,
 ) {
     suspend fun markReviewed(itemIds: Collection<String>): Int {
         val now = clockProvider.now()
-        itemIds.forEach { repository.markItemAsReviewed(it, now) }
+        itemIds.forEach {
+            repository.markItemAsReviewed(it, now)
+            photoOrganizer.organizeItem(it)
+        }
         return itemIds.size
     }
 
@@ -142,7 +159,7 @@ class InventoryBulkActionsUseCase @Inject constructor(
 
     /** Altera a condição; o SKU é recalculado (e itens que passam a ter o mesmo SKU são mesclados). */
     suspend fun changeCondition(itemIds: Collection<String>, condition: br.com.pokescan.inventory.core.model.Condition): Int {
-        val update = UpdateInventoryItemUseCase(repository, clockProvider)
+        val update = UpdateInventoryItemUseCase(repository, clockProvider, photoOrganizer = photoOrganizer)
         var count = 0
         itemIds.forEach { id ->
             val item = repository.getItemById(id) ?: return@forEach

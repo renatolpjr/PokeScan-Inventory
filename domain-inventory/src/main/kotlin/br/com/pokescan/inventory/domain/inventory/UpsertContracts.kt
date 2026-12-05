@@ -56,6 +56,12 @@ interface InventoryRepository {
         updateItem(item)
         return item.id
     }
+
+    /** Nome do lote (vira o nome da pasta das fotos organizadas). */
+    suspend fun batchName(batchId: String): String? = null
+
+    /** Troca só a foto do item (foto movida para a pasta do lote), sem mexer no resto. */
+    suspend fun updateItemPhoto(itemId: String, photoUri: String) = Unit
 }
 
 class UpsertScannedCardUseCase @Inject constructor(

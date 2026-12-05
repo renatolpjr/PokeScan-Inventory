@@ -223,6 +223,10 @@ interface ScannedCardItemDao {
     @Query("DELETE FROM scanned_card_items WHERE id = :itemId")
     suspend fun deleteById(itemId: String)
 
+    /** Foto movida para a pasta do lote (Imagens/PokeScan/<lote>/<SKU>.jpg). */
+    @Query("UPDATE scanned_card_items SET localPhotoUri = :photoUri WHERE id = :itemId")
+    suspend fun updatePhotoUri(itemId: String, photoUri: String)
+
     @Query("SELECT * FROM scanned_card_items WHERE batchId = :batchId")
     suspend fun getByBatch(batchId: String): List<ScannedCardItemEntity>
 

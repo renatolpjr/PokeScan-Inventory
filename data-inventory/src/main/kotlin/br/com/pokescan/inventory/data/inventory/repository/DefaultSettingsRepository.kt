@@ -101,6 +101,12 @@ class DefaultSettingsRepository @Inject constructor(
         settingsDataStore.setPriceMaxAgeHours(hours)
     }
 
+    override fun observeOrganizePhotosBySku(): Flow<Boolean> = settingsDataStore.organizePhotosBySku
+
+    override suspend fun setOrganizePhotosBySku(enabled: Boolean) {
+        settingsDataStore.setOrganizePhotosBySku(enabled)
+    }
+
     private fun MarketPrice.pick(field: MarketPriceField): Double? = when (field) {
         MarketPriceField.NONE -> null
         MarketPriceField.MIN -> min

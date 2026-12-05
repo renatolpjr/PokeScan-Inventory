@@ -173,6 +173,7 @@ fun SettingsRoute(
     viewModel: SettingsViewModel = hiltViewModel(),
     pricingViewModel: PricingSettingsViewModel = hiltViewModel(),
     exportViewModel: ExportSettingsViewModel = hiltViewModel(),
+    photoViewModel: PhotoSettingsViewModel = hiltViewModel(),
     onOpenLogs: () -> Unit = {},
 ) {
     val opcoesCsv by exportViewModel.opcoes.collectAsStateWithLifecycle()
@@ -181,6 +182,8 @@ fun SettingsRoute(
     val atualizacao by pricingViewModel.atualizacao.collectAsStateWithLifecycle()
     val precoNoCsv by pricingViewModel.precoNoCsv.collectAsStateWithLifecycle()
     val validadePrecos by pricingViewModel.validadeHoras.collectAsStateWithLifecycle()
+    val organizarFotos by photoViewModel.organizarAtivo.collectAsStateWithLifecycle()
+    val organizandoFotos by photoViewModel.organizando.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     // O usuário escolhe onde salvar (Downloads, Drive...): filesDir não é acessível a ele.
     val exportLauncher = rememberLauncherForActivityResult(
@@ -189,6 +192,7 @@ fun SettingsRoute(
 
     ObserveAsEvents(viewModel.eventos) { msg -> snackbar.showSnackbar(msg) }
     ObserveAsEvents(pricingViewModel.eventos) { msg -> snackbar.showSnackbar(msg) }
+    ObserveAsEvents(photoViewModel.eventos) { msg -> snackbar.showSnackbar(msg) }
 
     Scaffold(snackbarHost = { SnackbarHost(hostState = snackbar) }) { padding ->
         Column(
@@ -228,6 +232,15 @@ fun SettingsRoute(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
+            }
+
+            SectionCard {
+                PhotoOrganizationSection(
+                    ativo = organizarFotos,
+                    organizando = organizandoFotos,
+                    onAlternar = photoViewModel::alternar,
+                    onOrganizarAgora = photoViewModel::organizarAgora,
+                )
             }
 
             SectionCard {
@@ -347,7 +360,7 @@ private fun ApiKeySection(
 }
 
 @Composable
-private fun LinhaSwitch(
+internal fun LinhaSwitch(
     titulo: String,
     ativo: Boolean,
     onToggle: (Boolean) -> Unit,
