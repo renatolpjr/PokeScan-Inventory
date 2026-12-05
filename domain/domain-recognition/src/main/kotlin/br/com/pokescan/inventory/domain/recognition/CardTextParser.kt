@@ -20,8 +20,9 @@ object CardTextParser {
         val fullText = lines.joinToString(" ") { it.text }
         val bottomText = lines.filter { it.centerY >= FOOTER_START }.joinToString(" ") { it.text }
 
-        // "o36/103" → "036/103": o OCR troca zero por "o" no número.
-        val footerSources = listOf(bottomText, fullText).map(::fixNumberDigits)
+        // "o36/103" → "036/103": o OCR troca zero por "o" no número. Na faixa do rodapé também
+        // "207193" → "207/193" (barra apagada pelo reflexo ou pelas letras pequenas).
+        val footerSources = listOf(fixGluedNumber(fixNumberDigits(bottomText)), fixNumberDigits(fullText))
         var fields = OcrFields()
         for (text in footerSources) {
             fields = parseFooter(text) ?: continue
@@ -56,6 +57,12 @@ object CardTextParser {
 
         return fields.copy(cardName = name, hp = hp)
     }
+
+    /**
+     * Leitura de uma faixa recortada do rodapé (releitura em alta resolução): todas as linhas são
+     * do rodapé, qualquer que seja a posição delas na faixa.
+     */
+    fun parseFooterRegion(lines: List<OcrLine>): OcrFields = parse(lines.map { it.copy(centerY = 1f) })
 
     /** Versão sem posições (texto corrido), para quando o OCR não devolve linhas. */
     fun parseText(text: String): OcrFields =
@@ -96,6 +103,18 @@ object CardTextParser {
                     footerMatched = false,
                 )
             }
+        }
+        // Japonês (e chinês tradicional da TCGdex): sigla da coleção com dígitos, sem idioma —
+        // `SV6 108/101`, `M2a 207/193`, `S12a 176/172`, `sv9a 067/063`, muitas vezes com a marca de
+        // regulamentação grudada (`HSV6108/101`). A sigla é casada por semelhança com o id da coleção.
+        FOOTER_ASIAN.find(text)?.let { m ->
+            val (code, number, total) = m.destructured
+            return OcrFields(
+                setCode = code.uppercase(),
+                cardNumber = number,
+                cardTotal = total,
+                footerMatched = true,
+            )
         }
         FOOTER_PROMO.find(text)?.let { m ->
             val (code, lang, number) = m.destructured
@@ -161,6 +180,20 @@ object CardTextParser {
     private const val MIN_HAN = 4
     private val KANA = Regex("[\\p{IsHiragana}\\p{IsKatakana}]")
     private val OCR_ZERO = Regex("(?<![A-Za-z0-9])[oO](?=\\d{1,2}\\s*[/|]\\s*\\d)")
+
+    /** Número e total de 3 dígitos colados, sem barra (`207193`), só na faixa do rodapé. */
+    internal fun fixGluedNumber(text: String): String =
+        if (NUMBER_ONLY.containsMatchIn(text)) text else GLUED_NUMBER.replace(text, "$1/$2")
+
+    private val GLUED_NUMBER = Regex("(?<![0-9/.,])(\\d{3})(\\d{3})(?![0-9/.,])")
+
+    /**
+     * Sigla asiática (letras + 1–2 dígitos + letra opcional) antes de `NNN/NNN`. A letra final nunca é
+     * "C": `30th C`/`CSV9.5C` são do chinês simplificado e `XY1C` em texto latino é lixo do OCR.
+     */
+    private val FOOTER_ASIAN = Regex(
+        "(?<![A-Za-z0-9])([A-Za-z]{1,4}\\d{1,2}[A-BD-Za-bd-z]?)\\s*(\\d{3})\\s*[/|]\\s*(\\d{3})(?!\\d)",
+    )
 
     /** Exatamente 3 dígitos + "1"/"l"/"I" + 3 dígitos, sem outros dígitos ou barra em volta. */
     private val SLASH_AS_ONE = Regex("(?<![0-9/])(\\d{3})[1lI](\\d{3})(?![0-9/])")

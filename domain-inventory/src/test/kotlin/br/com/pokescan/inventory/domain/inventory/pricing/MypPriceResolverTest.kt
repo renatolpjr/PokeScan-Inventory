@@ -95,6 +95,26 @@ class MypPriceResolverTest {
     }
 
     @Test
+    fun `colecao japonesa tenta o codigo com a sigla antes da busca por nome`() = runTest {
+        val fezandipiti = product("pokemon_sv6_108/101", "SV6")
+        val western = product("pokemon_twm_096/167", "TWM")
+        val gateway = FakeGateway(
+            byCode = mapOf(fezandipiti.cardCode to fezandipiti),
+            byName = mapOf("Fezandipiti" to listOf(western)),
+        )
+        val resolver = MypPriceResolver(gateway, MemoryStore())
+
+        val result = resolver.resolve(
+            PriceTarget("SV6-108", "SV6", "108", 101, "SV6", listOf("Fezandipiti"), codeFirst = true),
+        )
+
+        assertThat(result).isInstanceOf(PriceResolution.Found::class.java)
+        assertThat((result as PriceResolution.Found).product.cardCode).isEqualTo("pokemon_sv6_108/101")
+        assertThat(gateway.codeCalls.first()).isEqualTo("pokemon_sv6_108/101")
+        assertThat(gateway.nameCalls).isEmpty()
+    }
+
+    @Test
     fun `colecao da PokeWallet tenta o codigo com a sigla sem ponto antes da busca por nome`() = runTest {
         val eevee = product("pokemon_csv95c_246/208", "CSV95C")
         val gateway = FakeGateway(byCode = mapOf(eevee.cardCode to eevee))

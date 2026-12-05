@@ -15,6 +15,7 @@ import br.com.pokescan.inventory.domain.inventory.logging.NoOpAppLogger
 import br.com.pokescan.inventory.domain.inventory.naming.ItemNames
 import br.com.pokescan.inventory.domain.inventory.naming.LatinNameResolver
 import br.com.pokescan.inventory.domain.inventory.naming.LatinScript
+import br.com.pokescan.inventory.domain.inventory.naming.LatinSetNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -27,7 +28,8 @@ import javax.inject.Singleton
  * Preenche os nomes latinos que faltam (banco v6):
  * 1. `catalog_cards.latinName` das cartas em japonês/chinês sincronizadas antes da v6 ("" = o nome
  *    já é latino, para não processar de novo);
- * 2. os itens do inventário: `name` latino e `originalName` com o impresso (regra de [ItemNames]).
+ * 2. os itens do inventário: `name` latino e `originalName` com o impresso (regra de [ItemNames]);
+ *    a coleção (`expansion`) também vira latina ([LatinSetNames]).
  *
  * Idempotente: roda na abertura do app e depois de cada sincronização do catálogo.
  */
@@ -95,6 +97,13 @@ class LatinNameBackfill @Inject constructor(
             if (normalized.name != entity.name || normalized.originalName != entity.originalName) {
                 itemDao.updateNames(entity.id, normalized.name, normalized.originalName)
                 changed++
+            }
+            if (LatinScript.needsLatin(entity.expansion)) {
+                val expansion = LatinSetNames.of(card?.setId, entity.expansion, latinNames)
+                if (expansion != entity.expansion) {
+                    itemDao.updateExpansion(entity.id, expansion)
+                    changed++
+                }
             }
         }
         return changed

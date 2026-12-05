@@ -270,14 +270,20 @@ class DefaultMarketPriceRepository(
         // o de um item desta carta com a numeração completa ("246/208").
         val printedTotal = sets.firstNotNullOfOrNull { it.printedTotal }
             ?: itemDao.findFullCardNumber(tcgdexId)?.substringAfter('/')?.trim()?.trimStart('0')?.toIntOrNull()
+        // Coleção só asiática (japonês "SV6", "M2a", "S12a"): a TCGdex não traz a sigla impressa, mas o
+        // id da coleção é a própria sigla e o MYP usa ela em minúsculas (pokemon_sv6_108/101).
+        val asianOnly = !pokeWallet && sets.isNotEmpty() && sets.none { it.lang in LANGUAGE_ORDER }
+        val printedCode = sets.firstNotNullOfOrNull { it.printedCode?.takeIf(String::isNotBlank) }
+            ?: setId.takeIf { asianOnly && ASIAN_SET_ID.matches(it) }
         return PriceTarget(
             tcgdexId = tcgdexId,
             setId = setId,
             localId = localId,
             printedTotal = printedTotal,
-            printedCode = sets.firstNotNullOfOrNull { it.printedCode },
+            printedCode = printedCode,
             names = names,
             knownProductId = dao.getKnownProductId(tcgdexId),
+            codeFirst = asianOnly && printedCode != null,
         )
     }
 
@@ -332,6 +338,9 @@ class DefaultMarketPriceRepository(
         const val MAX_DETAIL = 500
         const val NOT_FOUND_RETRY_MS = 7L * 24 * 60 * 60 * 1000
         private val LANGUAGE_ORDER = listOf("en", "pt")
+
+        /** Id de coleção japonesa que é a sigla impressa: SV6, SV9a, S12a, M2a, SM12a, SVK. */
+        private val ASIAN_SET_ID = Regex("^[A-Za-z]{1,3}\\d{0,2}[A-Za-z]?$")
         private val MYP_SEARCHABLE = setOf(LatinNameSource.DICIONARIO, LatinNameSource.POKEMON, LatinNameSource.ENERGIA)
     }
 }

@@ -47,6 +47,12 @@ data class PriceTarget(
     val names: List<String>,
     /** ID do produto no MYP já encontrado antes (atualização de preço = 1 chamada). */
     val knownProductId: Long? = null,
+    /**
+     * Tentar o código montado com a sigla antes da busca por nome. Coleções só asiáticas
+     * (japonês `SV6`, chinês da PokéWallet): a busca pelo nome em inglês devolve as impressões
+     * ocidentais da mesma carta e nenhuma bate com o número/total da asiática.
+     */
+    val codeFirst: Boolean = false,
 )
 
 sealed interface PriceResolution {
@@ -153,7 +159,7 @@ class MypPriceResolver(
         // Coleções da PokéWallet (chinês) quase nunca aparecem na busca por nome (os nomes
         // do MYP são em inglês/português e a busca devolve dezenas de impressões): o código
         // montado com a sigla impressa (CSV9.5C → pokemon_csv95c_246/208) é tentado primeiro.
-        val result = if (CatalogSources.isPokeWallet(target.tcgdexId)) {
+        val result = if (target.codeFirst || CatalogSources.isPokeWallet(target.tcgdexId)) {
             byCodeVariants() ?: byName()
         } else {
             byName() ?: byCodeVariants()

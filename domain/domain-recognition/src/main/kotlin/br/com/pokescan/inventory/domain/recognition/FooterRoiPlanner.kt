@@ -37,8 +37,13 @@ object FooterRoiPlanner {
     /** Altura alvo da caixa da linha (letras de ~28 px: acima de 24 px o ML Kit não ganha mais). */
     const val TARGET_LINE_PX = 40.0
 
-    /** Faixa do rodapé no recorte quando não há âncora. */
-    const val FOOTER_BAND_START = 0.84
+    /**
+     * Faixa do rodapé no recorte quando não há âncora. Passa do pé do recorte: com o retângulo
+     * mínimo (capinha, dedos) o recorte costuma cortar a linha do código, logo abaixo de "Illus.".
+     */
+    const val FOOTER_BAND_START = 0.80
+    const val FOOTER_BAND_END = 1.10
+    private const val LOW_LINE = 0.75f
 
     /** Altura típica da caixa de uma linha do rodapé em relação à altura da carta. */
     const val FOOTER_LINE_RATIO = 0.021
@@ -46,19 +51,32 @@ object FooterRoiPlanner {
     /** Limite de pixels da região já redimensionada (memória e tempo do OCR). */
     const val MAX_OUTPUT_PIXELS = 4_000_000.0
 
+    private val ILLUS = Regex("(?i)(?<![a-z])[il1|]{0,2}lus[.,:\\-]")
+
+    /** Faixa abaixo do "Illus.": a linha do código vem logo depois (até ~5 linhas, com folga). */
+    private const val ILLUS_BAND_LINES = 6
+
     private val NUMBER = Regex("(?<![A-Za-z0-9])[A-Z]{0,2}\\d{1,3}\\s*[/|]\\s*[A-Z]{0,2}\\d{2,3}(?!\\d)")
 
-    /** Linha mais baixa da carta que tem uma numeração `NNN/TTT`. */
+    /** Linha mais baixa da carta que tem uma numeração `NNN/TTT` (ou `NNNTTT` colado, perto do pé). */
     fun anchor(lines: List<OcrLine>): OcrLine? =
-        lines.filter { NUMBER.containsMatchIn(CardTextParser.fixNumberDigits(it.text)) && it.height > 0f }
-            .maxByOrNull { it.centerY }
+        lines.filter { line ->
+            var text = CardTextParser.fixNumberDigits(line.text)
+            if (line.centerY >= LOW_LINE) text = CardTextParser.fixGluedNumber(text)
+            NUMBER.containsMatchIn(text) && line.height > 0f
+        }.maxByOrNull { it.centerY }
+
+    /** Linha "Illus. Fulano" (ou lida torta: "lus-", "llus") na metade de baixo da carta. */
+    fun illustratorLine(lines: List<OcrLine>): OcrLine? =
+        lines.filter { it.centerY >= 0.5f && it.height > 0f && ILLUS.containsMatchIn(it.text) }.maxByOrNull { it.centerY }
 
     fun plan(lines: List<OcrLine>, cropWidth: Int, cropHeight: Int, source: SourceGeometry): FooterRoiPlan? {
         if (cropWidth <= 0 || cropHeight <= 0 || source.quad.size != 4) return null
         val w = cropWidth.toDouble()
         val h = cropHeight.toDouble()
         val toRaw = squareToQuad(source.quad)
-        fun raw(x: Double, y: Double): RawPoint = toRaw((x / w).coerceIn(0.0, 1.0), (y / h).coerceIn(0.0, 1.0))
+        // Até 15% além das bordas do recorte (a homografia extrapola): o recorte pode ter cortado o pé.
+        fun raw(x: Double, y: Double): RawPoint = toRaw((x / w).coerceIn(-MARGIN, 1 + MARGIN), (y / h).coerceIn(-MARGIN, 1 + MARGIN))
 
         val anchorLine = anchor(lines)
         val left: Double
@@ -78,14 +96,25 @@ object FooterRoiPlanner {
             right = lineCenterX + lineWidth / 2 + max(0.5 * lineWidth, 3 * lineHeight)
             top = lineCenterY - 1.5 * lineHeight
             bottom = lineCenterY + 1.5 * lineHeight
+        } else if (illustratorLine(lines) != null) {
+            // Sem numeração, mas com "Illus. Fulano": a linha do código fica logo abaixo dela (caso
+            // real: Oricorio S12a, recorte pelo retângulo mínimo cortou o pé da carta).
+            val illus = illustratorLine(lines)!!
+            lineHeight = max(illus.height * h, FOOTER_LINE_RATIO * h * 0.5)
+            lineCenterX = w / 2
+            lineCenterY = illus.centerY * h + 2 * lineHeight
+            left = 0.0
+            right = w
+            top = illus.centerY * h - lineHeight
+            bottom = illus.centerY * h + ILLUS_BAND_LINES * lineHeight
         } else {
             lineHeight = FOOTER_LINE_RATIO * h
             lineCenterX = w / 2
-            lineCenterY = (1 + FOOTER_BAND_START) / 2 * h
+            lineCenterY = (FOOTER_BAND_START + 1) / 2 * h
             left = 0.0
             right = w
             top = FOOTER_BAND_START * h
-            bottom = h
+            bottom = FOOTER_BAND_END * h
         }
 
         val corners = listOf(raw(left, top), raw(right, top), raw(right, bottom), raw(left, bottom))
@@ -149,6 +178,7 @@ object FooterRoiPlanner {
     }
 
     private const val EPSILON = 1e-9
+    private const val MARGIN = 0.15
     private const val MIN_SIDE = 8
     private const val MAX_SCALE = 4.0
 }

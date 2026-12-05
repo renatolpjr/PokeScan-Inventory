@@ -193,6 +193,16 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
   `domain-inventory/src/test/resources/latin_names_validation.tsv`: o `LatinNameResolverTest` exige
   ≥98% (hoje 99,1% de 800 Pokémon; as 7 diferenças são inglês × indonésio, ex. "Cornerstone Mask Ogerpon").
 - Preços: a busca por nome no MYP usa o nome latino só quando ele é inglês (Pokémon/itens/energias).
+- **Coleção** segue a mesma regra (`LatinSetNames`): `expansion` do item, `colecao` da revisão e
+  `setName` do CSV em inglês pelo id da TCGdex (`SV6` → Mask of Change, igual em `ja` e `zh-tw`);
+  fora do dicionário, romanização + id. `catalog_sets.name` continua o impresso; o backfill corrige itens antigos.
+
+## Japonês: sigla = id da coleção
+- As coleções `ja`/`zh-tw` da TCGdex vêm com `printedCode` vazio, mas o id é a sigla impressa
+  (SV6, S12a, M2a). `RoomCandidateCatalog` resolve pelo id sem caixa e, se a sigla vier torta
+  (`M20`, `HSV6` com a regulamentação grudada), pela mais parecida entre as coleções com o número
+  lido e o mesmo total impresso. O MYP tenta o código com essa sigla antes da busca por nome.
+- Nome igual com número lido diferente nunca aprova sozinho (revisão).
 
 ## Pendências conhecidas
 - Rodapé em alta resolução: medir com fotos reais do aparelho (`tools/recognition-eval/footer_eval.py

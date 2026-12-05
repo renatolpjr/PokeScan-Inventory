@@ -77,6 +77,21 @@ class DefaultCardRecognitionEngineTest {
     }
 
     @Test
+    fun `nome igual com numero lido de outra carta vai para revisao`() = runTest {
+        // Medicham M2a 207/193: só a Medicham da SV10 (054) apareceu; antes aprovava pelo nome.
+        val engine = buildEngine(
+            ocrFields = OcrFields(cardName = "Medicham", cardNumber = "207", cardTotal = "193"),
+            catalogCandidates = listOf(CatalogCardCandidate("SV10-054", "Medicham", "054", "SV10", null, null)),
+            visualScores = mapOf("SV10-054" to 0.95f),
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b9", autoApproveThreshold = 45))
+
+        assertThat(result.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
+        assertThat(result.confidenceScore).isAtMost(60)
+    }
+
+    @Test
     fun `codigo impresso lido pelo OCR casa com set id resolvido`() = runTest {
         val engine = buildEngine(
             ocrFields = OcrFields(setCode = "SVI", cardNumber = "125", cardName = "Pikachu"),

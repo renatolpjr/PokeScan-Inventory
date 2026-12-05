@@ -53,7 +53,11 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
             val bitmap = BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size)
                 ?: return@withContext OcrFields(ocrError = "BitmapFactory: região do rodapé não decodificou")
             try {
-                recognize(bitmap, if (language.startsWith("ja", ignoreCase = true)) japaneseRecognizer else latinRecognizer)
+                recognize(
+                    bitmap,
+                    if (language.startsWith("ja", ignoreCase = true)) japaneseRecognizer else latinRecognizer,
+                    footerOnly = true,
+                )
             } finally {
                 bitmap.recycle()
             }
@@ -105,7 +109,7 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
         }
     }
 
-    private fun recognize(bitmap: Bitmap, recognizer: TextRecognizer): OcrFields {
+    private fun recognize(bitmap: Bitmap, recognizer: TextRecognizer, footerOnly: Boolean = false): OcrFields {
         // Tasks.await bloqueia: por isso extract() roda em Dispatchers.IO.
         val result = try {
             Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
@@ -129,7 +133,12 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
                 width = box.width() / width,
             )
         }
-        val parsed = if (lines.isNotEmpty()) CardTextParser.parse(lines) else CardTextParser.parseText(result.text)
+        val parsed = when {
+            lines.isEmpty() -> CardTextParser.parseText(result.text)
+            // Faixa recortada do rodapé: todas as linhas são rodapé, qualquer que seja a posição.
+            footerOnly -> CardTextParser.parseFooterRegion(lines)
+            else -> CardTextParser.parse(lines)
+        }
         return parsed.copy(
             lineCount = lines.size,
             charCount = result.text.count { !it.isWhitespace() },

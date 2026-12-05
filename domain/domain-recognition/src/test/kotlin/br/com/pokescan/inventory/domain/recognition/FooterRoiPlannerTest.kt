@@ -90,15 +90,45 @@ class FooterRoiPlannerTest {
     }
 
     @Test
-    fun `sem numeracao usa a faixa de baixo da carta`() {
+    fun `sem numeracao usa a faixa de baixo da carta e passa do pe do recorte`() {
         val quad = rect(500.0, 300.0, 2500.0, 3100.0)
         val plan = FooterRoiPlanner.plan(listOf(OcrLine("Pikachu", 0.4f, 0.06f, 0.04f)), 1000, 1400, source(quad))!!
 
         assertThat(plan.anchored).isFalse()
         assertThat(plan.left.toDouble()).isWithin(1.0).of(500.0)
         assertThat(plan.right.toDouble()).isWithin(1.0).of(2500.0)
-        assertThat(plan.top.toDouble()).isWithin(1.0).of(300 + 0.84 * 2800)
-        assertThat(plan.bottom.toDouble()).isWithin(1.0).of(3100.0)
+        assertThat(plan.top.toDouble()).isWithin(1.0).of(300 + 0.80 * 2800)
+        // Recorte que cortou o pé da carta (retângulo mínimo): a faixa desce 10% além dele.
+        assertThat(plan.bottom.toDouble()).isWithin(1.0).of(300 + 1.10 * 2800)
+    }
+
+    @Test
+    fun `faixa que passaria da foto fica dentro dela`() {
+        val quad = rect(0.0, 0.0, 3000.0, 4000.0)
+        val plan = FooterRoiPlanner.plan(emptyList(), 1000, 1333, source(quad, 3000, 4000))!!
+        assertThat(plan.bottom).isEqualTo(4000)
+    }
+
+    @Test
+    fun `sem numeracao mas com Illus a faixa comeca nele e desce`() {
+        // Oricorio S12a: o OCR só leu "Ax2 lus-Tomokazo Koaiyo にげる" perto do pé do recorte.
+        val quad = rect(500.0, 300.0, 2500.0, 3100.0)
+        val lines = listOf(OcrLine("Ax2 lus-Tomokazo Koaiyo にげる", 0.5f, 0.97f, 0.02f, 0.8f))
+        assertThat(FooterRoiPlanner.illustratorLine(lines)).isNotNull()
+        val plan = FooterRoiPlanner.plan(lines, 1000, 1400, source(quad))!!
+
+        assertThat(plan.anchored).isFalse()
+        assertThat(plan.top.toDouble()).isWithin(1.0).of(300 + (0.97 - 0.02) * 2800)
+        assertThat(plan.bottom.toDouble()).isWithin(2.0).of(300 + (0.97 + 6 * 0.02) * 2800)
+        assertThat(FooterRoiPlanner.illustratorLine(listOf(OcrLine("Plus. Power", 0.5f, 0.9f, 0.02f)))).isNull()
+    }
+
+    @Test
+    fun `numero colado perto do pe tambem vira ancora`() {
+        val lines = listOf(OcrLine("M20 207193 AR", 0.3f, 0.95f, 0.02f, 0.3f), OcrLine("120", 0.8f, 0.05f, 0.03f))
+        assertThat(FooterRoiPlanner.anchor(lines)?.text).isEqualTo("M20 207193 AR")
+        // No meio da carta (dano, texto de ataque) não.
+        assertThat(FooterRoiPlanner.anchor(listOf(OcrLine("120130", 0.5f, 0.5f, 0.02f)))).isNull()
     }
 
     @Test
