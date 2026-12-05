@@ -27,6 +27,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
     private val privacyPolicy: RecognitionPrivacyPolicy,
     private val clockProvider: ClockProvider,
     private val embeddingCache: CandidateEmbeddingCache = NoOpCandidateEmbeddingCache,
+    private val footerRefiner: FooterRefiner = NoOpFooterRefiner,
 ) : CardRecognitionEngine {
 
     override suspend fun recognize(input: RecognitionInput): RecognitionResult {
@@ -63,6 +64,22 @@ class DefaultCardRecognitionEngine @Inject constructor(
             }
         }
         timings["ocr"] = clockProvider.now() - ocrStart
+
+        // Rodapé não confirmado: relê a região da numeração na foto original, em resolução máxima
+        // e com variantes de contraste (reflexo, pouca luz, texto sobre textura).
+        var footerRoiVariant: String? = null
+        if (!fields.footerMatched) {
+            val roiStart = clockProvider.now()
+            val reading = runCatchingCancellable { footerRefiner.refine(cropped, fields, input.language) }.getOrNull()
+            if (reading != null) {
+                val merged = fields.mergeFooter(reading.fields)
+                if (merged != fields) {
+                    fields = merged
+                    footerRoiVariant = reading.variant
+                }
+            }
+            timings["footer_roi"] = clockProvider.now() - roiStart
+        }
 
         // Idioma que a própria carta indica: o impresso no rodapé ("CRI EN 041/086") ou, sem ele,
         // a escrita detectada (kana → japonês; só ideogramas → chinês tradicional).
@@ -114,6 +131,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
                 preprocessPath = cropped.preprocessPath,
                 cropAreaRatio = cropped.areaRatio,
                 usedAlternativeCrop = usedAlternative,
+                footerRoiVariant = footerRoiVariant,
             )
         }
 
@@ -191,6 +209,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
             preprocessPath = cropped.preprocessPath,
             cropAreaRatio = cropped.areaRatio,
             usedAlternativeCrop = usedAlternative,
+            footerRoiVariant = footerRoiVariant,
         )
     }
 

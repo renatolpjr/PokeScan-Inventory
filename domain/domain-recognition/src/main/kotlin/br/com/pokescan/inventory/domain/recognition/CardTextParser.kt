@@ -119,8 +119,12 @@ object CardTextParser {
         return han >= MIN_HAN && han > kana * 3
     }
 
-    /** Zero lido como "o"/"O" no começo de um número com total (`o36/103`, `O12/198`). */
-    internal fun fixNumberDigits(text: String): String = OCR_ZERO.replace(text, "0")
+    /**
+     * Trocas do OCR na numeração: zero lido como "o"/"O" no começo (`o36/103`, `O12/198`) e barra lida
+     * como "1"/"l"/"I" entre dois números de 3 dígitos (`2461208` → `246/208`, comum em letras pequenas).
+     */
+    internal fun fixNumberDigits(text: String): String =
+        SLASH_AS_ONE.replace(OCR_ZERO.replace(text, "0"), "$1/$2")
 
     internal fun cleanName(raw: String): String? {
         var name = raw.trim()
@@ -157,6 +161,9 @@ object CardTextParser {
     private const val MIN_HAN = 4
     private val KANA = Regex("[\\p{IsHiragana}\\p{IsKatakana}]")
     private val OCR_ZERO = Regex("(?<![A-Za-z0-9])[oO](?=\\d{1,2}\\s*[/|]\\s*\\d)")
+
+    /** Exatamente 3 dígitos + "1"/"l"/"I" + 3 dígitos, sem outros dígitos ou barra em volta. */
+    private val SLASH_AS_ONE = Regex("(?<![0-9/])(\\d{3})[1lI](\\d{3})(?![0-9/])")
 
     /** Catálogo do app que recebe as coleções chinesas (TCGdex `zh-tw` e PokéWallet `chn`). */
     private const val CHINESE_CATALOG = "zh-tw"

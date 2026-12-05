@@ -150,6 +150,11 @@ class CardTextParserTest {
         assertThat(CardTextParser.isMostlyChinese("ピカチュウ でんき")).isFalse()
         assertThat(CardTextParser.fixNumberDigits("J301C o36/103")).isEqualTo("J301C 036/103")
         assertThat(CardTextParser.fixNumberDigits("Pikachu 60")).isEqualTo("Pikachu 60")
+        assertThat(CardTextParser.fixNumberDigits("CS95C2461208SAR")).isEqualTo("CS95C246/208SAR")
+        assertThat(CardTextParser.fixNumberDigits("246l208")).isEqualTo("246/208")
+        // Não mexe em números que já têm barra nem em sequências maiores.
+        assertThat(CardTextParser.fixNumberDigits("246/208")).isEqualTo("246/208")
+        assertThat(CardTextParser.fixNumberDigits("12461208")).isEqualTo("12461208")
     }
 
     @Test
