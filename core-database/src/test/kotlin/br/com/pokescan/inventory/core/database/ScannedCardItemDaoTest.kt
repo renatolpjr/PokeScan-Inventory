@@ -137,6 +137,28 @@ class ScannedCardItemDaoTest {
         assertThat(dao.getByBatch("b1")).isEmpty()
     }
 
+    @Test
+    fun `troca so a foto do item quando ela vai para a pasta do lote`() = runBlocking {
+        db.batchDao().upsert(batch("b1"))
+        val dao = db.scannedCardItemDao()
+        dao.upsertSummingStock(
+            id = "i1", batchId = "b1", tcgdexId = "sv01-001", sku = "SV01-001-PT-NRM-NM", skuManuallyEdited = 0,
+            name = "Bulbasaur", expansion = "Escarlate e Violeta", cardNumber = "001/198", rarity = null,
+            tcgdexImageUrl = null, language = "Português", languageCode = "pt", condition = "NM", cardVersion = "NORMAL",
+            stock = 2, price = 9.9, costPrice = null, localPhotoUri = "file:///data/scans/b1/8f1c.jpg",
+            confidenceScore = 92, reviewStatus = "AUTO_APPROVED", createdAt = 1, updatedAt = 1,
+        )
+
+        dao.updatePhotoUri("i1", "content://media/external_primary/images/media/42")
+
+        val item = dao.getById("i1")!!
+        assertThat(item.localPhotoUri).isEqualTo("content://media/external_primary/images/media/42")
+        assertThat(item.sku).isEqualTo("SV01-001-PT-NRM-NM")
+        assertThat(item.stock).isEqualTo(2)
+        assertThat(item.price).isEqualTo(9.9)
+        assertThat(item.updatedAt).isEqualTo(1)
+    }
+
     private fun batch(id: String) = InventoryBatchEntity(
         id = id,
         name = "Lote $id",

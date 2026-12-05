@@ -187,6 +187,26 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
   ≥98% (hoje 99,1% de 800 Pokémon; as 7 diferenças são inglês × indonésio, ex. "Cornerstone Mask Ogerpon").
 - Preços: a busca por nome no MYP usa o nome latino só quando ele é inglês (Pokémon/itens/energias).
 
+## Fotos organizadas pelo SKU (pasta do lote)
+- Carta com SKU definitivo (aprovada automaticamente no `BatchScanWorker`, ou confirmada/revisada/editada
+  pelos casos de uso) tem a foto levada para **Imagens/PokeScan/<nome do lote>/<SKU>.jpg**; mesmo SKU
+  repetido no lote (estoque somado) vira `<SKU>_2.jpg`, `_3`... Itens em revisão ou não identificados ficam
+  onde estão até a confirmação.
+- Regras puras em `domain-inventory/photos` (`PhotoNaming`: caracteres seguros, colisão sem diferenciar
+  maiúsculas, foto já com o nome do SKU não é renomeada; `DefaultItemPhotoOrganizer`: elegibilidade,
+  `Mutex`, nunca lança, falhas em Registros → Sistema).
+- Android (`MediaStoreBatchPhotoStore`, data-inventory/photos): 10+ usa MediaStore com `RELATIVE_PATH`,
+  sem permissão. Foto da câmera (`filesDir/scans/<lote>`) é copiada e o arquivo interno apagado; foto
+  importada (galeria/SAF) é **copiada**, o original do usuário nunca é apagado. Depois disso a entrada é do
+  app: renomear/trocar de pasta é `update` e a URI `content://` não muda. Android 8/9: `FilePhotoMover` em
+  `Android/data/<pacote>/files/Pictures/PokeScan`.
+- Banco: só `localPhotoUri` muda (`updatePhotoUri`), **sem migração**. `PhotoOrganizationStartup` organiza
+  as fotos antigas na abertura (idempotente). Opção em Ajustes → Fotos (`organizePhotosBySku`, padrão ligada)
+  e botão "Organizar fotos agora". Logcat: tag `PokeScanPhotos`.
+- Reprocessar: a foto pode ganhar URI nova; `itemReprocessado` cai para o primeiro item novo do mesmo lote.
+- Atenção: entradas do MediaStore deixam de ser "do app" após desinstalar (backup restaurado não lê as
+  fotos sem permissão de leitura de mídia).
+
 ## Pendências conhecidas
 - Release com R8: falta testar captura, reconhecimento, preços e CSV na versão release.
 - Medir a variante `roi` no harness; melhorar o recorte (OpenCV acha o contorno em ~50% das fotos).

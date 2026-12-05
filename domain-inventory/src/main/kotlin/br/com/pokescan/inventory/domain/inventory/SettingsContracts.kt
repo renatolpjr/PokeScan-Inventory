@@ -26,6 +26,10 @@ interface SettingsRepository {
     /** Validade dos preços do MYP Cards em horas (12, 24 ou 168). */
     fun observePriceMaxAgeHours(): Flow<Int> = flowOf(24)
     suspend fun setPriceMaxAgeHours(hours: Int) = Unit
+
+    /** Fotos reconhecidas vão para Imagens/PokeScan/<lote>/<SKU>.jpg (padrão: ligada). */
+    fun observeOrganizePhotosBySku(): Flow<Boolean> = flowOf(true)
+    suspend fun setOrganizePhotosBySku(enabled: Boolean) = Unit
 }
 
 class ObserveRecognitionSettingsUseCase @Inject constructor(

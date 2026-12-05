@@ -73,6 +73,15 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
         store.edit { prefs -> prefs[Keys.CATALOG_AUTO_SYNC] = enabled }
     }
 
+    /**
+     * Fotos das cartas reconhecidas vão para Imagens/PokeScan/<lote>/<SKU>.jpg (padrão: ligada).
+     */
+    val organizePhotosBySku: Flow<Boolean> = store.data.map { prefs -> prefs[Keys.ORGANIZE_PHOTOS_BY_SKU] ?: true }
+
+    suspend fun setOrganizePhotosBySku(enabled: Boolean) {
+        store.edit { prefs -> prefs[Keys.ORGANIZE_PHOTOS_BY_SKU] = enabled }
+    }
+
     /** Fonte do catálogo de um idioma ("TCGDEX" ou "POKEWALLET"); padrão TCGdex. */
     fun catalogSource(language: String): Flow<String> = store.data.map { prefs ->
         prefs[catalogSourceKey(language)] ?: defaultCatalogSource(language)
@@ -161,6 +170,7 @@ class SettingsDataStore(private val store: DataStore<Preferences>) {
         val CSV_MARKET_PRICE = stringPreferencesKey("csvMarketPrice")
         val CATALOG_LANGUAGE = stringPreferencesKey("catalogLanguage")
         val CATALOG_AUTO_SYNC = booleanPreferencesKey("catalogAutoSync")
+        val ORGANIZE_PHOTOS_BY_SKU = booleanPreferencesKey("organizePhotosBySku")
         val PRICE_MAX_AGE_HOURS = intPreferencesKey("priceMaxAgeHours")
         val DEFAULT_CONDITION = stringPreferencesKey("defaultCondition")
         val DEFAULT_CARD_VERSION = stringPreferencesKey("defaultCardVersion")

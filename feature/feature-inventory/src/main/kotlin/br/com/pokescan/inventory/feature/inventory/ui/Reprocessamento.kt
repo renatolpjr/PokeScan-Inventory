@@ -18,11 +18,27 @@ internal suspend fun aguardarReprocessamento(
     observeItems: ObserveInventoryItemsUseCase,
     fotoUri: String,
     desde: Long,
+    loteId: String? = null,
     timeoutMs: Long = 120_000L,
 ): ScannedCardItem? = withTimeoutOrNull(timeoutMs) {
     observeItems.execute()
-        .mapNotNull { itens -> itens.firstOrNull { it.localPhotoUri == fotoUri && it.createdAt >= desde } }
+        .mapNotNull { itens -> itemReprocessado(itens, fotoUri, desde, loteId) }
         .first()
+}
+
+/**
+ * O item novo da foto. Se a carta foi reconhecida, a foto pode já ter sido levada para a pasta
+ * do lote com o SKU no nome (URI nova): nesse caso vale o primeiro item novo do mesmo lote.
+ */
+internal fun itemReprocessado(
+    itens: List<ScannedCardItem>,
+    fotoUri: String,
+    desde: Long,
+    loteId: String?,
+): ScannedCardItem? {
+    val novos = itens.filter { it.createdAt >= desde }
+    return novos.firstOrNull { it.localPhotoUri == fotoUri }
+        ?: loteId?.let { lote -> novos.filter { it.batchId == lote }.minByOrNull { it.createdAt } }
 }
 
 /** Texto do snackbar com o resultado do reprocessamento. */

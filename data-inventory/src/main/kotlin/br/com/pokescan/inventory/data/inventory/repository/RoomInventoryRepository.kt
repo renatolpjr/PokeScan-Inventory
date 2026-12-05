@@ -171,6 +171,12 @@ class RoomInventoryRepository @Inject constructor(
         }
     }
 
+    override suspend fun batchName(batchId: String): String? = batchDao.getById(batchId)?.name
+
+    override suspend fun updateItemPhoto(itemId: String, photoUri: String) {
+        itemDao.updatePhotoUri(itemId, photoUri)
+    }
+
     override suspend fun listItemsSnapshot(): List<ScannedCardItem> = itemDao.listAll().map { it.toDomain() }
 
     override suspend fun listReviewCandidates(itemId: String, language: String): List<ReviewCandidateOption> {

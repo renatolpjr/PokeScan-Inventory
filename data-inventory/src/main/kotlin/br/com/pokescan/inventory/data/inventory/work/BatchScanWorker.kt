@@ -18,6 +18,7 @@ import br.com.pokescan.inventory.domain.inventory.RecognitionStage
 import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateScheduler
 import br.com.pokescan.inventory.domain.inventory.UpsertScannedCardUseCase
+import br.com.pokescan.inventory.domain.inventory.photos.ItemPhotoOrganizer
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
@@ -36,6 +37,7 @@ class BatchScanWorker @AssistedInject constructor(
     private val clockProvider: ClockProvider,
     private val settingsDataStore: SettingsDataStore,
     private val priceUpdateScheduler: PriceUpdateScheduler,
+    private val photoOrganizer: ItemPhotoOrganizer,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result {
@@ -181,33 +183,35 @@ class BatchScanWorker @AssistedInject constructor(
             currentSku = null,
         )
         val now = clockProvider.now()
-        upsertScannedCardUseCase.execute(
-            ScannedCardItem(
-                id = UUID.randomUUID().toString(),
-                batchId = batchId,
-                tcgdexId = identifiedId ?: UNIDENTIFIED_ID,
-                sku = sku,
-                name = catalogCard?.nome ?: if (identifiedId == null) "Carta não identificada" else identifiedId,
-                expansion = catalogCard?.colecao,
-                cardNumber = printedFullNumber,
-                rarity = catalogCard?.raridade ?: stage.printedRarity,
-                tcgdexImageUrl = catalogCard?.imagemUrl,
-                language = cardLanguageName,
-                languageCode = cardLanguageCode,
-                cardVersion = catalogSettings.defaultCardVersion,
-                condition = catalogSettings.defaultCondition,
-                stock = 1,
-                localPhotoUri = entry.uri,
-                confidenceScore = stage.confidenceScore,
-                reviewStatus = stage.reviewStatus,
-                createdAt = now,
-                updatedAt = now,
-                recognitionIssue = stage.diagnosis.takeIf { !autoApproved },
-            ),
+        val item = ScannedCardItem(
+            id = UUID.randomUUID().toString(),
+            batchId = batchId,
+            tcgdexId = identifiedId ?: UNIDENTIFIED_ID,
+            sku = sku,
+            name = catalogCard?.nome ?: if (identifiedId == null) "Carta não identificada" else identifiedId,
+            expansion = catalogCard?.colecao,
+            cardNumber = printedFullNumber,
+            rarity = catalogCard?.raridade ?: stage.printedRarity,
+            tcgdexImageUrl = catalogCard?.imagemUrl,
+            language = cardLanguageName,
+            languageCode = cardLanguageCode,
+            cardVersion = catalogSettings.defaultCardVersion,
+            condition = catalogSettings.defaultCondition,
+            stock = 1,
+            localPhotoUri = entry.uri,
+            confidenceScore = stage.confidenceScore,
+            reviewStatus = stage.reviewStatus,
+            createdAt = now,
+            updatedAt = now,
+            recognitionIssue = stage.diagnosis.takeIf { !autoApproved },
         )
+        val remainingId = upsertScannedCardUseCase.execute(item)
         if (stage.topCandidateIds.isNotEmpty()) {
             upsertScannedCardUseCase.saveCandidates(batchId, sku, stage.topCandidateIds)
         }
+        // Reconhecida com SKU definitivo: a foto vai para Imagens/PokeScan/<lote>/<SKU>.jpg.
+        // As que precisam de revisão são organizadas quando o usuário confirmar a carta.
+        if (autoApproved) photoOrganizer.organizeAfterSave(item, remainingId)
     }
 
     /**

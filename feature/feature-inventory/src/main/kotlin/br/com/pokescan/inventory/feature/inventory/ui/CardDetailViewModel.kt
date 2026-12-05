@@ -264,7 +264,7 @@ class CardDetailViewModel @Inject constructor(
                 _eventos.send(InventoryEvent.Mensagem("Não foi possível reprocessar esta carta."))
                 return@launch
             }
-            val novo = aguardarReprocessamento(observeInventoryItemsUseCase, foto, desde)
+            val novo = aguardarReprocessamento(observeInventoryItemsUseCase, foto, desde, item.batchId)
             _eventos.send(InventoryEvent.CartaRemovida(MENSAGEM_REPROCESSADA + descreverReprocessamento(novo)))
         }
     }
