@@ -220,4 +220,17 @@ class CardTextParserTest {
         assertThat(fields.cardNumber).isEqualTo("207")
         assertThat(fields.cardTotal).isEqualTo("193")
     }
+
+    @Test
+    fun `releitura do rodape acha numero colado na sigla com o copyright na mesma linha`() {
+        // Oricorio S12a 176/172 (S24, 05/12/2026): só a variante binarizada leu o número.
+        val fields = CardTextParser.parseFooterRegion(
+            listOf(OcrLine("llvsTomokazoKomiyat 2aEL176172 AR O2022 Pokémon/Nintendo/Creatures/GAME FREAK.", 0.5f, 0.5f, 0.3f)),
+        )
+        assertThat(fields.cardNumber).isEqualTo("176")
+        assertThat(fields.cardTotal).isEqualTo("172")
+        // O ano do copyright sozinho não vira número.
+        val year = CardTextParser.parseFooterRegion(listOf(OcrLine("A4x2 lus.Tomokazo Komiyg 2022 Pokémon/Nintendo", 0.5f, 0.5f, 0.3f)))
+        assertThat(year.cardNumber).isNull()
+    }
 }

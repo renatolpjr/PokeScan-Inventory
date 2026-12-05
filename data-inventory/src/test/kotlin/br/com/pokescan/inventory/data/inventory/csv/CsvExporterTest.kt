@@ -44,7 +44,7 @@ class CsvExporterTest {
 
         assertThat(enxutoCols[3]).isEmpty()
         assertThat(enxutoCols[15]).isEmpty()
-        assertThat(completoCols[3]).isEqualTo("Pikachu")
+        assertThat(completoCols[3]).isEqualTo("Pikachu (001)")
         assertThat(completoCols[15]).isEqualTo("Scarlet")
         assertThat(completoCols[18]).isEqualTo("001")
         assertThat(completoCols[16]).isEqualTo("Rare")
@@ -54,7 +54,7 @@ class CsvExporterTest {
     fun `neutraliza formula injetada em campos de texto`() {
         val row = sampleRow(name = "=HYPERLINK(\"http://x\")", expansion = "@SUM(A1)", cardNumber = "-12")
         val csv = decode(exporter.export(listOf(row), ExportSettings(csvMode = CsvMode.COMPLETO, csvIncludeBom = false)))
-        assertThat(csv).contains("\"'=HYPERLINK(\"\"http://x\"\")\"")
+        assertThat(csv).contains("\"'=HYPERLINK(\"\"http://x\"\") (-12)\"")
         assertThat(csv).contains("'@SUM(A1)")
         assertThat(csv).contains(",-12,")
     }
@@ -108,7 +108,7 @@ class CsvExporterTest {
 
         assertThat(cols).hasSize(37)
         assertThat(cols[1]).isEqualTo("SV01-001")
-        assertThat(cols[3]).isEqualTo("Pokémon Açúcar")
+        assertThat(cols[3]).isEqualTo("Pokémon Açúcar (001)")
         assertThat(cols[13]).isEqualTo("Português")
         assertThat(cols[15]).isEqualTo("Escarlate & Violeta")
         assertThat(cols[35]).isEqualTo("SV01-001")
@@ -138,6 +138,17 @@ class CsvExporterTest {
         assertThat(cols[15]).isEqualTo("Caos Ascendente")
         assertThat(cols[17]).isEqualTo("CRI")
         assertThat(cols[18]).isEqualTo("041/086")
+    }
+
+    @Test
+    fun `nome leva a numeracao completa entre parenteses`() {
+        val row = sampleRow(name = "Medicham", cardNumber = "207/193")
+        val cols = parseCsvLine(decode(exporter.export(listOf(row), ExportSettings(csvIncludeBom = false))).lines()[1])
+        assertThat(cols[3]).isEqualTo("Medicham (207/193)")
+        assertThat(cols[18]).isEqualTo("207/193")
+        // Sem número fica só o nome; com o número já no nome, não repete.
+        assertThat(exporter.nameWithNumber(sampleRow(name = "Medicham"))).isEqualTo("Medicham")
+        assertThat(exporter.nameWithNumber(sampleRow(name = "Medicham (207/193)", cardNumber = "207/193"))).isEqualTo("Medicham (207/193)")
     }
 
     private fun sampleRow(

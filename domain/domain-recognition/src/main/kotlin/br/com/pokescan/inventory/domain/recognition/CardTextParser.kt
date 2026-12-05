@@ -62,7 +62,24 @@ object CardTextParser {
      * Leitura de uma faixa recortada do rodapé (releitura em alta resolução): todas as linhas são
      * do rodapé, qualquer que seja a posição delas na faixa.
      */
-    fun parseFooterRegion(lines: List<OcrLine>): OcrFields = parse(lines.map { it.copy(centerY = 1f) })
+    fun parseFooterRegion(lines: List<OcrLine>): OcrFields {
+        val fields = parse(lines.map { it.copy(centerY = 1f) })
+        if (fields.cardNumber != null) return fields
+        // Só aqui (a faixa é o rodapé): número grudado no que sobrou da sigla. Caso real, Oricorio
+        // S12a 176/172 lido "2aEL176172 AR" na variante binarizada.
+        val text = fixGluedNumber(fixNumberDigits(lines.joinToString(" ") { it.text }))
+        val match = LOOSE_FOOTER_NUMBER.findAll(text).firstOrNull { m ->
+            val number = m.groupValues[1].toInt()
+            val total = m.groupValues[2].toInt()
+            total >= MIN_PRINTED_TOTAL && number in 1..(total * 3)
+        } ?: return fields
+        val number = match.groupValues[1]
+        return fields.copy(
+            cardNumber = number,
+            cardTotal = match.groupValues[2],
+            rarityCode = fields.rarityCode ?: printedRarity(text),
+        )
+    }
 
     /** Versão sem posições (texto corrido), para quando o OCR não devolve linhas. */
     fun parseText(text: String): OcrFields =
@@ -184,6 +201,10 @@ object CardTextParser {
     /** Número e total de 3 dígitos colados, sem barra (`207193`), só na faixa do rodapé. */
     internal fun fixGluedNumber(text: String): String =
         if (NUMBER_ONLY.containsMatchIn(text)) text else GLUED_NUMBER.replace(text, "$1/$2")
+
+    /** `NNN/NNN` com qualquer coisa antes (letra grudada), só para a releitura da faixa do rodapé. */
+    private val LOOSE_FOOTER_NUMBER = Regex("(?<![0-9])(\\d{3})\\s*[/|]\\s*(\\d{3})(?!\\d)")
+    private const val MIN_PRINTED_TOTAL = 20
 
     private val GLUED_NUMBER = Regex("(?<![0-9/.,])(\\d{3})(\\d{3})(?![0-9/.,])")
 
