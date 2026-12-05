@@ -13,6 +13,27 @@ interface CardPreprocessor {
 
 interface OcrExtractor {
     suspend fun extract(image: CroppedCardImage, language: String): OcrFields
+
+    /**
+     * Leitura de uma faixa pequena com o rodapé (texto latino: sigla, idioma, número). Pode usar só
+     * um reconhecedor, sem a segunda tentativa de escrita do [extract].
+     */
+    suspend fun extractFooter(image: CroppedCardImage, language: String): OcrFields = extract(image, language)
+}
+
+/**
+ * Relê o rodapé em resolução máxima quando a leitura da carta inteira não o confirmou (letras
+ * pequenas demais, reflexo, texto sobre textura). Devolve os campos do rodapé lidos e o nome da
+ * variante de imagem que funcionou, ou null.
+ */
+interface FooterRefiner {
+    suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading?
+}
+
+data class FooterReading(val fields: OcrFields, val variant: String)
+
+object NoOpFooterRefiner : FooterRefiner {
+    override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading? = null
 }
 
 interface CandidateCatalog {

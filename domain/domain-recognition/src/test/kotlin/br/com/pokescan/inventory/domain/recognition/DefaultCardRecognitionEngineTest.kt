@@ -77,6 +77,21 @@ class DefaultCardRecognitionEngineTest {
     }
 
     @Test
+    fun `nome igual com numero lido de outra carta vai para revisao`() = runTest {
+        // Medicham M2a 207/193: só a Medicham da SV10 (054) apareceu; antes aprovava pelo nome.
+        val engine = buildEngine(
+            ocrFields = OcrFields(cardName = "Medicham", cardNumber = "207", cardTotal = "193"),
+            catalogCandidates = listOf(CatalogCardCandidate("SV10-054", "Medicham", "054", "SV10", null, null)),
+            visualScores = mapOf("SV10-054" to 0.95f),
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b9", autoApproveThreshold = 45))
+
+        assertThat(result.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
+        assertThat(result.confidenceScore).isAtMost(60)
+    }
+
+    @Test
     fun `codigo impresso lido pelo OCR casa com set id resolvido`() = runTest {
         val engine = buildEngine(
             ocrFields = OcrFields(setCode = "SVI", cardNumber = "125", cardName = "Pikachu"),
@@ -380,6 +395,81 @@ class DefaultCardRecognitionEngineTest {
         assertThat(result.diagnosis).isNull()
     }
 
+    @Test
+    fun `rodape relido em alta resolucao confirma a carta e aprova`() = runTest {
+        val refiner = object : FooterRefiner {
+            var calls = 0
+            override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading {
+                calls++
+                return FooterReading(
+                    OcrFields(setCode = "CRI", languageCode = "en", cardNumber = "041", cardTotal = "086", footerMatched = true),
+                    variant = "clahe",
+                )
+            }
+        }
+        val engine = buildEngine(
+            // A carta inteira leu o número, mas a sigla saiu torta ("CR1") e o rodapé não casou.
+            ocrFields = OcrFields(cardNumber = "041", cardTotal = "086", cardName = "Gourgeist ex", charCount = 80),
+            catalogCandidates = listOf(CatalogCardCandidate("me04-041", "Gourgeist ex", "041", "me04", null, null, 86)),
+            visualScores = mapOf("me04-041" to 0.9f),
+            printedCodeMap = mapOf("CRI" to "me04"),
+            footerRefiner = refiner,
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b1"))
+
+        assertThat(refiner.calls).isEqualTo(1)
+        assertThat(result.footerRoiVariant).isEqualTo("clahe")
+        assertThat(result.ocrFields.footerMatched).isTrue()
+        assertThat(result.ocrFields.setCode).isEqualTo("CRI")
+        assertThat(result.ocrFields.cardName).isEqualTo("Gourgeist ex")
+        assertThat(result.language).isEqualTo("en")
+        assertThat(result.bestTcgdexId).isEqualTo("me04-041")
+        assertThat(result.stageTimingsMs).containsKey("footer_roi")
+    }
+
+    @Test
+    fun `rodape ja confirmado nao rele em alta resolucao`() = runTest {
+        var calls = 0
+        val refiner = object : FooterRefiner {
+            override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading? {
+                calls++
+                return null
+            }
+        }
+        val engine = buildEngine(
+            ocrFields = OcrFields(setCode = "CRI", cardNumber = "041", cardTotal = "086", footerMatched = true, charCount = 80),
+            catalogCandidates = listOf(CatalogCardCandidate("me04-041", "Gourgeist ex", "041", "me04", null, null, 86)),
+            visualScores = mapOf("me04-041" to 0.9f),
+            printedCodeMap = mapOf("CRI" to "me04"),
+            footerRefiner = refiner,
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b1"))
+
+        assertThat(calls).isEqualTo(0)
+        assertThat(result.footerRoiVariant).isNull()
+    }
+
+    @Test
+    fun `falha na releitura do rodape nao derruba o reconhecimento`() = runTest {
+        val refiner = object : FooterRefiner {
+            override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading? =
+                error("decodeRegion falhou")
+        }
+        val engine = buildEngine(
+            ocrFields = OcrFields(setCode = "sv01", cardNumber = "125", cardName = "Pikachu", charCount = 80),
+            catalogCandidates = listOf(CatalogCardCandidate("sv01-125", "Pikachu", "125", "sv01", null, null)),
+            visualScores = mapOf("sv01-125" to 0.98f),
+            footerRefiner = refiner,
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b1"))
+
+        assertThat(result.bestTcgdexId).isEqualTo("sv01-125")
+        assertThat(result.footerRoiVariant).isNull()
+    }
+
     private fun buildEngine(
         ocrFields: OcrFields,
         catalogCandidates: List<CatalogCardCandidate>,
@@ -393,6 +483,7 @@ class DefaultCardRecognitionEngineTest {
         syncedLanguages: Set<String>? = null,
         preprocessed: CroppedCardImage = CroppedCardImage(byteArrayOf(1, 2, 3), 100, 100),
         ocrByImage: ((CroppedCardImage) -> OcrFields)? = null,
+        footerRefiner: FooterRefiner = NoOpFooterRefiner,
     ): DefaultCardRecognitionEngine {
         val provider = object : VisionFallbackProvider {
             override val id: String = "test"
@@ -451,6 +542,7 @@ class DefaultCardRecognitionEngineTest {
                 private var now = 1_000L
                 override fun now(): Long = now++
             },
+            footerRefiner = footerRefiner,
         )
     }
 

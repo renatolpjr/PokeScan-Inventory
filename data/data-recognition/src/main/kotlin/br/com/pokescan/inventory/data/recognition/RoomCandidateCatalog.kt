@@ -41,12 +41,12 @@ class RoomCandidateCatalog @Inject constructor(
     }
 
     /**
-     * Sigla exata; senão, em chinês, a coleção da PokéWallet de sigla mais parecida com a lida
+     * Sigla exata; fora do chinês, o id/sigla parecida ([resolveBySetIdOrSimilarCode]); em chinês, a coleção da PokéWallet de sigla mais parecida com a lida
      * ([SetCodeMatcher]) entre as que têm o número lido e cartas suficientes para o total lido.
      */
     override suspend fun resolveSetIdFor(fields: OcrFields, language: String): String? {
         val exact = resolveSetId(fields.setCode)
-        if (!isChinese(language)) return exact
+        if (!isChinese(language)) return exact ?: resolveBySetIdOrSimilarCode(fields, language)
         // Chinês: a sigla exata só vale se a coleção existe no catálogo chinês. Caso real: "30th C"
         // lido "30C" casava com "30C" (Celebração de 30 Anos em pt/en) e a carta chinesa ficava
         // sem candidatas.
@@ -56,6 +56,24 @@ class RoomCandidateCatalog @Inject constructor(
             ?.let(::localIdVariants) ?: return null
         val sets = pokeWalletSetsWithNumber(language, numberVariants, readTotal(fields))
         return SetCodeMatcher.best(code, sets.mapNotNull { set -> set.printedCode?.let { set.id to it } })
+    }
+
+    /**
+     * Japonês (e demais catálogos da TCGdex): o id da coleção é a sigla impressa, mas `printedCode`
+     * vem vazio. Primeiro o id igual à sigla ("S12A" → S12a); senão a coleção de sigla mais parecida
+     * entre as que têm o número lido, preferindo as de total impresso igual ao lido. Casos reais:
+     * "M20 207/193" → M2a e "HSV6 108/101" (regulamentação grudada) → SV6.
+     */
+    private suspend fun resolveBySetIdOrSimilarCode(fields: OcrFields, language: String): String? {
+        val code = fields.setCode?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        catalogDao.findSetIdIgnoringCase(language, code)?.let { return it }
+        val numberVariants = fields.cardNumber?.let(::normalizeNumber)?.takeIf { it.isNotBlank() }
+            ?.let(::localIdVariants) ?: return null
+        val total = readTotal(fields)
+        val sets = catalogDao.findSetsWithLocalIds(language, numberVariants)
+        val sameTotal = sets.filter { total != null && it.printedTotal == total }
+        val pool = sameTotal.ifEmpty { sets.filter { fitsTotal(it, total) } }
+        return SetCodeMatcher.best(code, pool.map { set -> set.id to (set.printedCode?.takeIf(String::isNotBlank) ?: set.id) })
     }
 
     override suspend fun hasCatalog(language: String): Boolean = catalogDao.countCardsByLang(language) > 0

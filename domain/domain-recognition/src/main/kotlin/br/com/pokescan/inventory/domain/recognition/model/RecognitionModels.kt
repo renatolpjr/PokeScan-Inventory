@@ -20,6 +20,8 @@ data class OcrLine(
     val centerX: Float,
     val centerY: Float,
     val height: Float,
+    /** Largura normalizada (0..1); 0 = desconhecida. */
+    val width: Float = 0f,
 )
 
 data class OcrFields(
@@ -45,6 +47,11 @@ data class OcrFields(
     val footerText: String? = null,
     /** Raridade impressa depois da numeração ("SAR", "RR", "C"...). */
     val rarityCode: String? = null,
+    /**
+     * Linhas lidas com posição no recorte: a leitura do rodapé em alta resolução usa a linha da
+     * numeração como âncora para recortar a região certa da foto original.
+     */
+    val lines: List<OcrLine> = emptyList(),
 ) {
     /**
      * Leitura sem nada que identifique a carta: nem rodapé, nem número, nem nome, ou quase
@@ -94,6 +101,8 @@ data class RecognitionResult(
     val cropAreaRatio: Double? = null,
     /** O OCR do recorte principal foi fraco e o recorte alternativo (central) leu melhor. */
     val usedAlternativeCrop: Boolean = false,
+    /** Como o rodapé foi completado pela leitura em alta resolução (ex.: "clahe"); null = não usada. */
+    val footerRoiVariant: String? = null,
 )
 
 enum class PreprocessPath {
@@ -119,6 +128,25 @@ data class CroppedCardImage(
      * for a moldura da ilustração (comum com reflexo do holo), o OCR do principal sai vazio.
      */
     val alternative: CroppedCardImage? = null,
+    /** Onde este recorte está na foto original (para reler regiões em resolução máxima). */
+    val source: SourceGeometry? = null,
+)
+
+/** Ponto em pixels da foto original, como gravada no arquivo (antes de aplicar o EXIF). */
+data class RawPoint(val x: Double, val y: Double)
+
+/**
+ * Posição do recorte na foto original: [quad] são os cantos do recorte (superior esquerdo,
+ * superior direito, inferior direito, inferior esquerdo) em pixels do arquivo, antes da rotação.
+ * [exifOrientation] e [rotatedToPortrait] dizem como deixar a região em pé.
+ */
+data class SourceGeometry(
+    val uri: String,
+    val rawWidth: Int,
+    val rawHeight: Int,
+    val quad: List<RawPoint>,
+    val exifOrientation: Int,
+    val rotatedToPortrait: Boolean,
 )
 
 data class CatalogCardCandidate(

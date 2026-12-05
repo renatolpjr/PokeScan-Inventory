@@ -40,3 +40,17 @@ C:\Users\<você>\.dev-tools\recog-venv\Scripts\python evaluate.py --data data --
 Saídas: `results/results.csv` (uma linha por carta × variante), `results/summary.json`
 e `results/photos/` (as fotos simuladas). O último resultado está em
 [`RESULTADOS.md`](RESULTADOS.md).
+
+## Rodapé em fotos reais (`footer_eval.py`)
+
+Compara, em fotos reais na resolução original, a leitura do rodapé como o app fazia (carta inteira
+reduzida a ~1600 px) com a releitura em alta resolução ancorada na linha da numeração
+(`FooterRoiPlanner`/`RoiFooterRefiner`) e as variantes CLAHE/invertida/binarizada. `--degrade` aplica
+sobre as fotos reflexo no rodapé (`glare`), pouca luz (`dark`) e desfoque (`blur`).
+
+```powershell
+C:\Users\<você>\.dev-tools\recog-venv\Scripts\python footer_eval.py --photos C:\fotos-cartas --degrade none glare dark blur
+```
+
+As fotos do app ficam em `files/scans/<lote>/` no aparelho (`adb shell run-as br.com.pokescan.inventory ...`)
+ou podem ser copiadas da galeria. O OCR aqui é o RapidOCR: mede o efeito do recorte, não o ML Kit.

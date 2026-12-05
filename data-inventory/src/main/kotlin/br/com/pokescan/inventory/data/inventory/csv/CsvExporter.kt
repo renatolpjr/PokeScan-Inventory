@@ -51,13 +51,21 @@ class CsvExporter {
         }
     }
 
+    /** "Medicham (207/193)": a numeração vai depois do nome (pedido do dono, dez/2026). */
+    internal fun nameWithNumber(row: CsvCardRowInput): String {
+        val name = row.name?.trim().orEmpty()
+        val number = row.cardNumber?.trim().orEmpty()
+        if (name.isEmpty() || number.isEmpty() || name.endsWith("($number)")) return name
+        return "$name ($number)"
+    }
+
     private fun buildColumns(row: CsvCardRowInput, settings: ExportSettings): List<String> {
         val complete = settings.csvMode == CsvMode.COMPLETO
         return listOf(
             "",
             row.sku.uppercase(),
             "",
-            if (complete) row.name.orEmpty() else "",
+            if (complete) nameWithNumber(row) else "",
             "",
             "SINGLE_CARD",
             "",
