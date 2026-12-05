@@ -75,6 +75,9 @@ class MediaStoreBatchPhotoStore @Inject constructor(
             return if (resolver.update(source, values, null, null) > 0) source.toString() else null
         }
 
+        // Abre a origem antes de criar a entrada: link do seletor de fotos que perdeu a permissão
+        // (importações antigas) não pode deixar uma pasta vazia em Imagens/PokeScan.
+        val input = runCatching { resolver.openInputStream(source) }.getOrNull() ?: return null
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, target)
             put(MediaStore.Images.Media.MIME_TYPE, mimeType(extension))
@@ -82,15 +85,15 @@ class MediaStoreBatchPhotoStore @Inject constructor(
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val created = resolver.insert(collection, values) ?: return null
-        val copied = runCatching {
-            resolver.openInputStream(source)?.use { input ->
-                resolver.openOutputStream(created)?.use { output -> input.copyTo(output) }
-            } != null
-        }.getOrDefault(false)
-        if (!copied) {
-            resolver.delete(created, null, null)
-            return null
+        val created = input.use { stream ->
+            val entry = resolver.insert(collection, values) ?: return null
+            val copied = runCatching {
+                resolver.openOutputStream(entry)?.use { output -> stream.copyTo(output) } != null
+            }.getOrDefault(false)
+            if (copied) entry else {
+                resolver.delete(entry, null, null)
+                return null
+            }
         }
         resolver.update(created, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
         deleteIfPrivateScan(source)

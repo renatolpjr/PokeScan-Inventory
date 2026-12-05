@@ -94,6 +94,7 @@ class FilePhotoMoverTest {
         val placed = mover.place(null, "x.jpg", "L", "ABC") { null }
 
         assertThat(placed).isNull()
-        assertThat(File(pictures, "L").list()!!.toList()).isEmpty()
+        // Link sem permissão (importação antiga): não deixa pasta vazia do lote.
+        assertThat(File(pictures, "L").exists()).isFalse()
     }
 }

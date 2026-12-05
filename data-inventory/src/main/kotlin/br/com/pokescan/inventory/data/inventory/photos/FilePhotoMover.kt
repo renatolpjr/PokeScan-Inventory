@@ -26,9 +26,14 @@ class FilePhotoMover(
         baseName: String,
         openSource: () -> InputStream?,
     ): File? {
-        val dir = File(targetRoot, folderName)
-        if (!dir.isDirectory && !dir.mkdirs()) return null
         val owned = sourceFile?.takeIf { it.isFile && isAppFile(it) }
+        // Foto importada sem leitura (link que perdeu a permissão): nada a fazer, nem pasta vazia.
+        val importedInput = if (owned == null) (runCatching(openSource).getOrNull() ?: return null) else null
+        val dir = File(targetRoot, folderName)
+        if (!dir.isDirectory && !dir.mkdirs()) {
+            importedInput?.close()
+            return null
+        }
         val extension = PhotoNaming.extension(owned?.name ?: sourceDisplayName ?: sourceFile?.name)
         val current = owned?.takeIf { it.parentFile?.canonicalPath == dir.canonicalPath }?.name
         val existing = dir.list()?.filter { it != current }.orEmpty()
@@ -40,7 +45,7 @@ class FilePhotoMover(
         }
         // Cópia (fotos importadas ou rename entre volumes diferentes).
         return try {
-            val input = (if (owned != null) owned.inputStream() else openSource()) ?: return null
+            val input = importedInput ?: owned!!.inputStream()
             input.use { stream -> target.outputStream().use { stream.copyTo(it) } }
             // Só apaga o original quando é do próprio app (foto da câmera): o resto é do usuário.
             owned?.delete()
