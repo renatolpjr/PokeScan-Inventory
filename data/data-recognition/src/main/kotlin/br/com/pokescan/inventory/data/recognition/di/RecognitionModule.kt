@@ -83,6 +83,10 @@ abstract class RecognitionBindsModule {
     @Binds
     @Singleton
     abstract fun bindCardRecognitionEngine(impl: DefaultCardRecognitionEngine): CardRecognitionEngine
+
+    @Binds
+    @Singleton
+    abstract fun bindFooterRefiner(impl: br.com.pokescan.inventory.data.recognition.RoiFooterRefiner): br.com.pokescan.inventory.domain.recognition.FooterRefiner
 }
 
 @Module

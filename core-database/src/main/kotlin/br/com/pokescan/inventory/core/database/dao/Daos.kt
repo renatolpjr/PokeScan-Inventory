@@ -236,6 +236,10 @@ interface ScannedCardItemDao {
     /** Backfill do nome latino (v6): só os dois campos de nome. */
     @Query("UPDATE scanned_card_items SET name = :name, originalName = :originalName WHERE id = :id")
     suspend fun updateNames(id: String, name: String, originalName: String?)
+
+    /** Backfill da coleção em letras latinas (itens japoneses/chineses antigos). */
+    @Query("UPDATE scanned_card_items SET expansion = :expansion WHERE id = :id")
+    suspend fun updateExpansion(id: String, expansion: String?)
 }
 
 @Dao
@@ -359,6 +363,20 @@ interface CatalogDao {
     /** Sigla sem pontos/espaços ("CSV95C" acha "CSV9.5C"): o OCR costuma perder o ponto. */
     @Query("SELECT id FROM catalog_sets WHERE REPLACE(REPLACE(UPPER(printedCode), '.', ''), ' ', '') = :looseCode LIMIT 1")
     suspend fun findSetIdByLoosePrintedCode(looseCode: String): String?
+
+    /** Coleções japonesas/chinesas da TCGdex: o id é a própria sigla impressa (SV6, S12a, M2a). */
+    @Query("SELECT id FROM catalog_sets WHERE lang = :lang AND UPPER(id) = UPPER(:code) LIMIT 1")
+    suspend fun findSetIdIgnoringCase(lang: String, code: String): String?
+
+    /** Coleções do idioma que têm alguma carta com um destes números (para casar sigla lida torta). */
+    @Query(
+        """
+        SELECT DISTINCT s.* FROM catalog_sets s
+        JOIN catalog_cards c ON c.setId = s.id AND c.lang = s.lang
+        WHERE s.lang = :lang AND c.localId IN (:localIds)
+        """,
+    )
+    suspend fun findSetsWithLocalIds(lang: String, localIds: List<String>): List<CatalogSetEntity>
 
     /** Cartas da PokéWallet (id `pw-...`) de um idioma com um destes números, com o total da coleção. */
     @Query(

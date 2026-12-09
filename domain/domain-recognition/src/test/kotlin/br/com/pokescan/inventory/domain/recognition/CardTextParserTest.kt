@@ -150,6 +150,11 @@ class CardTextParserTest {
         assertThat(CardTextParser.isMostlyChinese("ピカチュウ でんき")).isFalse()
         assertThat(CardTextParser.fixNumberDigits("J301C o36/103")).isEqualTo("J301C 036/103")
         assertThat(CardTextParser.fixNumberDigits("Pikachu 60")).isEqualTo("Pikachu 60")
+        assertThat(CardTextParser.fixNumberDigits("CS95C2461208SAR")).isEqualTo("CS95C246/208SAR")
+        assertThat(CardTextParser.fixNumberDigits("246l208")).isEqualTo("246/208")
+        // Não mexe em números que já têm barra nem em sequências maiores.
+        assertThat(CardTextParser.fixNumberDigits("246/208")).isEqualTo("246/208")
+        assertThat(CardTextParser.fixNumberDigits("12461208")).isEqualTo("12461208")
     }
 
     @Test
@@ -179,5 +184,53 @@ class CardTextParserTest {
         )
         assertThat(fields.cardNumber).isNotNull()
         assertThat(fields.rarityCode).isEqualTo("SAR")
+    }
+    @Test
+    fun `rodape japones com sigla de digitos e regulamentacao grudada`() {
+        val fezandipiti = CardTextParser.parse(listOf(OcrLine("キチキギス", 0.4f, 0.06f, 0.04f), OcrLine("HSV6108/101 AR", 0.3f, 0.95f, 0.02f)))
+        assertThat(fezandipiti.setCode).isEqualTo("HSV6")
+        assertThat(fezandipiti.cardNumber).isEqualTo("108")
+        assertThat(fezandipiti.cardTotal).isEqualTo("101")
+        assertThat(fezandipiti.footerMatched).isTrue()
+
+        val oricorio = CardTextParser.parseText("S12a 176/172")
+        assertThat(oricorio.setCode).isEqualTo("S12A")
+        assertThat(oricorio.cardNumber).isEqualTo("176")
+    }
+
+    @Test
+    fun `numero sem barra no rodape vira numero e total`() {
+        val medicham = CardTextParser.parse(
+            listOf(
+                OcrLine("チャーレム", 0.4f, 0.06f, 0.04f),
+                OcrLine("M20 207193 AR ©2025 Pokémon/Nintendo", 0.4f, 0.96f, 0.02f),
+            ),
+        )
+        assertThat(medicham.setCode).isEqualTo("M20")
+        assertThat(medicham.cardNumber).isEqualTo("207")
+        assertThat(medicham.cardTotal).isEqualTo("193")
+        assertThat(medicham.rarityCode).isEqualTo("AR")
+        // Fora da faixa do rodapé, seis dígitos colados não viram número.
+        assertThat(CardTextParser.parse(listOf(OcrLine("Dano 120130", 0.5f, 0.5f, 0.02f))).cardNumber).isNull()
+    }
+
+    @Test
+    fun `releitura do rodape trata todas as linhas como rodape`() {
+        val fields = CardTextParser.parseFooterRegion(listOf(OcrLine("M2a 207193 AR", 0.5f, 0.5f, 0.3f)))
+        assertThat(fields.cardNumber).isEqualTo("207")
+        assertThat(fields.cardTotal).isEqualTo("193")
+    }
+
+    @Test
+    fun `releitura do rodape acha numero colado na sigla com o copyright na mesma linha`() {
+        // Oricorio S12a 176/172 (S24, 05/12/2026): só a variante binarizada leu o número.
+        val fields = CardTextParser.parseFooterRegion(
+            listOf(OcrLine("llvsTomokazoKomiyat 2aEL176172 AR O2022 Pokémon/Nintendo/Creatures/GAME FREAK.", 0.5f, 0.5f, 0.3f)),
+        )
+        assertThat(fields.cardNumber).isEqualTo("176")
+        assertThat(fields.cardTotal).isEqualTo("172")
+        // O ano do copyright sozinho não vira número.
+        val year = CardTextParser.parseFooterRegion(listOf(OcrLine("A4x2 lus.Tomokazo Komiyg 2022 Pokémon/Nintendo", 0.5f, 0.5f, 0.3f)))
+        assertThat(year.cardNumber).isNull()
     }
 }

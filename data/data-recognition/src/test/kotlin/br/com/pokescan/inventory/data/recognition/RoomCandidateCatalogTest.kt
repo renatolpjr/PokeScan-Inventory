@@ -27,6 +27,13 @@ class RoomCandidateCatalogTest {
         set("pw--240", "CBB4C", total = 192),
         // TCGdex zh-tw: coleção de 30 cartas impressas (onde estava o "大護符" 020/030).
         set("SK", null, total = 30, printedTotal = 30),
+        // TCGdex ja: id = sigla impressa, printedCode vazio (como no aparelho em 05/12/2026).
+        set("M2a", null, total = 250, printedTotal = 193, lang = "ja"),
+        set("M2", null, total = 116, printedTotal = 80, lang = "ja"),
+        set("SV10", null, total = 132, printedTotal = 98, lang = "ja"),
+        set("SV4a", null, total = 360, printedTotal = 190, lang = "ja"),
+        set("SV6", null, total = 133, printedTotal = 101, lang = "ja"),
+        set("S12a", null, total = 258, printedTotal = 172, lang = "ja"),
     )
     private val cards = listOf(
         card("pw-pikachu", "36", "Pikachu", "pw--245"),
@@ -35,6 +42,11 @@ class RoomCandidateCatalogTest {
         card("pw-eevee", "246", "Eevee ex", "pw--243"),
         card("SK-020", "020", "大護符", "SK"),
         card("pw-151-20", "20", "Weedle", "pw--1"),
+        card("M2a-207", "207", "チャーレム", "M2a", lang = "ja"),
+        card("SV10-054", "054", "チャーレム", "SV10", lang = "ja"),
+        card("SV4a-207", "207", "ミミッキュ", "SV4a", lang = "ja"),
+        card("SV6-108", "108", "オーガポン", "SV6", lang = "ja"),
+        card("S12a-176", "176", "オドリドリ", "S12a", lang = "ja"),
     )
 
     private val catalog = RoomCandidateCatalog(fakeDao(), PrintedCodeResolver(emptyMap()))
@@ -93,14 +105,32 @@ class RoomCandidateCatalogTest {
         assertThat(mapped.findCandidates(fields, zh).map { it.tcgdexId }).contains("pw-pikachu")
     }
 
+    @Test
+    fun `japones sigla M20 lida torta com 207 barra 193 acha a M2a e nao a Medicham da SV10`() = runTest {
+        val fields = OcrFields(cardName = "チャーレム", setCode = "M20", cardNumber = "207", cardTotal = "193")
+        assertThat(catalog.resolveSetIdFor(fields, "ja")).isEqualTo("M2a")
+        assertThat(catalog.findCandidates(fields, "ja").map { it.tcgdexId }).containsExactly("M2a-207")
+    }
+
+    @Test
+    fun `japones regulamentacao grudada HSV6 acha a SV6 e S12A acha a S12a pelo id`() = runTest {
+        val sv6 = OcrFields(setCode = "HSV6", cardNumber = "108", cardTotal = "101")
+        assertThat(catalog.resolveSetIdFor(sv6, "ja")).isEqualTo("SV6")
+        assertThat(catalog.findCandidates(sv6, "ja").map { it.tcgdexId }).containsExactly("SV6-108")
+
+        val oricorio = OcrFields(setCode = "S12A", cardNumber = "176", cardTotal = "172")
+        assertThat(catalog.resolveSetIdFor(oricorio, "ja")).isEqualTo("S12a")
+        assertThat(catalog.findCandidates(oricorio, "ja").map { it.tcgdexId }).containsExactly("S12a-176")
+    }
+
     // ------------------------------------------------------------------ catálogo falso
 
-    private fun set(id: String, code: String?, total: Int, printedTotal: Int? = null) = CatalogSetEntity(
-        id = id, lang = zh, name = id, printedTotal = printedTotal, total = total, printedCode = code, syncedAt = 1L,
+    private fun set(id: String, code: String?, total: Int, printedTotal: Int? = null, lang: String = zh) = CatalogSetEntity(
+        id = id, lang = lang, name = id, printedTotal = printedTotal, total = total, printedCode = code, syncedAt = 1L,
     )
 
-    private fun card(id: String, localId: String, name: String, setId: String) = CatalogCardEntity(
-        id = id, lang = zh, localId = localId, name = name, setId = setId, syncedAt = 1L,
+    private fun card(id: String, localId: String, name: String, setId: String, lang: String = zh) = CatalogCardEntity(
+        id = id, lang = lang, localId = localId, name = name, setId = setId, syncedAt = 1L,
     )
 
     /** CatalogDao só com as consultas que o RoomCandidateCatalog usa (as funções suspend respondem na hora). */
@@ -119,6 +149,10 @@ class RoomCandidateCatalogTest {
                 }
                 "findPokeWalletCardsByLocalIds" -> cards.filter { it.lang == a[0] && it.id.startsWith("pw-") && it.localId in (a[1] as List<String>) }
                 "findSetInAllLanguages" -> sets.filter { it.id == a[0] }
+                "findSetIdIgnoringCase" -> sets.firstOrNull { it.lang == a[0] && it.id.equals(a[1] as String, ignoreCase = true) }?.id
+                "findSetsWithLocalIds" -> sets.filter { s ->
+                    s.lang == a[0] && cards.any { it.setId == s.id && it.lang == s.lang && it.localId in (a[1] as List<String>) }
+                }
                 "findSetPrintedTotal" -> sets.firstOrNull { it.id == a[0] }?.printedTotal
                 "searchCardsByName" -> flowOf(cards.filter { it.lang == a[0] && it.name.contains(a[1] as String) })
                 else -> error("Consulta não esperada no teste: ${method.name}")

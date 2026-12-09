@@ -27,6 +27,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
     private val privacyPolicy: RecognitionPrivacyPolicy,
     private val clockProvider: ClockProvider,
     private val embeddingCache: CandidateEmbeddingCache = NoOpCandidateEmbeddingCache,
+    private val footerRefiner: FooterRefiner = NoOpFooterRefiner,
 ) : CardRecognitionEngine {
 
     override suspend fun recognize(input: RecognitionInput): RecognitionResult {
@@ -63,6 +64,22 @@ class DefaultCardRecognitionEngine @Inject constructor(
             }
         }
         timings["ocr"] = clockProvider.now() - ocrStart
+
+        // Rodapé não confirmado: relê a região da numeração na foto original, em resolução máxima
+        // e com variantes de contraste (reflexo, pouca luz, texto sobre textura).
+        var footerRoiVariant: String? = null
+        if (!fields.footerMatched) {
+            val roiStart = clockProvider.now()
+            val reading = runCatchingCancellable { footerRefiner.refine(cropped, fields, input.language) }.getOrNull()
+            if (reading != null) {
+                val merged = fields.mergeFooter(reading.fields)
+                if (merged != fields) {
+                    fields = merged
+                    footerRoiVariant = reading.variant
+                }
+            }
+            timings["footer_roi"] = clockProvider.now() - roiStart
+        }
 
         // Idioma que a própria carta indica: o impresso no rodapé ("CRI EN 041/086") ou, sem ele,
         // a escrita detectada (kana → japonês; só ideogramas → chinês tradicional).
@@ -114,6 +131,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
                 preprocessPath = cropped.preprocessPath,
                 cropAreaRatio = cropped.areaRatio,
                 usedAlternativeCrop = usedAlternative,
+                footerRoiVariant = footerRoiVariant,
             )
         }
 
@@ -191,6 +209,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
             preprocessPath = cropped.preprocessPath,
             cropAreaRatio = cropped.areaRatio,
             usedAlternativeCrop = usedAlternative,
+            footerRoiVariant = footerRoiVariant,
         )
     }
 
@@ -230,6 +249,11 @@ class DefaultCardRecognitionEngine @Inject constructor(
         return name == read || name.contains(read)
     }
 
+    private fun numberConflicts(candidate: CatalogCardCandidate, fields: OcrFields): Boolean {
+        val number = fields.cardNumber?.takeIf { it.isNotBlank() } ?: return false
+        return stripZeros(normalizeCardNumber(number)) != stripZeros(normalizeCardNumber(candidate.localId))
+    }
+
     private fun printedTotalRead(fields: OcrFields): Int? = fields.cardTotal?.trimStart('0')?.toIntOrNull()
 
     private fun totalConflicts(candidate: CatalogCardCandidate, fields: OcrFields, resolvedSetId: String?): Boolean {
@@ -247,7 +271,10 @@ class DefaultCardRecognitionEngine @Inject constructor(
         fields: OcrFields,
         resolvedSetId: String?,
     ): Int {
-        if (setConfirmed(candidate, fields, resolvedSetId) || nameMatches(candidate, fields)) return 100
+        if (setConfirmed(candidate, fields, resolvedSetId)) return 100
+        // Nome igual mas número lido diferente: é a mesma criatura de outra coleção (caso real:
+        // Medicham M2a 207/193 aprovada como SV10 054). Vai para revisão.
+        if (nameMatches(candidate, fields)) return if (numberConflicts(candidate, fields)) NAME_WITH_OTHER_NUMBER_CAP else 100
         val totalMatches = printedTotalRead(fields)?.let { it == candidate.printedTotal } == true
         return if (totalMatches) NUMBER_AND_TOTAL_CAP else NUMBER_ONLY_CAP
     }
@@ -390,6 +417,9 @@ class DefaultCardRecognitionEngine @Inject constructor(
 
         /** Só o número bate (total ilegível): revisão com confiança baixa. */
         const val NUMBER_ONLY_CAP = 60
+
+        /** Nome bate mas o número lido é de outra carta: revisão. */
+        const val NAME_WITH_OTHER_NUMBER_CAP = 60
 
         const val DETAIL_PHOTO_UNREADABLE = "foto"
     }

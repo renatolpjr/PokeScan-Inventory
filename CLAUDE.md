@@ -70,9 +70,16 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
    `DefaultCardRecognitionEngine`.
 2. **Recorte** (`OpenCvCardPreprocessor`): decode reduzido (~1600 px) + EXIF; quadrilátero
    (Canny/approxPolyDP) → senão retângulo mínimo do maior contorno → senão crop central.
-3. **OCR** (`MlKitStructuredOcrExtractor`) entrega linhas com posição → `CardTextParser`:
+3. **OCR** (`MlKitStructuredOcrExtractor`) entrega linhas com posição (e largura) → `CardTextParser`:
    **rodapé primeiro** (`CÓDIGO(3) IDIOMA(2) [REG] NNN/NNN`, tolerante a texto grudado como
    `CRIEN041/086` e `PT`→`PI`; promos; `TG05/TG30`), nome e PS/HP pela posição.
+   - **Rodapé em alta resolução** (`FooterRoiPlanner` + `RoiFooterRefiner`): se o rodapé não casou,
+     a linha da numeração (`036/103`) vira âncora e a região em volta é relida da foto ORIGINAL
+     (`BitmapRegionDecoder`, 40–80 px por linha, `CroppedCardImage.source` guarda os cantos do recorte
+     no arquivo), depois com variantes `OcrRoiEnhancer` (CLAHE, invertida, binarizada). Log: `rodape_roi=`.
+   - Chinês: reconhecedor `zh` do ML Kit via Play Services (`ocr_chinese` no manifest do vision-ocr),
+     usado quando a escrita detectada é chinesa ou o catálogo é `zh-*`; sem o modelo baixado, vale o japonês.
+   - Barra lida como "1" entre números de 3 dígitos (`2461208` → `246/208`) é corrigida no parser.
 4. **Idioma do rodapé escolhe o catálogo**; se a coleção não estiver nele, tenta os outros.
 5. **Candidatas** (`RoomCandidateCatalog`): sigla+número → coleção inteira → nome+número →
    número+total impresso → nome. Sigla vira coleção pelo mapa fixo ou por
@@ -186,6 +193,16 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
   `domain-inventory/src/test/resources/latin_names_validation.tsv`: o `LatinNameResolverTest` exige
   ≥98% (hoje 99,1% de 800 Pokémon; as 7 diferenças são inglês × indonésio, ex. "Cornerstone Mask Ogerpon").
 - Preços: a busca por nome no MYP usa o nome latino só quando ele é inglês (Pokémon/itens/energias).
+- **Coleção** segue a mesma regra (`LatinSetNames`): `expansion` do item, `colecao` da revisão e
+  `setName` do CSV em inglês pelo id da TCGdex (`SV6` → Mask of Change, igual em `ja` e `zh-tw`);
+  fora do dicionário, romanização + id. `catalog_sets.name` continua o impresso; o backfill corrige itens antigos.
+
+## Japonês: sigla = id da coleção
+- As coleções `ja`/`zh-tw` da TCGdex vêm com `printedCode` vazio, mas o id é a sigla impressa
+  (SV6, S12a, M2a). `RoomCandidateCatalog` resolve pelo id sem caixa e, se a sigla vier torta
+  (`M20`, `HSV6` com a regulamentação grudada), pela mais parecida entre as coleções com o número
+  lido e o mesmo total impresso. O MYP tenta o código com essa sigla antes da busca por nome.
+- Nome igual com número lido diferente nunca aprova sozinho (revisão).
 
 ## Fotos organizadas pelo SKU (pasta do lote)
 - Carta com SKU definitivo (aprovada automaticamente no `BatchScanWorker`, ou confirmada/revisada/editada
@@ -208,6 +225,9 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
   fotos sem permissão de leitura de mídia).
 
 ## Pendências conhecidas
+- Rodapé em alta resolução: medir com fotos reais do aparelho (`tools/recognition-eval/footer_eval.py
+  --photos <pasta> --degrade none glare dark blur`); com 2 fotos e RapidOCR leu 1 rodapé a mais de 2.
+- Recorte: o OpenCV não achou a borda nas fotos com capinha/sleeve (as 2 de `coleta/` caem no crop central).
 - Release com R8: falta testar captura, reconhecimento, preços e CSV na versão release.
 - Medir a variante `roi` no harness; melhorar o recorte (OpenCV acha o contorno em ~50% das fotos).
 - Raridade não vem nas listas da TCGdex: é buscada carta a carta pelo `PriceUpdateWorker`. Japonês/chinês com acerto menor.

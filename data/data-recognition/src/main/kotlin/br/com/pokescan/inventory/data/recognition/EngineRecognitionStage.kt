@@ -92,6 +92,7 @@ class EngineRecognitionStage @Inject constructor(
                 "recorte=$recorte area=$area alt=${if (result.usedAlternativeCrop) "sim" else "nao"} " +
                 "ocr_linhas=${f.lineCount} ocr_chars=${f.charCount} escrita=${f.detectedScript ?: "-"} " +
                 "ocr_erro=${f.ocrError ?: "-"} rodape=${if (f.footerMatched) "OK" else "-"} " +
+                "rodape_roi=${result.footerRoiVariant ?: "-"} " +
                 "sigla=${f.setCode} idioma_rodape=${f.languageCode} num=${f.cardNumber}/${f.cardTotal} " +
                 "raridade=${f.rarityCode ?: "-"} nome=${f.cardName} hp=${f.hp} catalogo=${result.language} candidatas=${result.topCandidates.size} " +
                 "melhor=${result.bestTcgdexId} conf=${result.confidenceScore} status=${result.reviewStatus} " +

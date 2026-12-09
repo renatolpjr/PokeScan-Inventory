@@ -8,6 +8,8 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import br.com.pokescan.inventory.domain.recognition.CardPreprocessor
 import br.com.pokescan.inventory.domain.recognition.model.CroppedCardImage
+import br.com.pokescan.inventory.domain.recognition.model.RawPoint
+import br.com.pokescan.inventory.domain.recognition.model.SourceGeometry
 import br.com.pokescan.inventory.domain.recognition.model.RecognitionInput
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -55,8 +57,25 @@ class OpenCvCardPreprocessor : CardPreprocessor {
     }
 
     private fun preprocessBlocking(input: RecognitionInput): CroppedCardImage? {
-        val bitmap = decodeBitmap(input.uri) ?: return null
-        val oriented = ensurePortrait(applyExifOrientation(bitmap, readExifOrientation(input.uri)))
+        val decoded = decodeBitmap(input.uri) ?: return null
+        val bitmap = decoded.bitmap
+        val exif = readExifOrientation(input.uri)
+        val exifApplied = applyExifOrientation(bitmap, exif)
+        val rotatedToPortrait = exifApplied.height < exifApplied.width
+        val oriented = ensurePortrait(exifApplied)
+        // Leva pontos da imagem em pé (reduzida) de volta aos pixels do arquivo original, para a
+        // releitura do rodapé em resolução máxima.
+        val toRaw = rawMapper(decoded, exif, rotatedToPortrait)
+        fun geometry(corners: List<QuadPoint>): SourceGeometry? = toRaw?.let { map ->
+            SourceGeometry(
+                uri = input.uri,
+                rawWidth = decoded.rawWidth,
+                rawHeight = decoded.rawHeight,
+                quad = corners.map(map),
+                exifOrientation = exif,
+                rotatedToPortrait = rotatedToPortrait,
+            )
+        }
 
         if (opencvReady) {
             val warpedAttempt = runCatching {
@@ -78,30 +97,68 @@ class OpenCvCardPreprocessor : CardPreprocessor {
                     areaRatio = warpedAttempt.contourArea / (oriented.width.toDouble() * oriented.height),
                     // Se o contorno for a moldura da ilustração (reflexo do holo apaga a borda da
                     // carta), o OCR do recorte sai vazio: o motor tenta este recorte central.
-                    alternative = centerCrop(oriented, opencvReady = true),
+                    alternative = centerCrop(oriented, opencvReady = true, geometry = ::geometry),
+                    source = geometry(warpedAttempt.orderedVertices),
                 )
             }
         }
 
-        return centerCrop(oriented, opencvReady)
+        return centerCrop(oriented, opencvReady, geometry = ::geometry)
     }
 
-    private fun centerCrop(oriented: Bitmap, opencvReady: Boolean): CroppedCardImage {
-        val cropped = cropCenterByCardRatio(oriented, CARD_RATIO)
+    private fun centerCrop(
+        oriented: Bitmap,
+        opencvReady: Boolean,
+        geometry: (List<QuadPoint>) -> SourceGeometry?,
+    ): CroppedCardImage {
+        val (left, top, size) = centerCropRect(oriented, CARD_RATIO)
+        val (cropWidth, cropHeight) = size
+        val cropped = Bitmap.createBitmap(oriented, left, top, cropWidth, cropHeight)
         val bytes = cropped.toJpegBytes(quality = 90)
         return CroppedCardImage(
             bytes = bytes,
             width = cropped.width,
             height = cropped.height,
             preprocessPath = OpenCvPreprocessDecision.choosePath(opencvReady = opencvReady, hasWarp = false),
+            source = geometry(
+                listOf(
+                    QuadPoint(left.toDouble(), top.toDouble()),
+                    QuadPoint((left + cropWidth).toDouble(), top.toDouble()),
+                    QuadPoint((left + cropWidth).toDouble(), (top + cropHeight).toDouble()),
+                    QuadPoint(left.toDouble(), (top + cropHeight).toDouble()),
+                ),
+            ),
         )
+    }
+
+    /** Imagem em pé (reduzida) → pixels do arquivo; null se a matriz não for inversível. */
+    private fun rawMapper(decoded: DecodedPhoto, exif: Int, rotatedToPortrait: Boolean): ((QuadPoint) -> RawPoint)? {
+        val forward = ImageOrientation.decodedToUpright(exif, decoded.bitmapWidth, decoded.bitmapHeight, rotatedToPortrait)
+        val inverse = Matrix()
+        if (!forward.invert(inverse)) return null
+        val scaleX = decoded.rawWidth.toDouble() / decoded.bitmapWidth
+        val scaleY = decoded.rawHeight.toDouble() / decoded.bitmapHeight
+        return { point ->
+            val xy = floatArrayOf(point.x.toFloat(), point.y.toFloat())
+            inverse.mapPoints(xy)
+            RawPoint(
+                (xy[0] * scaleX).coerceIn(0.0, decoded.rawWidth.toDouble()),
+                (xy[1] * scaleY).coerceIn(0.0, decoded.rawHeight.toDouble()),
+            )
+        }
+    }
+
+    private class DecodedPhoto(val bitmap: Bitmap, val rawWidth: Int, val rawHeight: Int) {
+        // Guardados antes das rotações (que podem reciclar o bitmap decodificado).
+        val bitmapWidth = bitmap.width
+        val bitmapHeight = bitmap.height
     }
 
     /**
      * Decodifica com inSampleSize para que o maior lado fique perto de [MAX_DECODE_SIDE].
      * Uma foto de 12 MP em ARGB ocupa ~48 MB; reduzida fica em ~5 MB, evitando OOM no worker.
      */
-    private fun decodeBitmap(uriText: String): Bitmap? {
+    private fun decodeBitmap(uriText: String): DecodedPhoto? {
         val uri = Uri.parse(uriText)
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -114,7 +171,8 @@ class OpenCvCardPreprocessor : CardPreprocessor {
         val options = BitmapFactory.Options().apply {
             inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight, MAX_DECODE_SIDE)
         }
-        return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+        return DecodedPhoto(bitmap, bounds.outWidth, bounds.outHeight)
     }
 
     private fun readExifOrientation(uriText: String): Int = runCatching {
@@ -124,17 +182,7 @@ class OpenCvCardPreprocessor : CardPreprocessor {
     }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
 
     private fun applyExifOrientation(bitmap: Bitmap, orientation: Int): Bitmap {
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> { matrix.postRotate(90f); matrix.postScale(-1f, 1f) }
-            ExifInterface.ORIENTATION_TRANSVERSE -> { matrix.postRotate(270f); matrix.postScale(-1f, 1f) }
-            else -> return bitmap
-        }
+        val matrix = ImageOrientation.exifMatrix(orientation) ?: return bitmap
         val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         if (rotated !== bitmap) bitmap.recycle()
         return rotated
@@ -142,22 +190,22 @@ class OpenCvCardPreprocessor : CardPreprocessor {
 
     private fun ensurePortrait(bitmap: Bitmap): Bitmap {
         if (bitmap.height >= bitmap.width) return bitmap
-        val matrix = Matrix().apply { postRotate(90f) }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, ImageOrientation.portraitMatrix(), true)
     }
 
-    private fun cropCenterByCardRatio(bitmap: Bitmap, targetRatio: Float): Bitmap {
+    /** Retângulo central na proporção da carta: (esquerda, topo, (largura, altura)). */
+    private fun centerCropRect(bitmap: Bitmap, targetRatio: Float): Triple<Int, Int, Pair<Int, Int>> {
         val imageRatio = bitmap.width.toFloat() / bitmap.height.toFloat()
         val (cropWidth, cropHeight) = if (imageRatio > targetRatio) {
-            val width = (bitmap.height * targetRatio).roundToInt()
+            val width = (bitmap.height * targetRatio).roundToInt().coerceAtMost(bitmap.width)
             width to bitmap.height
         } else {
-            val height = (bitmap.width / targetRatio).roundToInt()
+            val height = (bitmap.width / targetRatio).roundToInt().coerceAtMost(bitmap.height)
             bitmap.width to height
         }
         val left = ((bitmap.width - cropWidth) / 2).coerceAtLeast(0)
         val top = ((bitmap.height - cropHeight) / 2).coerceAtLeast(0)
-        return Bitmap.createBitmap(bitmap, left, top, cropWidth, cropHeight)
+        return Triple(left, top, cropWidth to cropHeight)
     }
 
     private fun Bitmap.toJpegBytes(quality: Int): ByteArray {
