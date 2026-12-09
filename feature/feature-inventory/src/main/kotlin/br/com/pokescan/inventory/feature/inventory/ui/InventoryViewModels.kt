@@ -527,7 +527,7 @@ internal fun ScannedCardItem.toListItem(): InventoryCardListItem {
 /** Sugestões distintas dos itens (na ordem de quantidade), para o resumo da aba "Não identificadas". */
 internal fun resumirMotivos(itens: List<InventoryCardListItem>): List<Pair<SugestaoReconhecimento, Int>> =
     itens.mapNotNull { it.sugestao }
-        .groupingBy { it }
+        .groupingBy { it.copy(lido = null) }
         .eachCount()
         .entries
         .sortedByDescending { it.value }

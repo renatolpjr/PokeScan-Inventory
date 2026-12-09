@@ -77,6 +77,10 @@ class DefaultCardRecognitionEngine @Inject constructor(
                     fields = merged
                     footerRoiVariant = reading.variant
                 }
+                // Releitura que não confirmou o rodapé: guarda o texto lido só para o diagnóstico.
+                if (!fields.footerMatched && reading.fields.footerText != null) {
+                    fields = fields.copy(roiFooterText = reading.fields.footerText)
+                }
             }
             timings["footer_roi"] = clockProvider.now() - roiStart
         }
@@ -222,7 +226,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
             stageTimingsMs = timings,
             language = language,
             diagnosis = when (status) {
-                ReviewStatus.NEEDS_REVIEW -> RecognitionDiagnosis(RecognitionIssue.BAIXA_CONFIANCA)
+                ReviewStatus.NEEDS_REVIEW -> RecognitionDiagnosis(RecognitionIssue.BAIXA_CONFIANCA, readDetail(fields))
                 ReviewStatus.UNIDENTIFIED ->
                     diagnoseUnidentified(fields, preprocessed, cardLanguage, cardLanguageSynced, resolvedSetId)
                 else -> null
@@ -244,15 +248,34 @@ class DefaultCardRecognitionEngine @Inject constructor(
     ): RecognitionDiagnosis = when {
         cardLanguage != null && !cardLanguageSynced ->
             RecognitionDiagnosis(RecognitionIssue.CATALOGO_IDIOMA_AUSENTE, cardLanguage)
-        fields.ocrError != null -> RecognitionDiagnosis(RecognitionIssue.TEXTO_ILEGIVEL)
+        fields.ocrError != null -> RecognitionDiagnosis(RecognitionIssue.TEXTO_ILEGIVEL, readDetail(fields))
         // As bordas não foram achadas (o recorte principal já foi o central).
         fields.isWeak && primaryCrop.preprocessPath == PreprocessPath.CENTER_CROP_FALLBACK ->
-            RecognitionDiagnosis(RecognitionIssue.RECORTE_FALHOU)
-        fields.isWeak -> RecognitionDiagnosis(RecognitionIssue.TEXTO_ILEGIVEL)
+            RecognitionDiagnosis(RecognitionIssue.RECORTE_FALHOU, readDetail(fields))
+        fields.isWeak -> RecognitionDiagnosis(RecognitionIssue.TEXTO_ILEGIVEL, readDetail(fields))
         fields.setCode != null && resolvedSetId == null ->
             RecognitionDiagnosis(RecognitionIssue.COLECAO_NAO_SINCRONIZADA, fields.setCode)
         else -> RecognitionDiagnosis(RecognitionIssue.SEM_CANDIDATAS, readSummary(fields))
     }
+
+    /**
+     * O que o reconhecimento leu, em português, para a tela de detalhe (sigla/coleção, numeração, nome,
+     * texto bruto do rodapé e da releitura em alta resolução). Null quando nada foi lido; o OCR com erro
+     * mostra o erro.
+     */
+    private fun readDetail(fields: OcrFields): String? {
+        val parts = listOfNotNull(
+            fields.setCode?.let { "coleção $it" },
+            listOfNotNull(fields.cardNumber, fields.cardTotal).joinToString("/").ifBlank { null }?.let { "número $it" },
+            fields.cardName?.let { "nome \"$it\"" },
+            fields.footerText?.let { "rodapé \"${it.clean()}\"" },
+            fields.roiFooterText?.takeIf { it != fields.footerText }?.let { "releitura do rodapé \"${it.clean()}\"" },
+            fields.ocrError?.let { "erro do OCR: ${it.clean()}" },
+        )
+        return parts.joinToString(" · ").ifBlank { "nada legível" }
+    }
+
+    private fun String.clean(): String = replace(Regex("\\s+"), " ").replace('"', '\'').trim().take(MAX_READ_TEXT)
 
     /** O que foi lido, para mostrar ao usuário (ex.: "CRI 041/086", "246/208"). */
     private fun readSummary(fields: OcrFields): String? {
@@ -457,6 +480,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
 
         /** Número + total impresso batem, sem sigla/nome: vai para revisão. */
         const val NUMBER_AND_TOTAL_CAP = 80
+        private const val MAX_READ_TEXT = 120
 
         /** Só o número bate (total ilegível): revisão com confiança baixa. */
         const val NUMBER_ONLY_CAP = 60

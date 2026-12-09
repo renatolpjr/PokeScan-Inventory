@@ -462,6 +462,31 @@ class DefaultCardRecognitionEngineTest {
     }
 
     @Test
+    fun `texto ilegivel mostra o que foi lido no rodape e na releitura`() = runTest {
+        val primary = CroppedCardImage(byteArrayOf(1, 2, 3), 100, 140, PreprocessPath.MIN_AREA_RECT_WARP, 0.4)
+        val engine = buildEngine(
+            ocrFields = OcrFields(lineCount = 1, charCount = 3, footerText = "Ax2 lus-Tomokazo  Koaiyo"),
+            preprocessed = primary,
+            catalogCandidates = emptyList(),
+            visualScores = emptyMap(),
+            footerRefiner = object : FooterRefiner {
+                override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String) =
+                    FooterReading(OcrFields(footerText = "S120 E TOIT2 AR"), "texto")
+            },
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "c11"))
+
+        assertThat(result.diagnosis?.issue).isEqualTo(RecognitionIssue.TEXTO_ILEGIVEL)
+        val detail = result.diagnosis?.detail.orEmpty()
+        assertThat(detail).contains("rodapé \"Ax2 lus-Tomokazo Koaiyo\"")
+        assertThat(detail).contains("releitura do rodapé \"S120 E TOIT2 AR\"")
+        // A leitura só de texto não vira sigla nem número.
+        assertThat(result.ocrFields.setCode).isNull()
+        assertThat(result.ocrFields.cardNumber).isNull()
+    }
+
+    @Test
     fun `erro do ml kit conta como texto ilegivel`() = runTest {
         val engine = buildEngine(
             ocrFields = OcrFields(ocrError = "MlKitException: modelo indisponível"),

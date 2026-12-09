@@ -15,6 +15,8 @@ data class SugestaoReconhecimento(
     val titulo: String,
     val texto: String,
     val acao: AcaoSugerida? = null,
+    /** O que o reconhecimento leu da foto (sigla, número, nome, texto do rodapé), para conferir o motivo. */
+    val lido: String? = null,
 )
 
 object RecognitionAdvice {
@@ -28,6 +30,7 @@ object RecognitionAdvice {
             titulo = "Não consegui ler o texto da carta",
             texto = "$DICA_FOTO Depois exclua esta foto, ou preencha os dados à mão.",
             acao = AcaoSugerida.EDITAR_MANUALMENTE,
+            lido = diagnostico.detail,
         )
 
         RecognitionIssue.RECORTE_FALHOU -> if (diagnostico.detail == "foto") {
@@ -41,6 +44,7 @@ object RecognitionAdvice {
                 texto = "Fotografe sobre um fundo liso de cor diferente da carta, sem dedos sobre as bordas, " +
                     "enquadrando na moldura 63×88. $DICA_FOTO",
                 acao = AcaoSugerida.EDITAR_MANUALMENTE,
+                lido = diagnostico.detail,
             )
         }
 
@@ -76,6 +80,7 @@ object RecognitionAdvice {
             titulo = "Reconhecimento incerto",
             texto = "Confira a sugestão: toque na carta certa entre as candidatas ou edite manualmente. " +
                 "Uma foto nítida do rodapé (sigla e número) permite a aprovação automática.",
+            lido = diagnostico.detail,
         )
     }
 }
