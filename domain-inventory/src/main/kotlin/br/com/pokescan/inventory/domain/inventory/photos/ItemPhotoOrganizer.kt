@@ -29,6 +29,12 @@ interface BatchPhotoStore {
      * conseguiu — nesse caso a foto continua acessível pela URI antiga.
      */
     suspend fun place(placement: PhotoPlacement): String?
+
+    /**
+     * Apaga as fotos que o app criou na pasta PokeScan e que nenhum item referencia mais (cópias
+     * que sobraram de uma organização repetida). Nunca apaga foto de outro app. Devolve quantas.
+     */
+    suspend fun deleteUnreferenced(referencedUris: Set<String>): Int = 0
 }
 
 /** Opção em Ajustes "Organizar fotos na pasta do lote" (padrão: ligada). */
@@ -102,15 +108,32 @@ class DefaultItemPhotoOrganizer @Inject constructor(
             if (error is CancellationException) throw error
             return 0
         }
-        items.filter(::isEligible).forEach { item ->
-            guarded("item ${item.id}") {
-                if (organizeLocked(item)) moved++
+        // Primeiro apaga as cópias repetidas: libera "SKU.jpg" para a foto que ficou com "SKU_2.jpg".
+        removeOrphans()
+        // Cada item é relido já com o mutex: duas organizações seguidas (abertura + botão) não podem
+        // agir sobre o mesmo retrato antigo, senão a foto é copiada de novo (SKU_2.jpg).
+        items.filter(::isEligible).forEach { snapshot ->
+            guarded("item ${snapshot.id}") {
+                val fresh = repository.getItemById(snapshot.id) ?: return@guarded
+                if (organizeLocked(fresh)) moved++
             }
         }
+
         if (moved > 0) {
             logger.log(LogLevel.INFO, LogType.SISTEMA, "Fotos organizadas", "$moved fotos levadas para a pasta do lote com o SKU no nome")
         }
         return moved
+    }
+
+    /** Cópias de uma organização repetida: na pasta do app, mas fora de qualquer item. */
+    private suspend fun removeOrphans() {
+        guarded("cópias sem item") {
+            val referenced = repository.listItemsSnapshot().mapNotNullTo(HashSet()) { it.localPhotoUri }
+            val removed = store.deleteUnreferenced(referenced)
+            if (removed > 0) {
+                logger.log(LogLevel.INFO, LogType.SISTEMA, "Cópias duplicadas removidas", "$removed fotos repetidas apagadas da pasta PokeScan")
+            }
+        }
     }
 
     /** true se a URI da foto mudou (foto movida/copiada para a pasta do lote). */

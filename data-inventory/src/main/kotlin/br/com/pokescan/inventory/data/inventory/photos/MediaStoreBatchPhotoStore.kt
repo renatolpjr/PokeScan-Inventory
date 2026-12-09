@@ -1,6 +1,7 @@
 package br.com.pokescan.inventory.data.inventory.photos
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -98,6 +99,35 @@ class MediaStoreBatchPhotoStore @Inject constructor(
         resolver.update(created, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
         deleteIfPrivateScan(source)
         return created.toString()
+    }
+
+    override suspend fun deleteUnreferenced(referencedUris: Set<String>): Int = withContext(ioDispatcher) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext 0
+        try {
+            deleteOrphansInMediaStore(referencedUris)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Falha ao limpar cópias repetidas: ${e.javaClass.simpleName}")
+            0
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun deleteOrphansInMediaStore(referenced: Set<String>): Int {
+        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val projection = arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.OWNER_PACKAGE_NAME)
+        val selection = "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
+        val prefix = "${Environment.DIRECTORY_PICTURES}/${PhotoNaming.ROOT_FOLDER}/%"
+        val orphans = mutableListOf<Uri>()
+        resolver.query(collection, projection, selection, arrayOf(prefix), null)?.use { cursor ->
+            while (cursor.moveToNext()) {
+                if (cursor.getString(1) != context.packageName) continue
+                val uri = ContentUris.withAppendedId(collection, cursor.getLong(0))
+                if (uri.toString() !in referenced) orphans += uri
+            }
+        }
+        return orphans.count { resolver.delete(it, null, null) > 0 }
     }
 
     private fun placeInAppPictures(source: Uri, placement: PhotoPlacement): String? {

@@ -66,10 +66,14 @@ object PhotoNaming {
         existingNames: Collection<String>,
         currentName: String? = null,
     ): String {
-        if (currentName != null && isNamedFor(currentName, base)) return currentName
         val taken = existingNames.mapTo(HashSet()) { it.lowercase() }
         var index = 1
         while (fileName(base, extension, index).lowercase() in taken) index++
-        return fileName(base, extension, index)
+        val firstFree = fileName(base, extension, index)
+        if (currentName != null && isNamedFor(currentName, base)) {
+            // Já tem o nome do SKU; só passa para "SKU.jpg" se ele estiver livre (sobrou de uma cópia apagada).
+            return if (index == 1) firstFree else currentName
+        }
+        return firstFree
     }
 }

@@ -59,6 +59,9 @@ class PhotoNamingTest {
     fun `foto que ja tem o nome do SKU na pasta nao e renomeada`() {
         assertThat(PhotoNaming.chooseFileName("ABC", "jpg", listOf("ABC.jpg"), currentName = "ABC_2.jpg"))
             .isEqualTo("ABC_2.jpg")
+        // Sobrou so a foto com sufixo (a outra foi apagada): volta para o nome limpo.
+        assertThat(PhotoNaming.chooseFileName("ABC", "jpg", emptyList(), currentName = "ABC_2.jpg"))
+            .isEqualTo("ABC.jpg")
         assertThat(PhotoNaming.chooseFileName("ABC", "jpg", emptyList(), currentName = "ABC.jpg"))
             .isEqualTo("ABC.jpg")
     }

@@ -115,6 +115,28 @@ class ItemPhotoOrganizerTest {
     }
 
     @Test
+    fun `organizar tudo apaga as copias que nenhum item referencia`() = runTest {
+        repo.put(item("1", photo = "content://media/ficou"))
+
+        organizer.organizeAll()
+
+        assertThat(store.referencedSeen).containsExactly("content://media/ficou")
+    }
+
+    @Test
+    fun `organizar tudo usa o item atual e nao o retrato antigo`() = runTest {
+        repo.put(item("1", photo = "file:///scans/b1/foto1.jpg"))
+        repo.afterSecondSnapshot = {
+            // Outra organização termina entre a listagem e o processamento do item.
+            repo.items["1"] = repo.items.getValue("1").copy(localPhotoUri = "content://media/ja-organizada")
+        }
+
+        organizer.organizeAll()
+
+        assertThat(store.placements.single().sourceUri).isEqualTo("content://media/ja-organizada")
+    }
+
+    @Test
     fun `confirmar a carta na revisao organiza a foto com o SKU definitivo`() = runTest {
         repo.put(item("1", sku = "SV01-001-P1234ABCD-PT-NRM-NM", status = ReviewStatus.NEEDS_REVIEW))
         val confirm = ConfirmItemWithCandidateUseCase(repo, ClockProvider { 5L }, photoOrganizer = organizer)
@@ -160,6 +182,12 @@ class ItemPhotoOrganizerTest {
         val placements = mutableListOf<PhotoPlacement>()
         var failWith: Exception? = null
         var returnNull = false
+        val referencedSeen = mutableSetOf<String>()
+
+        override suspend fun deleteUnreferenced(referencedUris: Set<String>): Int {
+            referencedSeen += referencedUris
+            return 0
+        }
 
         override suspend fun place(placement: PhotoPlacement): String? {
             failWith?.let { throw it }
@@ -200,7 +228,13 @@ class ItemPhotoOrganizerTest {
         override suspend fun markItemAsReviewed(itemId: String, updatedAt: Long) {
             items[itemId] = items.getValue(itemId).copy(reviewStatus = ReviewStatus.CONFIRMED)
         }
-        override suspend fun listItemsSnapshot() = items.values.toList()
+        var afterSecondSnapshot: (() -> Unit)? = null
+        private var snapshotCalls = 0
+        override suspend fun listItemsSnapshot(): List<ScannedCardItem> {
+            val list = items.values.toList()
+            if (++snapshotCalls == 2) afterSecondSnapshot?.invoke()
+            return list
+        }
 
         override suspend fun upsertScannedCardAndRefreshBatch(item: ScannedCardItem) = item.id
         override suspend fun saveRecognitionCandidates(batchId: String, sku: String, candidateIds: List<String>) = Unit
