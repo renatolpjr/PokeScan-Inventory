@@ -41,6 +41,8 @@ sealed interface CardDetailAction {
     data object DescartarOpcoesCarta : CardDetailAction
     data class ResponderSubstituicao(val substituir: Boolean) : CardDetailAction
     data object Reprocessar : CardDetailAction
+    /** Grava o giro (graus no sentido horário) no arquivo da foto. */
+    data class GirarFoto(val graus: Int) : CardDetailAction
     data object Salvar : CardDetailAction
     data object MarcarRevisado : CardDetailAction
     data object Excluir : CardDetailAction
@@ -54,4 +56,5 @@ sealed interface QuickReviewAction {
     data object Pular : QuickReviewAction
     data object ExcluirAtual : QuickReviewAction
     data object ReprocessarAtual : QuickReviewAction
+    data class GirarFoto(val itemId: String, val graus: Int) : QuickReviewAction
 }

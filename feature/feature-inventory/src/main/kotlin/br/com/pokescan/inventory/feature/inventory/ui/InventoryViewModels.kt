@@ -6,6 +6,8 @@ import br.com.pokescan.inventory.core.model.Condition
 import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.ScannedCardItem
 import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
+import br.com.pokescan.inventory.domain.inventory.ManualCardLookup
+import br.com.pokescan.inventory.domain.inventory.ReviewRules
 import br.com.pokescan.inventory.domain.inventory.ConfirmItemWithCandidateUseCase
 import br.com.pokescan.inventory.domain.inventory.DeleteInventoryItemUseCase
 import br.com.pokescan.inventory.domain.inventory.InventoryBulkActionsUseCase
@@ -16,6 +18,9 @@ import br.com.pokescan.inventory.domain.inventory.ObserveInventoryItemsUseCase
 import br.com.pokescan.inventory.domain.inventory.ObservePendingReviewItemsUseCase
 import br.com.pokescan.inventory.domain.inventory.ReviewCandidateOption
 import br.com.pokescan.inventory.domain.inventory.UpdateInventoryItemUseCase
+import br.com.pokescan.inventory.domain.inventory.naming.ItemNames
+import br.com.pokescan.inventory.domain.inventory.photo.PhotoRotationResult
+import br.com.pokescan.inventory.domain.inventory.photo.RotateItemPhotoUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import javax.inject.Inject
@@ -55,9 +60,7 @@ class InventoryViewModel @Inject constructor(
             carregando = false,
             secoes = view.sections,
             totalCartas = items.sumOf { it.stock },
-            totalPendentesRevisao = items.count {
-                it.reviewStatus == ReviewStatus.NEEDS_REVIEW || it.reviewStatus == ReviewStatus.UNIDENTIFIED
-            },
+            totalPendentesRevisao = items.count { ReviewRules.pendente(it.reviewStatus) },
             contagemPorAba = view.countsByTab,
             filtros = filters,
             idiomasDisponiveis = view.languages,
@@ -174,9 +177,23 @@ internal data class InventoryView(
     val collections: List<String>,
 )
 
+/**
+ * Selo da carta. Segue a situação, como as abas ([ReviewRules]): antes ele vinha só da confiança, e
+ * carta aprovada automaticamente com 60–84% (o limite padrão é 60%) mostrava "Revisar" estando em
+ * Prontas, com a aba Revisar vazia.
+ */
+internal fun indicadorDe(status: ReviewStatus, confianca: Int): IndicadorConfianca = when {
+    // Revisada à mão: o selo mostra isso, não a confiança da leitura.
+    status == ReviewStatus.CONFIRMED -> IndicadorConfianca.REVISADA
+    ReviewRules.precisaRevisar(status) -> IndicadorConfianca.REVISAR
+    status == ReviewStatus.UNIDENTIFIED -> IndicadorConfianca.BAIXA
+    confianca >= 85 -> IndicadorConfianca.ALTA
+    else -> IndicadorConfianca.MEDIA
+}
+
 internal fun InventoryTab.accepts(status: ReviewStatus): Boolean = when (this) {
-    InventoryTab.PRONTAS -> status == ReviewStatus.AUTO_APPROVED || status == ReviewStatus.CONFIRMED
-    InventoryTab.REVISAR -> status == ReviewStatus.NEEDS_REVIEW
+    InventoryTab.PRONTAS -> ReviewRules.pronta(status)
+    InventoryTab.REVISAR -> ReviewRules.precisaRevisar(status)
     InventoryTab.NAO_IDENTIFICADAS -> status == ReviewStatus.UNIDENTIFIED
     InventoryTab.TODAS -> true
 }
@@ -232,6 +249,8 @@ class QuickReviewViewModel @Inject constructor(
     private val deleteInventoryItemUseCase: DeleteInventoryItemUseCase,
     private val bulkActions: InventoryBulkActionsUseCase? = null,
     private val observeInventoryItemsUseCase: ObserveInventoryItemsUseCase? = null,
+    private val rotateItemPhotoUseCase: RotateItemPhotoUseCase? = null,
+    private val manualCardLookup: ManualCardLookup? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(QuickReviewUiState())
@@ -274,6 +293,7 @@ class QuickReviewViewModel @Inject constructor(
             QuickReviewAction.Pular -> pular()
             QuickReviewAction.ExcluirAtual -> excluirAtual()
             QuickReviewAction.ReprocessarAtual -> reprocessarAtual()
+            is QuickReviewAction.GirarFoto -> girarFoto(action.itemId, action.graus)
         }
     }
 
@@ -334,6 +354,32 @@ class QuickReviewViewModel @Inject constructor(
      * quando o reconhecimento termina, o resultado aparece num snackbar. Se voltar para revisão,
      * entra de novo na fila.
      */
+    /**
+     * Grava o giro no arquivo da foto da carta [itemId] (ou numa cópia, sem permissão de escrita).
+     * A miniatura recarrega pela nova revisão da foto; o snackbar oferece reprocessar.
+     */
+    fun girarFoto(itemId: String, graus: Int) {
+        val girar = rotateItemPhotoUseCase ?: return
+        viewModelScope.launch {
+            val resultado = runCatching { girar.execute(itemId, graus) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .getOrElse { PhotoRotationResult.Failed(it.message ?: "erro desconhecido") }
+            when (resultado) {
+                is PhotoRotationResult.Saved -> {
+                    FotoRevisoes.marcarAlterada(resultado.uri)
+                    _eventos.send(InventoryEvent.FotoGirada(MENSAGEM_FOTO_GIRADA))
+                }
+                is PhotoRotationResult.SavedCopy -> {
+                    // O item passou a apontar para a cópia: a fila (Flow do repositório) já traz a URI nova.
+                    FotoRevisoes.marcarAlterada(resultado.uri)
+                    _eventos.send(InventoryEvent.FotoGirada(MENSAGEM_FOTO_GIRADA_COPIA))
+                }
+                is PhotoRotationResult.Failed ->
+                    _eventos.send(InventoryEvent.Mensagem("Não foi possível girar a foto: ${resultado.reason}"))
+            }
+        }
+    }
+
     fun reprocessarAtual() {
         val item = itemAtual() ?: return
         val acoes = bulkActions ?: return
@@ -385,6 +431,32 @@ class QuickReviewViewModel @Inject constructor(
         carregarItemAtual()
     }
 
+    /**
+     * Cartas do catálogo com a mesma numeração completa do item ("079/071") que o reconhecimento
+     * não guardou: itens de lotes antigos só têm 3 candidatas gravadas (Rabsca SV2P × Excadrill SV5M).
+     */
+    private suspend fun mesmoNumeroNoCatalogo(item: ScannedCardItem, salvas: List<CandidatoRapidoUi>): List<CandidatoRapidoUi> {
+        val lookup = manualCardLookup ?: return emptyList()
+        val numero = item.cardNumber?.trim().orEmpty()
+        if (numeroDigitado(numero) != NumeroDigitado.COMPLETO) return emptyList()
+        val ids = salvas.map { it.tcgdexId }.toSet()
+        return runCatching {
+            lookup.findCards(language = CatalogLanguages.catalogCode(item.languageCode), number = numero, setId = null, setText = null)
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrDefault(emptyList())
+            .filterNot { it.tcgdexId in ids }
+            .map { carta ->
+                CandidatoRapidoUi(
+                    tcgdexId = carta.tcgdexId,
+                    nome = carta.name,
+                    numeroColecao = carta.fullNumber,
+                    colecao = carta.setName,
+                    raridade = carta.rarity,
+                    imagemUrl = carta.imageUrl,
+                )
+            }
+    }
+
     private fun carregarItemAtual() {
         val item = itemAtual()
         if (item == null) {
@@ -413,7 +485,7 @@ class QuickReviewViewModel @Inject constructor(
                     raridade = it.raridade,
                     imagemUrl = it.imagemUrl,
                 )
-            }
+            }.let { salvas -> salvas + mesmoNumeroNoCatalogo(item, salvas) }.take(MAX_CANDIDATAS)
             // Ignora resultado atrasado se o usuário já avançou para outro item.
             if (itemAtualId != item.id) return@launch
 
@@ -430,18 +502,15 @@ class QuickReviewViewModel @Inject constructor(
     }
 }
 
-private fun ScannedCardItem.toListItem(): InventoryCardListItem {
-    val indicador = when {
-        confidenceScore >= 85 -> IndicadorConfianca.ALTA
-        confidenceScore >= 60 -> IndicadorConfianca.REVISAR
-        else -> IndicadorConfianca.BAIXA
-    }
+internal fun ScannedCardItem.toListItem(): InventoryCardListItem {
+    val indicador = indicadorDe(reviewStatus, confidenceScore)
     val numeroColecao = listOfNotNull(cardNumber, expansion).joinToString(" • ")
     return InventoryCardListItem(
         id = id,
         batchId = batchId,
         imagemUri = localPhotoUri ?: tcgdexImageUrl,
-        nome = name,
+        // "Excadrill (079/071)": nome + numeração na lista e na revisão rápida (o banco guarda só o nome).
+        nome = ItemNames.displayName(name, cardNumber),
         numeroColecao = numeroColecao,
         quantidade = stock,
         confianca = confidenceScore,
@@ -465,6 +534,11 @@ internal fun resumirMotivos(itens: List<InventoryCardListItem>): List<Pair<Suges
         .map { it.key to it.value }
 
 internal const val MENSAGEM_EXCLUIDA = "Carta excluída"
+internal const val MENSAGEM_REVISADA = "Carta marcada como revisada"
+internal const val MENSAGEM_REVISADA_SOMADA = "Carta revisada e somada a outra carta igual do lote"
+
+/** Candidatas mostradas na revisão rápida (gravadas pelo reconhecimento + mesma numeração no catálogo). */
+internal const val MAX_CANDIDATAS = 12
 internal const val MENSAGEM_MESCLADA = "SKU já existia no lote: a quantidade foi somada ao item existente"
 
 /** Aceita "12,50", "12.50" e "1.234,56". Retorna null se não for um número. */

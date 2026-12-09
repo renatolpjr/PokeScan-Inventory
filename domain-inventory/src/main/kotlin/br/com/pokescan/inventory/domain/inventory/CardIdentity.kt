@@ -29,5 +29,16 @@ data class CardIdentity(
             // Cartas secretas (ex.: 210/198) também levam o total impresso.
             return "$number/${printedTotal.toString().padStart(number.length, '0')}"
         }
+
+        /**
+         * Troca o total de uma numeração completa quando ele é [oldTotal], mantendo a largura
+         * impressa ("012/070", 70 → 71 = "012/071"). null se a numeração não tem esse total.
+         */
+        fun replaceTotal(cardNumber: String, oldTotal: Int, newTotal: Int): String? {
+            val number = cardNumber.substringBefore('/', missingDelimiterValue = "").trim()
+            val total = cardNumber.substringAfter('/', missingDelimiterValue = "").trim()
+            if (number.isEmpty() || total.trimStart('0').toIntOrNull() != oldTotal) return null
+            return "$number/${newTotal.toString().padStart(total.length, '0')}"
+        }
     }
 }

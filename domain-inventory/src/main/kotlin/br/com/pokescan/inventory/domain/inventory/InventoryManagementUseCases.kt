@@ -80,11 +80,56 @@ const val UNIDENTIFIED_ID = "UNIDENTIFIED"
 class MarkItemReviewedUseCase @Inject constructor(
     private val repository: InventoryRepository,
     private val clockProvider: ClockProvider,
+    private val buildSkuUseCase: BuildSkuUseCase = BuildSkuUseCase(),
     private val photoOrganizer: ItemPhotoOrganizer = ItemPhotoOrganizer.NONE,
 ) {
-    suspend fun execute(itemId: String) {
-        repository.markItemAsReviewed(itemId, clockProvider.now())
-        photoOrganizer.organizeItem(itemId)
+    /**
+     * Marca como revisada e troca o SKU provisório (por foto, "-P…") ou desatualizado pelo SKU dos
+     * dados da carta. Se outro item do mesmo lote já tem esse SKU, o estoque é somado nele.
+     * Depois leva a foto para a pasta do lote com o SKU no nome.
+     * Retorna o id do item que permanece.
+     */
+    suspend fun execute(itemId: String): String {
+        val now = clockProvider.now()
+        val item = repository.getItemById(itemId)
+        val confirmed = item?.copy(reviewStatus = ReviewStatus.CONFIRMED, updatedAt = now)
+        val sku = confirmed?.let { recomputeSku(it, buildSkuUseCase) }
+        if (confirmed == null || sku == item.sku) {
+            repository.markItemAsReviewed(itemId, now)
+            photoOrganizer.organizeItem(itemId)
+            return itemId
+        }
+        val updated = confirmed.copy(sku = sku!!)
+        val remainingId = repository.updateItemMergingDuplicates(updated)
+        photoOrganizer.organizeAfterSave(updated, remainingId)
+        return remainingId
+    }
+}
+
+/**
+ * SKU sempre de acordo com os dados da carta: itens aprovados ou revisados com SKU provisório ou
+ * desatualizado (ex.: revisados antes desta regra) recebem o SKU calculado; cópia igual do mesmo
+ * lote é somada. Não mexe em SKU editado à mão, nem em itens pendentes ou não identificados (estes
+ * mantêm o SKU único por foto até serem revisados).
+ */
+class NormalizeSkusUseCase @Inject constructor(
+    private val repository: InventoryRepository,
+    private val buildSkuUseCase: BuildSkuUseCase = BuildSkuUseCase(),
+) {
+    data class Summary(val ajustados: Int, val somados: Int)
+
+    suspend fun execute(): Summary {
+        var ajustados = 0
+        var somados = 0
+        // Um por vez, relendo do banco: uma mescla anterior pode ter removido o item da lista.
+        for (id in repository.listItemsSnapshot().map { it.id }) {
+            val item = repository.getItemById(id) ?: continue
+            val sku = recomputeSku(item, buildSkuUseCase)
+            if (sku == item.sku) continue
+            val ficou = repository.updateItemMergingDuplicates(item.copy(sku = sku))
+            if (ficou == item.id) ajustados++ else somados++
+        }
+        return Summary(ajustados, somados)
     }
 }
 

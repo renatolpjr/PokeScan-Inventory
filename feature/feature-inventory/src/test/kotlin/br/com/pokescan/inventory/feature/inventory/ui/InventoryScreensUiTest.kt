@@ -2,6 +2,9 @@ package br.com.pokescan.inventory.feature.inventory.ui
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
@@ -42,6 +45,27 @@ class InventoryScreensUiTest {
         compose.onNodeWithText("1 pendentes de revisão").assertIsDisplayed()
         compose.onNodeWithText("Gourgeist ex").assertIsDisplayed()
         compose.onNodeWithText("Liepard").assertIsDisplayed()
+    }
+
+    @Test
+    fun `abas na ordem Todas, Revisar, Prontas com Todas selecionada`() {
+        compose.setContent {
+            InventoryScreen(
+                state = estadoDePrevia,
+                atualizacaoPrecos = PriceUpdateState(),
+                snackbarHostState = SnackbarHostState(),
+                onAction = {},
+                onOpenDetail = {},
+                onOpenQuickReview = {},
+                onOpenCatalog = {},
+            )
+        }
+
+        val todas = compose.onNodeWithText("Todas (2)").assertIsSelected().getUnclippedBoundsInRoot().left
+        val revisar = compose.onNodeWithText("Revisar (1)").assertIsNotSelected().getUnclippedBoundsInRoot().left
+        val prontas = compose.onNodeWithText("Prontas (1)").assertIsNotSelected().getUnclippedBoundsInRoot().left
+        assertThat(todas).isLessThan(revisar)
+        assertThat(revisar).isLessThan(prontas)
     }
 
     @Test

@@ -22,9 +22,9 @@ import br.com.pokescan.inventory.domain.inventory.CardIdentity
 import br.com.pokescan.inventory.domain.inventory.InventoryRepository
 import br.com.pokescan.inventory.domain.inventory.ReviewCandidateOption
 import br.com.pokescan.inventory.domain.inventory.naming.ItemNames
-import br.com.pokescan.inventory.domain.inventory.naming.LatinSetNames
 import br.com.pokescan.inventory.domain.inventory.naming.LatinNameResolver
 import br.com.pokescan.inventory.domain.inventory.naming.LatinScript
+import br.com.pokescan.inventory.domain.inventory.naming.SetNames
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -201,22 +201,38 @@ class RoomInventoryRepository @Inject constructor(
             nome = latinNameOf(this),
             nomeOriginal = name.takeIf { LatinScript.needsLatin(it) },
             numero = CardIdentity.fullNumber(localId, set?.printedTotal, CatalogSources.isPokeWallet(setId)) ?: localId,
-            colecao = LatinSetNames.of(setId, set?.name ?: setName, latinNames),
+            colecao = SetNames.latin(setId, set?.name ?: setName, latinNames),
             raridade = rarity,
             imagemUrl = CatalogSources.lowResImage(imageBase),
         )
     }
 
 
-    override suspend fun learnPrintedTotal(tcgdexId: String, language: String, printedTotal: Int): Boolean {
+    override suspend fun learnPrintedTotal(
+        tcgdexId: String,
+        language: String,
+        printedTotal: Int,
+        replace: Boolean,
+    ): Boolean {
         val card = catalogDao.findCardsByIds(listOf(tcgdexId), language).firstOrNull() ?: return false
         // Só coleções da PokéWallet: as da TCGdex já trazem o total oficial.
         if (!CatalogSources.isPokeWallet(card.setId)) return false
         val set = catalogDao.findSetInAllLanguages(card.setId).firstOrNull { it.lang == language } ?: return false
-        if (set.printedTotal != null) return false
         // Leitura absurda (maior que a coleção inteira) não ensina nada.
         if (printedTotal <= 0 || printedTotal > (set.total ?: Int.MAX_VALUE)) return false
-        return catalogDao.fillPrintedTotal(card.setId, language, printedTotal) > 0
+        val previous = set.printedTotal
+        if (previous == null) return catalogDao.fillPrintedTotal(card.setId, language, printedTotal) > 0
+        // Já aprendido: só a correção manual troca (o rodapé lido pode ter errado um dígito, 071 → 070).
+        if (!replace || previous == printedTotal) return false
+        database.withTransaction {
+            catalogDao.replacePrintedTotal(card.setId, language, printedTotal)
+            // Itens já gravados com o total errado ("012/070") passam a mostrar o certo ("012/071").
+            val now = System.currentTimeMillis()
+            itemDao.findFullNumbersInSet(card.setId).forEach { item ->
+                CardIdentity.replaceTotal(item.cardNumber, previous, printedTotal)?.let { itemDao.updateCardNumber(item.id, it, now) }
+            }
+        }
+        return true
     }
 
     override suspend fun learnRarity(tcgdexId: String, language: String, rarity: String): Boolean {
@@ -233,7 +249,7 @@ class RoomInventoryRepository @Inject constructor(
         val code = sets.firstNotNullOfOrNull { it.printedCode?.takeIf(String::isNotBlank) }
             ?: catalogDao.findPrintedCodeFromMap(card.setId)
         return CardIdentity(
-            setName = LatinSetNames.of(card.setId, set?.name ?: card.setName, latinNames),
+            setName = SetNames.latin(card.setId, set?.name ?: card.setName, latinNames),
             setCode = code?.uppercase(),
             fullNumber = CardIdentity.fullNumber(card.localId, printedTotal, CatalogSources.isPokeWallet(card.setId)),
         )
@@ -267,14 +283,9 @@ class RoomInventoryRepository @Inject constructor(
     private suspend fun withLatinName(item: ScannedCardItem): ScannedCardItem {
         val cards = catalogDao.findCardInAllLanguages(item.tcgdexId)
         val card = cards.firstOrNull { it.lang == item.languageCode } ?: cards.firstOrNull()
-        val named = ItemNames.normalize(item, card?.name, card?.let(::latinNameOf), latinNames)
-        // Coleção segue a mesma regra: em letras latinas (o impresso fica no catálogo).
-        val expansion = named.expansion
-        return if (LatinScript.needsLatin(expansion)) {
-            named.copy(expansion = LatinSetNames.of(card?.setId, expansion, latinNames))
-        } else {
-            named
-        }
+        val normalized = ItemNames.normalize(item, card?.name, card?.let(::latinNameOf), latinNames)
+        // Coleção também sempre em letras: o reconhecimento grava o nome do catálogo da carta (ja/zh).
+        return normalized.copy(expansion = SetNames.latin(card?.setId, normalized.expansion, latinNames))
     }
 
     private fun latinNameOf(card: br.com.pokescan.inventory.core.database.entity.CatalogCardEntity): String = when {

@@ -34,4 +34,35 @@ object ItemNames {
             item.copy(name = typed.ifEmpty { item.name }, originalName = original)
         }
     }
+
+    /**
+     * Nome mostrado e exportado: "Excadrill (079/071)" — nome + numeração completa do item.
+     * Sem número, só o nome; sem nome, só a numeração. Se o nome já termina com a numeração
+     * (digitada à mão), não repete. O banco guarda só o nome (o reconhecimento e a busca do MYP
+     * comparam nomes, e o campo Nome do detalhe continua só o nome).
+     */
+    /**
+     * O nome sem a numeração no fim ("Excadrill (079/071)" → "Excadrill"): o que vai para o banco
+     * quando a numeração foi digitada no campo Nome. Só tira o número do item ou um "(NNN/NNN)";
+     * outros parênteses ("Charizard ex (151)") ficam.
+     */
+    fun nameWithoutNumber(name: String, cardNumber: String?): String {
+        val nome = name.trim()
+        val numero = cardNumber?.trim().orEmpty()
+        if (numero.isNotEmpty() && nome.endsWith("($numero)")) {
+            return nome.removeSuffix("($numero)").trimEnd().ifEmpty { nome }
+        }
+        return nome.replace(NUMERACAO_NO_FIM, "").ifEmpty { nome }
+    }
+
+    private val NUMERACAO_NO_FIM = Regex("""\s*\(\s*[A-Za-z]{0,3}\d{1,4}\s*/\s*[A-Za-z]{0,3}\d{1,4}\s*\)$""")
+
+    fun displayName(name: String?, cardNumber: String?): String {
+        val nome = name?.trim().orEmpty()
+        val numero = cardNumber?.trim().orEmpty()
+        if (numero.isEmpty()) return nome
+        if (nome.isEmpty()) return "($numero)"
+        if (nome.endsWith("($numero)")) return nome
+        return "$nome ($numero)"
+    }
 }

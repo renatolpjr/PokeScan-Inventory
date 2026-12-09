@@ -25,6 +25,7 @@ import br.com.pokescan.inventory.data.inventory.catalog.PokeWalletCatalogSync
 import br.com.pokescan.inventory.data.inventory.catalog.PokeWalletQuotaException
 import br.com.pokescan.inventory.data.inventory.catalog.PokeWalletSyncResult
 import br.com.pokescan.inventory.data.inventory.naming.LatinNameBackfill
+import br.com.pokescan.inventory.data.inventory.repository.SkuBackfill
 import br.com.pokescan.inventory.domain.inventory.CatalogLanguages
 import br.com.pokescan.inventory.domain.inventory.CatalogSource
 import br.com.pokescan.inventory.domain.inventory.CatalogSources
@@ -218,6 +219,7 @@ class CatalogSyncScheduler @Inject constructor(
     @ApplicationScope private val scope: CoroutineScope,
     @Dispatcher(PokeScanDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
     private val latinNameBackfill: LatinNameBackfill,
+    private val skuBackfill: SkuBackfill,
 ) {
     private val workManager: WorkManager get() = WorkManager.getInstance(context)
 
@@ -233,6 +235,8 @@ class CatalogSyncScheduler @Inject constructor(
             applyAutoSync(settingsDataStore.catalogAutoSync.first())
             // Banco v6: nome latino do catálogo e dos itens salvos antes da atualização.
             latinNameBackfill.runSafely()
+            // SKU de acordo com os dados da carta (revisadas antes da regra ficavam com o provisório).
+            skuBackfill.runSafely()
         }
     }
 

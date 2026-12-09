@@ -1,6 +1,7 @@
 package br.com.pokescan.inventory.data.inventory.repository
 
 import kotlinx.coroutines.CoroutineDispatcher
+import br.com.pokescan.inventory.domain.inventory.naming.ItemNames
 import br.com.pokescan.inventory.core.common.PokeScanDispatchers
 import br.com.pokescan.inventory.core.common.Dispatcher
 import android.content.Context
@@ -114,26 +115,30 @@ class DefaultSettingsRepository @Inject constructor(
         MarketPriceField.MAX -> max
     }
 
-    private fun br.com.pokescan.inventory.core.model.ScannedCardItem.toCsvInput(
-        price: Double?,
-        identity: CardIdentity?,
-    ): CsvCardRowInput {
-        return CsvCardRowInput(
-            sku = sku,
-            tcgdexId = tcgdexId,
-            stock = stock,
-            language = language,
-            condition = condition.name,
-            cardVersion = cardVersion.name,
-            name = name,
-            expansion = identity?.setName ?: expansion,
-            cardNumber = identity?.fullNumber ?: cardNumber,
-            edition = identity?.setCode,
-            rarity = rarity,
-            price = price,
-            comparePrice = null,
-            costPrice = costPrice,
-            originalName = originalName,
-        )
-    }
 }
+
+/** Linha do CSV de um item (fora da classe para o teste). */
+internal fun br.com.pokescan.inventory.core.model.ScannedCardItem.toCsvInput(
+    price: Double?,
+    identity: CardIdentity?,
+): CsvCardRowInput {
+    return CsvCardRowInput(
+        sku = sku,
+        tcgdexId = tcgdexId,
+        stock = stock,
+        language = language,
+        condition = condition.name,
+        cardVersion = cardVersion.name,
+        // Coluna name: "Excadrill (079/071)" (nome + numeração completa).
+        name = ItemNames.displayName(name, identity?.fullNumber ?: cardNumber),
+        expansion = identity?.setName ?: expansion,
+        cardNumber = identity?.fullNumber ?: cardNumber,
+        edition = identity?.setCode,
+        rarity = rarity,
+        price = price,
+        comparePrice = null,
+        costPrice = costPrice,
+        originalName = originalName,
+    )
+}
+

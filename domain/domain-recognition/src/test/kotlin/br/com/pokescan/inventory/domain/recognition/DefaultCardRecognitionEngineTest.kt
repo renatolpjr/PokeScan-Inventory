@@ -212,6 +212,112 @@ class DefaultCardRecognitionEngineTest {
     }
 
     @Test
+    fun `total lido com o 1 trocado por 0 nao descarta a colecao de 71 cartas`() = runTest {
+        // Caso real: rodapé "012/071" lido "012/070". A coleção de 71 cartas continua candidata,
+        // mas o total só parecido não confirma a carta: vai para revisão.
+        val engine = buildEngine(
+            ocrFields = OcrFields(cardNumber = "012", cardTotal = "070", charCount = 40),
+            catalogCandidates = listOf(
+                CatalogCardCandidate("sv2p-012", "Lechonk", "012", "sv2p", null, null, printedTotal = 71),
+            ),
+            visualScores = mapOf("sv2p-012" to 0.99f),
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "c71"))
+
+        assertThat(result.bestTcgdexId).isEqualTo("sv2p-012")
+        assertThat(result.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
+        assertThat(result.confidenceScore).isAtMost(60)
+    }
+
+    @Test
+    fun `com fotos iguais a colecao do total exato fica na frente da vizinha`() = runTest {
+        val engine = buildEngine(
+            ocrFields = OcrFields(cardNumber = "012", cardTotal = "070", charCount = 40),
+            catalogCandidates = listOf(
+                CatalogCardCandidate("sv2p-012", "Lechonk", "012", "sv2p", null, null, printedTotal = 71),
+                CatalogCardCandidate("dm-012", "Charmander", "012", "dm", null, null, printedTotal = 70),
+            ),
+            visualScores = mapOf("sv2p-012" to 0.9f, "dm-012" to 0.9f),
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "c70"))
+
+        assertThat(result.topCandidates.map { it.tcgdexId }).containsExactly("dm-012", "sv2p-012").inOrder()
+    }
+
+    @Test
+    fun `foto da colecao de 71 ganha da de 70 mesmo com o total lido 070`() = runTest {
+        val engine = buildEngine(
+            ocrFields = OcrFields(cardNumber = "012", cardTotal = "070", charCount = 40),
+            catalogCandidates = listOf(
+                CatalogCardCandidate("dm-012", "Charmander", "012", "dm", null, null, printedTotal = 70),
+                CatalogCardCandidate("sv2p-012", "Lechonk", "012", "sv2p", null, null, printedTotal = 71),
+            ),
+            visualScores = mapOf("sv2p-012" to 0.95f, "dm-012" to 0.6f),
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "c7071"))
+
+        assertThat(result.bestTcgdexId).isEqualTo("sv2p-012")
+    }
+
+    @Test
+    fun `117 barra 106 lido 017 barra 106 a foto escolhe a secreta e vai para revisao`() = runTest {
+        // Caso real: PCG4 117/106 (SKU PCG4-017...) lido como 017/106.
+        val engine = buildEngine(
+            ocrFields = OcrFields(cardNumber = "017", cardTotal = "106", charCount = 40),
+            catalogCandidates = listOf(
+                CatalogCardCandidate("PCG4-17", "Pidgeot", "17", "PCG4", null, null, printedTotal = 106),
+                CatalogCardCandidate("PCG4-117", "Charizard", "117", "PCG4", null, null, printedTotal = 106),
+            ),
+            visualScores = mapOf("PCG4-17" to 0.55f, "PCG4-117" to 0.95f),
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "c117"))
+
+        assertThat(result.bestTcgdexId).isEqualTo("PCG4-117")
+        assertThat(result.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
+    }
+
+    @Test
+    fun `sigla e numero batendo nao aprovam se a carta de numero vizinho parece muito mais com a foto`() = runTest {
+        val engine = buildEngine(
+            ocrFields = OcrFields(setCode = "SVI", cardNumber = "017", cardTotal = "198", footerMatched = true),
+            catalogCandidates = listOf(
+                CatalogCardCandidate("sv01-017", "Pidgeot", "017", "sv01", null, null, printedTotal = 198),
+                CatalogCardCandidate("sv01-117", "Charizard", "117", "sv01", null, null, printedTotal = 198),
+            ),
+            visualScores = mapOf("sv01-017" to 0.4f, "sv01-117" to 0.95f),
+            printedCodeMap = mapOf("SVI" to "sv01"),
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "c017"))
+
+        assertThat(result.topCandidates.map { it.tcgdexId }).contains("sv01-117")
+        assertThat(result.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
+    }
+
+    @Test
+    fun `nome japones lido escolhe a carta mesmo com o numero errado e vai para revisao`() = runTest {
+        // Caso real: ナマケロ SV8 117/106 lido "D17/106"; antes o nome japonês virava texto vazio.
+        val engine = buildEngine(
+            ocrFields = OcrFields(cardNumber = "17", cardTotal = "106", cardName = "ナマケロ", charCount = 40),
+            catalogCandidates = listOf(
+                CatalogCardCandidate("PCG4-017", "猟犬", "017", "PCG4", null, null, printedTotal = 106),
+                CatalogCardCandidate("SV8-017", "ホゲータ", "017", "SV8", null, null, printedTotal = 106),
+                CatalogCardCandidate("SV8-117", "ナマケロ", "117", "SV8", null, null, printedTotal = 106),
+            ),
+            visualScores = mapOf("PCG4-017" to 0.6f, "SV8-017" to 0.6f, "SV8-117" to 0.6f),
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "ja117"))
+
+        assertThat(result.bestTcgdexId).isEqualTo("SV8-117")
+        assertThat(result.reviewStatus).isEqualTo(ReviewStatus.NEEDS_REVIEW)
+    }
+
+    @Test
     fun `sigla confirmando a colecao tolera total lido errado`() = runTest {
         val engine = buildEngine(
             ocrFields = OcrFields(setCode = "CRI", cardNumber = "041", cardTotal = "088", footerMatched = true),

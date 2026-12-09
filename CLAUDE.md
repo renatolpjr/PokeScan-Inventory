@@ -62,6 +62,16 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
 - Edge-to-edge: o `Scaffold` raiz só aplica a barra inferior; cada destino (exceto Captura) passa por
   `StatusBarSafe`. A Captura desenha a câmera sob a barra de status, força tema escuro e ícones claros.
   `adjustResize` + `imePadding()` nas telas com campos (detalhe, Ajustes).
+- Foto da carta ampliada: `ZoomablePhotoViewer` + `ZoomablePhotoState` (core-designsystem; pinça
+  1–6×, duplo toque 2,5×, arraste limitado às bordas, giro de 90° que zera o zoom). No inventário,
+  `FotoComAmpliar` (lupa no canto) abre o visualizador no detalhe e na carta da frente da revisão
+  rápida. Zoom é só visual; o **giro é gravado no arquivo** ao fechar (ou "Salvar giro", ✓) quando a
+  foto é local (`onSalvarGiro`; imagem da TCGdex só gira na tela): `RotateItemPhotoUseCase` →
+  `ExifCardPhotoRotator` (data-inventory) soma o giro à orientação **EXIF** (sem recomprimir; HEIC
+  recodifica JPEG 95). Sem escrita no original grava cópia em `files/fotos` e troca `localPhotoUri`.
+  A pasta da Captura passou a guardar permissão de leitura **e escrita** (pastas escolhidas antes
+  só leem: escolher de novo). Coil: `FotoRevisoes` + `rememberFotoModel` mudam a chave do cache da
+  URI girada (lista, revisão, detalhe). Snackbar `InventoryEvent.FotoGirada` oferece "Reprocessar".
 - Animações discretas: `animateItem()` nas listas, `animateColorAsState`/`animateFloatAsState` em
   seleção e progresso, fade de 180 ms entre telas. Nada de animação contínua.
 
@@ -84,6 +94,19 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
 5. **Candidatas** (`RoomCandidateCatalog`): sigla+número → coleção inteira → nome+número →
    número+total impresso → nome. Sigla vira coleção pelo mapa fixo ou por
    `catalog_sets.printedCode` (sincronizado).
+   **Dígito trocado no total** (`OcrDigitConfusion`): o OCR lê o "1" fino como "0" (`012/071` →
+   `012/070`). O parser troca `I`/`l`/`O` por dígitos na numeração; a busca por número+total
+   também traz coleções com o total "vizinho" (70 → 71, 78...) e o motor não descarta a candidata
+   por um dígito parecido (só não confirma: vai para revisão; total exato desempata na frente).
+   O mesmo vale para o **número** (`117/106` lido `D17/106`): número "vizinho" entra junto com o
+   nome lido ou no total exato, conta como o número menos um desconto e sempre vai para revisão.
+   **Rodapé japonês**: `[REG] SIGLA NNN/TTT` (`H SV8 117/106`, às vezes `HSV8`), sigla = id da
+   coleção na TCGdex `ja`. Nomes são comparados em qualquer escrita (`CardNameMatch`; antes o nome
+   japonês virava texto vazio e não ajudava a escolher; ゛/゜ são ignorados: パ lido × バ impresso).
+   Rodapé japonês torto que o parser conserta (`fixNumberDigits`): `JM5o92/08)` → `M5 092/081`,
+   `DIL07B/063` → `078/063` (o nome desempata o dígito), total cortado `75/06` → sem total, barra
+   perdida `HSV8 101106`. Em carta japonesa o regex ocidental só vale com idioma (EN/PT…). Sigla
+   japonesa casada só por semelhança (`SV20` → SV2D) acha candidatas mas não confirma.
 6. **Score**: texto 60% + similaridade visual 40% (MobileNetV3 do MediaPipe, cache em
    `vision_embeddings`). Sigla+número+total batendo = texto 100%. ≥85 = aprovada automaticamente.
 7. Diagnóstico por foto no Logcat, tag `PokeScanRecognition`.
@@ -118,6 +141,9 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
   `myp_set_formats`; semente validada (183 coleções) em
   `data-inventory/src/main/assets/mypcards_sets.json`, gerada por `tools/mypcards/build_seed.py`.
   Detalhes e resultados: `docs/fases/fase6_precos.md`.
+- O card de preço do detalhe (`CardPriceViewModel`) observa o item: corrigir a carta ou a numeração
+  troca a chave do preço e chama `refreshAfterCorrection` (apaga o produto/link do MYP guardado e
+  busca de novo), para o link não ficar com a carta anterior.
 - Preço salvo em `market_prices` (tcgdexId + idioma): mínimo/médio do MYP (PT+EN); máximo =
   maior "menor preço" entre as impressões, nunca abaixo do médio (a API não dá o máximo real).
   Japonês/chinês usam só as ofertas daquele idioma. CSV: coluna `price` usa o preço manual ou,
@@ -154,6 +180,9 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
   sigla impressa (`30THC`, `CSV9.5C`). A PokéWallet não dá o total impresso: ele é aprendido do
   rodapé lido (`learnPrintedTotal`, só se vazio) e a raridade vem do código do rodapé (`SAR`, `AR`…).
   Números `pw` são gravados sem zeros e exibidos com zeros pela largura do total (`036/103`).
+- Total aprendido errado (leitura `070` de uma coleção de 71): corrigir a numeração de **um** item
+  no detalhe troca o total da coleção (`learnPrintedTotal(replace = true)`) e o dos itens já gravados.
+  Na busca manual da PokéWallet o total digitado vale mais que o aprendido.
 - MYP para `pw`: sigla sem ponto (`CSV9.5C` → `pokemon_csv95c_246/208`), tentada antes da busca por nome.
 
 ## Reconhecimento e edição manual
@@ -161,12 +190,44 @@ python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
   roda o fallback (Gemini) se configurado.
 - No detalhe/revisão: Nome → Coleção (autocomplete a partir de 3 letras) → Número completo; digitar
   o número preenche os outros campos pelo catálogo (`ManualCardLookup`), mantendo os zeros digitados.
-  Botão de reprocessar a foto no detalhe e na revisão rápida.
+  Só preenche sozinho com número completo (`numeroDigitado`: total com tantos dígitos quanto o número,
+  ou coleção escolhida) e uma única carta; total pela metade (`079/07`) não busca; sem total espera
+  1,5 s e só mostra as opções. A coleção em texto (a gravada pelo reconhecimento) não esconde cartas
+  de mesmo número+total de outras coleções (Rabsca SV2P × Excadrill SV5M 079/071).
+  "Marcar revisado" salva o que estiver pendente e volta (`InventoryEvent.CartaRevisada`); se o
+  SKU somar com outro item, marca o item que ficou. O selo da lista (`IndicadorConfianca`) mostra
+  "Revisada ✓" para `CONFIRMED` (antes mostrava só a confiança: "Revisar" mesmo após revisar).
+  **Regra única** `ReviewRules` (domain-inventory): selo "Revisar" só com `NEEDS_REVIEW` (= aba Revisar);
+  aprovada automaticamente mostra Alta (≥85) ou **Média** (abaixo, mas acima do limite de Ajustes);
+  não identificada "Baixa". Antes o selo vinha só da confiança e 60–84% aprovadas apareciam "Revisar"
+  em Prontas. Abas na ordem Todas (padrão ao abrir), Revisar, Prontas, Não identificadas.
+  Sigla japonesa com dígito lido como letra (`svSM` → SV5M) é consertada, mas não confirma.
+  **SKU** = `ID TCGdex-IDIOMA-VERSÃO-CONDIÇÃO` (`BuildSkuUseCase`, ex. `ME04-041-PT-NRM-NM`), sempre dos
+  dados da carta (`recomputeSku`) para aprovadas/revisadas; pendentes e não identificadas têm SKU
+  provisório por foto (`…-P<8>-…`). `MarkItemReviewedUseCase` troca o provisório pelo definitivo e soma
+  com a cópia igual do lote (`updateItemMergingDuplicates`; retorna o id que ficou, mensagem
+  `MENSAGEM_REVISADA_SOMADA`). `SkuBackfill`/`NormalizeSkusUseCase` corrige os gravados na abertura
+  (log Sistema). SKU editado à mão nunca muda.
+  Botão de reprocessar a foto no detalhe e na revisão rápida. No detalhe o reprocessamento **não fecha
+  a edição**: `InventoryEvent.CartaReprocessada(novoItemId)` troca a tela pelo item novo
+  (`DetalheRoute(itemId, aviso)` com `popUpTo<DetalheRoute>`; o `aviso` vira snackbar uma vez). Só volta
+  para a lista (`CartaRemovida`) se o resultado ainda não saiu ou somou com outro item.
+- Opções de carta: `CarrosselCartas` (LazyRow com snap; com mais de 3 mostra "N opções · deslize").
+  Revisão rápida: até `MAX_CANDIDATAS` = 12 (o motor grava até `MAX_REVIEW_CANDIDATES` = 12; lotes
+  antigos têm só 3 gravadas, então a revisão soma as cartas do catálogo com o mesmo número completo).
+  Detalhe: `EscolhaDeCartaCard` inline logo acima de "Dados da carta" (a lista rola até ela), no lugar
+  do antigo diálogo.
 
 ## CSV
 - Padrão **COMPLETO** (chave nova `csvModeV2`; a antiga gravava ENXUTO, que deixa nome/coleção
   vazios). Opções em Ajustes: modo, codificação (UTF-8 com BOM / sem BOM / Windows-1252) e
   separador (vírgula / ponto e vírgula).
+- `name` = **nome + numeração** (`Excadrill (079/071)`, `ItemNames.displayName`; também no título da
+  lista, da revisão rápida e do detalhe). O banco (`scanned_card_items.name`) e o campo Nome guardam
+  só o nome: o reconhecimento e a busca do MYP comparam nomes. No detalhe o campo Nome mostra a
+  numeração como sufixo fixo (`sufixoNumeracao`, `suffix` do OutlinedTextField): acompanha o Número e o
+  preenchimento automático, mas não é editável; ao salvar, `ItemNames.nameWithoutNumber` tira uma
+  numeração digitada no nome (nunca grava "Nome (079/071)" nem repete).
 - `expansion` = nome da coleção, `edition` = sigla impressa, `cardNumber` = numeração completa
   (`041/086`), via `InventoryRepository.cardIdentity` (catálogo local + `printed_code_map`).
 
@@ -223,6 +284,13 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
 - Reprocessar: a foto pode ganhar URI nova; `itemReprocessado` cai para o primeiro item novo do mesmo lote.
 - Atenção: entradas do MediaStore deixam de ser "do app" após desinstalar (backup restaurado não lê as
   fotos sem permissão de leitura de mídia).
+- **Coleção também em letras** (`SetNames`, domain-inventory/naming): nome oficial em inglês pelo id da
+  coleção na TCGdex `ja` (`SV5M` → Cyber Judge; as coleções `zh-tw` da TCGdex usam os mesmos ids), senão
+  pelo nome japonês, senão romanização. Aplicada pelo `RoomInventoryRepository` a cada gravação
+  (`expansion`; o reprocessamento gravava o nome do catálogo japonês), em `cardIdentity` (CSV/detalhe),
+  nas opções da revisão e no `RoomManualCardLookup` (opções e autocomplete: "Cyber" acha a SV5M). O
+  `LatinNameBackfill` troca a coleção dos itens antigos (`updateExpansion`, sem migração). O impresso
+  fica só no catálogo (`catalog_sets.name`). Coleção fora do mapa: acrescentar em `SetNames.ENGLISH`.
 
 ## Pendências conhecidas
 - Rodapé em alta resolução: medir com fotos reais do aparelho (`tools/recognition-eval/footer_eval.py

@@ -5,10 +5,20 @@ import br.com.pokescan.inventory.domain.inventory.CardMatch
 import br.com.pokescan.inventory.domain.inventory.SetSuggestion
 import br.com.pokescan.inventory.core.model.ReviewStatus
 
+/**
+ * Selo da carta na lista. "Revisar" só para carta da aba Revisar ([ReviewRules.precisaRevisar]); as
+ * aprovadas automaticamente mostram a confiança (Alta/Média), as não identificadas "Baixa".
+ */
 enum class IndicadorConfianca {
     ALTA,
+
+    /** Aprovada automaticamente com confiança abaixo de 85% (acima do limite de Ajustes): pronta. */
+    MEDIA,
     REVISAR,
     BAIXA,
+
+    /** Conferida pelo usuário ("Marcar revisado"/confirmada): vale mais que a confiança da leitura. */
+    REVISADA,
 }
 
 data class InventoryCardListItem(
@@ -34,12 +44,12 @@ data class InventoryBatchSection(
     val itens: List<InventoryCardListItem>,
 )
 
-/** Abas do inventário por situação do reconhecimento. */
+/** Abas do inventário por situação do reconhecimento, na ordem mostrada (Todas abre por padrão). */
 enum class InventoryTab(val label: String) {
-    PRONTAS("Prontas"),
-    REVISAR("Revisar"),
-    NAO_IDENTIFICADAS("Não identificadas"),
     TODAS("Todas"),
+    REVISAR("Revisar"),
+    PRONTAS("Prontas"),
+    NAO_IDENTIFICADAS("Não identificadas"),
 }
 
 enum class InventoryGrouping(val label: String) {
@@ -50,7 +60,7 @@ enum class InventoryGrouping(val label: String) {
 }
 
 data class InventoryFilters(
-    val tab: InventoryTab = InventoryTab.PRONTAS,
+    val tab: InventoryTab = InventoryTab.TODAS,
     val busca: String = "",
     val idioma: String? = null,
     val colecao: String? = null,

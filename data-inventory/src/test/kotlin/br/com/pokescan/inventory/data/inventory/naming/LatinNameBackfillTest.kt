@@ -95,6 +95,35 @@ class LatinNameBackfillTest {
         assertThat(repo.getItemById(id)!!.name).isEqualTo("Charizard ex (151)")
     }
 
+    @Test
+    fun `colecao em ideogramas vira o nome em letras ao gravar, no csv e nos itens antigos`() = runBlocking {
+        seedCatalog()
+        db.batchDao().upsert(InventoryBatchEntity(id = "b1", name = "Lote", sourceType = "CAMERA", createdAt = 1, updatedAt = 1))
+        val repo = RoomInventoryRepository(
+            db, db.batchDao(), db.scannedCardItemDao(), db.recognitionCandidateDao(), db.catalogDao(), resolver,
+        )
+        // Reprocessamento: o reconhecimento grava a coleção do catálogo japonês.
+        val id = repo.upsertScannedCardAndRefreshBatch(
+            ScannedCardItem(
+                id = "n1", batchId = "b1", tcgdexId = "SV2a-006", sku = "SV2A-006-JA", name = "リザードンex",
+                expansion = "ポケモンカード151", language = "Japonês", languageCode = "ja", createdAt = 1, updatedAt = 1,
+            ),
+        )
+        assertThat(repo.getItemById(id)!!.expansion).isEqualTo("Pokémon Card 151")
+        // Coleção digitada em letras fica como está.
+        repo.updateItem(repo.getItemById(id)!!.copy(expansion = "151"))
+        assertThat(repo.getItemById(id)!!.expansion).isEqualTo("151")
+        // CSV/detalhe (identidade da carta) e opções da revisão.
+        assertThat(repo.cardIdentity("SV2a-006", "ja")!!.setName).isEqualTo("Pokémon Card 151")
+        assertThat(repo.findCatalogCard("SV2a-006", "ja")!!.colecao).isEqualTo("Pokémon Card 151")
+
+        // Item antigo gravado com ideogramas: o backfill da abertura troca pelo nome em letras.
+        item("i-old", "SV2a-196", "Erika's Invitation", "ja", expansion = "ポケモンカード151")
+        backfill().run()
+        assertThat(db.scannedCardItemDao().listAll().single { it.id == "i-old" }.expansion).isEqualTo("Pokémon Card 151")
+        assertThat(backfill().run().items).isEqualTo(0)
+    }
+
     private suspend fun seedCatalog() {
         val catalog = db.catalogDao()
         catalog.upsertSets(listOf(CatalogSetEntity(id = "SV2a", lang = "ja", name = "ポケモンカード151", syncedAt = 1)))
@@ -106,10 +135,10 @@ class LatinNameBackfillTest {
         )
     }
 
-    private suspend fun item(id: String, tcgdexId: String, name: String, lang: String, original: String? = null) {
+    private suspend fun item(id: String, tcgdexId: String, name: String, lang: String, original: String? = null, expansion: String? = null) {
         db.scannedCardItemDao().upsertSummingStock(
             id = id, batchId = "b1", tcgdexId = tcgdexId, sku = "SKU-$id", skuManuallyEdited = 0, name = name,
-            expansion = null, cardNumber = null, rarity = null, tcgdexImageUrl = null, language = "x",
+            expansion = expansion, cardNumber = null, rarity = null, tcgdexImageUrl = null, language = "x",
             languageCode = lang, condition = "NM", cardVersion = "NORMAL", stock = 1, price = null,
             costPrice = null, localPhotoUri = null, confidenceScore = 90, reviewStatus = "CONFIRMED",
             createdAt = 1, updatedAt = 1, originalName = original,

@@ -6,6 +6,8 @@ import br.com.pokescan.inventory.core.database.entity.CatalogSetEntity
 import br.com.pokescan.inventory.data.catalog.PrintedCodeResolver
 import br.com.pokescan.inventory.domain.inventory.CatalogSources
 import br.com.pokescan.inventory.domain.recognition.CandidateCatalog
+import br.com.pokescan.inventory.domain.recognition.CardNameMatch
+import br.com.pokescan.inventory.domain.recognition.OcrDigitConfusion
 import br.com.pokescan.inventory.domain.recognition.SetCodeMatcher
 import br.com.pokescan.inventory.domain.recognition.model.CatalogCardCandidate
 import br.com.pokescan.inventory.domain.recognition.model.OcrFields
@@ -17,7 +19,8 @@ import javax.inject.Inject
  * 1. sigla + número (aceita "041" e "41");
  * 2. sigla sem número: a coleção inteira (o desempate visual escolhe);
  * 3. nome + número (eras sem sigla impressa);
- * 4. número + total impresso (ex.: "65/103" → coleções com 103 cartas impressas);
+ * 4. número + total impresso (ex.: "65/103" → coleções com 103 cartas impressas), aceitando
+ *    um dígito do total trocado pelo OCR ("012/070" → também a coleção de 71);
  * 5. só o número nas coleções da PokéWallet (sem total impresso);
  * 6. só o nome.
  *
@@ -46,7 +49,7 @@ class RoomCandidateCatalog @Inject constructor(
      */
     override suspend fun resolveSetIdFor(fields: OcrFields, language: String): String? {
         val exact = resolveSetId(fields.setCode)
-        if (!isChinese(language)) return exact ?: resolveBySetIdOrSimilarCode(fields, language)
+        if (!isChinese(language)) return exact ?: resolveBySetIdOrSimilarCode(fields, language) ?: (if (language == JAPANESE) japaneseSetByLooseCode(fields) else null)
         // Chinês: a sigla exata só vale se a coleção existe no catálogo chinês. Caso real: "30th C"
         // lido "30C" casava com "30C" (Celebração de 30 Anos em pt/en) e a carta chinesa ficava
         // sem candidatas.
@@ -76,6 +79,18 @@ class RoomCandidateCatalog @Inject constructor(
         return SetCodeMatcher.best(code, pool.map { set -> set.id to (set.printedCode?.takeIf(String::isNotBlank) ?: set.id) })
     }
 
+    /**
+     * Sigla japonesa torta ("SV20" de "SV2D"): a coleção de sigla mais parecida ([SetCodeMatcher])
+     * entre as que têm o número lido (ou um "vizinho" dele).
+     */
+    private suspend fun japaneseSetByLooseCode(fields: OcrFields): String? {
+        val code = fields.setCode?.takeIf { it.isNotBlank() } ?: return null
+        val number = fields.cardNumber?.let(::normalizeNumber)?.takeIf { it.isNotBlank() } ?: return null
+        val localIds = (localIdVariants(number) + OcrDigitConfusion.numberNeighbours(number).flatMap(::localIdVariants)).distinct()
+        val setIds = catalogDao.findCardsByLocalIds(JAPANESE, localIds).map { it.setId }.distinct()
+        return SetCodeMatcher.best(code, setIds.map { it to it })
+    }
+
     override suspend fun hasCatalog(language: String): Boolean = catalogDao.countCardsByLang(language) > 0
 
     override suspend fun findCandidates(fields: OcrFields, language: String): List<CatalogCardCandidate> {
@@ -97,26 +112,55 @@ class RoomCandidateCatalog @Inject constructor(
 
         val number = fields.cardNumber?.let(::normalizeNumber)?.takeIf { it.isNotBlank() }
         val numberVariants = number?.let(::localIdVariants).orEmpty()
+        // Números com um dígito trocado pelo OCR ("17" de "117/106"): só junto com o nome lido.
+        val similarNumberVariants = number?.let(OcrDigitConfusion::numberNeighbours).orEmpty()
+            .flatMap(::localIdVariants).distinct()
+        val name = fields.cardName?.trim()?.takeIf { it.length >= 3 }
 
         if (setId != null) {
             val setCards = catalogDao.findCardsBySet(setId, language).scoped()
             if (number != null) {
                 val exact = setCards.filter { normalizeNumber(it.localId) in numberVariants }
+                // A carta do número lido tem outro nome, e há na coleção uma com o nome lido e o
+                // número a um dígito de distância (ホゲータ 017 × ナマケロ 117): as duas vão para o motor.
+                if (name != null && exact.none { nameMatches(it, name) }) {
+                    val byName = setCards.filter { nameMatches(it, name) && normalizeNumber(it.localId) in similarNumberVariants }
+                    if (byName.isNotEmpty()) return (byName + exact).take(MAX_CANDIDATES)
+                }
                 if (exact.isNotEmpty()) return exact.take(1)
             } else if (setCards.isNotEmpty()) {
                 return setCards.take(MAX_SET_CANDIDATES)
             }
         }
 
-        val name = fields.cardName?.trim()?.takeIf { it.length >= 3 }
         if (name != null && numberVariants.isNotEmpty()) {
-            val byNameAndNumber = catalogDao.findCardsByNameAndLocalIds(language, name, numberVariants).scoped()
+            // Nome comparado aqui e não no SQL: o OCR troca ゛/゜ (パ × バ) e põe sujeira em volta
+            // ("のヨクパリス" × "ペパーのヨクバリス"). Número exato primeiro, depois o "vizinho".
+            val byNumber = catalogDao.findCardsByLocalIds(language, (numberVariants + similarNumberVariants).distinct()).scoped()
+                .filter { nameMatches(it, name) }
+            val (exactNumber, similarNumber) = byNumber.partition { normalizeNumber(it.localId) in numberVariants }
+            val byNameAndNumber = exactNumber.ifEmpty { similarNumber }
             if (byNameAndNumber.isNotEmpty()) return byNameAndNumber.take(MAX_CANDIDATES)
         }
 
         val total = readTotal(fields)
         if (total != null && numberVariants.isNotEmpty()) {
-            val byNumberAndTotal = catalogDao.findCardsByLocalIdsAndPrintedTotal(numberVariants, total, language).scoped()
+            // Total lido e os "vizinhos" com um dígito trocado pelo OCR (070 → 071, 078...): a
+            // coleção certa entra mesmo com o "1" lido como "0"; as do total exato vêm primeiro e
+            // o motor desempata (visual + desconto para o total só parecido).
+            val totals = listOf(total) + OcrDigitConfusion.neighbours(total)
+            val byTotal = totals.map { t -> catalogDao.findCardsByLocalIdsAndPrintedTotal(numberVariants, t, language).scoped() }
+            val exactNumbers = byTotal.flatten()
+            // Número com um dígito trocado: "017/106" também traz a 117/106; sem a carta exata no
+            // total lido, também nos totais "vizinhos" ("088/079" → 083/078). Depois das exatas; o
+            // motor desempata pelo nome e pela imagem e não aprova sozinho.
+            val similarTotals = if (byTotal.first().isNotEmpty()) listOf(total) else totals
+            val similarNumbers = if (similarNumberVariants.isEmpty()) {
+                emptyList()
+            } else {
+                similarTotals.flatMap { t -> catalogDao.findCardsByLocalIdsAndPrintedTotal(similarNumberVariants, t, language).scoped() }
+            }
+            val byNumberAndTotal = (exactNumbers + similarNumbers).distinctBy { it.id }
             if (byNumberAndTotal.isNotEmpty()) return byNumberAndTotal.take(MAX_CANDIDATES)
         }
 
@@ -169,6 +213,9 @@ class RoomCandidateCatalog @Inject constructor(
 
     private fun isChinese(language: String): Boolean = language.startsWith("zh")
 
+    private fun nameMatches(card: CatalogCardEntity, read: String): Boolean =
+        CardNameMatch.matches(card.name, read) || CardNameMatch.matches(card.latinName, read)
+
     private fun normalizeNumber(value: String): String =
         value.uppercase().replace(" ", "").replace("-", "")
 
@@ -196,6 +243,7 @@ class RoomCandidateCatalog @Inject constructor(
 
     private companion object {
         const val MAX_CANDIDATES = 12
+        const val JAPANESE = "ja"
 
         /** Coleção conhecida sem número lido: o desempate visual compara com até 40 cartas. */
         const val MAX_SET_CANDIDATES = 40

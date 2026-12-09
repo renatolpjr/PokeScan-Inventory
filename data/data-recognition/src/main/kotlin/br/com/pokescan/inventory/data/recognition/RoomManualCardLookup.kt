@@ -12,6 +12,7 @@ import br.com.pokescan.inventory.domain.inventory.SetSuggestion
 import br.com.pokescan.inventory.domain.inventory.naming.LatinNameData
 import br.com.pokescan.inventory.domain.inventory.naming.LatinNameResolver
 import br.com.pokescan.inventory.domain.inventory.naming.LatinScript
+import br.com.pokescan.inventory.domain.inventory.naming.SetNames
 import br.com.pokescan.inventory.domain.recognition.CandidateCatalog
 import br.com.pokescan.inventory.domain.recognition.model.OcrFields
 import javax.inject.Inject
@@ -33,7 +34,19 @@ class RoomManualCardLookup @Inject constructor(
     override suspend fun searchSets(query: String, language: String, limit: Int): List<SetSuggestion> {
         val text = query.trim()
         if (text.length < MIN_QUERY) return emptyList()
-        return catalogDao.searchSets(language, text, limit).map { it.toSuggestion() }
+        return setsMatching(language, text, limit).map { it.toSuggestion() }
+    }
+
+    /**
+     * Coleções pelo texto: o nome do catálogo (ideogramas em ja/zh) e também o nome em inglês
+     * ("Cyber Judge" acha a SV5M japonesa), que é o que o item e a tela mostram.
+     */
+    private suspend fun setsMatching(language: String, text: String, limit: Int): List<CatalogSetEntity> {
+        val porNome = catalogDao.searchSets(language, text, limit)
+        val porNomeLatino = SetNames.idsMatching(text)
+            .filter { id -> porNome.none { it.id == id } }
+            .mapNotNull { id -> catalogDao.findSetInAllLanguages(id).firstOrNull { it.lang == language } }
+        return (porNome + porNomeLatino).take(limit)
     }
 
     override suspend fun findCards(
@@ -53,10 +66,17 @@ class RoomManualCardLookup @Inject constructor(
 
         val text = setText?.trim().orEmpty()
         if (text.length >= MIN_QUERY_FOR_FILTER) {
-            val bySetText = catalogDao.searchSets(language, text, MAX_SETS_FROM_TEXT)
+            val bySetText = setsMatching(language, text, MAX_SETS_FROM_TEXT)
                 .flatMap { set -> cardsInSet(set.id, language, variants) }
             if (bySetText.isNotEmpty()) {
-                return bySetText.distinctBy { it.id }.take(MAX_MATCHES).map { it.toMatch(language, typedNumber, typedTotal, sets) }
+                // O texto da coleção costuma ser o que o reconhecimento gravou e pode estar errado
+                // (Rabsca SV2P 079/071 no lugar da Excadrill SV5M 079/071): as cartas com o mesmo
+                // número e o mesmo total impresso de outras coleções entram depois, como opção.
+                val mesmoTotal = typedTotal?.trimStart('0')?.toIntOrNull()?.let { total ->
+                    catalogDao.findCardsByLocalIdsAndPrintedTotal(variants, total, language)
+                }.orEmpty()
+                return (bySetText + mesmoTotal).distinctBy { it.id }.take(MAX_MATCHES)
+                    .map { it.toMatch(language, typedNumber, typedTotal, sets) }
             }
         }
 
@@ -98,7 +118,7 @@ class RoomManualCardLookup @Inject constructor(
             },
             originalName = name.takeIf { LatinScript.needsLatin(it) },
             setId = setId,
-            setName = set?.name ?: setName,
+            setName = SetNames.latin(setId, set?.name ?: setName, latinNames),
             setCode = code?.uppercase(),
             fullNumber = fullNumber(localId, set?.printedTotal, typedNumber, typedTotal, CatalogSources.isPokeWallet(setId)),
             rarity = rarity,
@@ -109,7 +129,7 @@ class RoomManualCardLookup @Inject constructor(
     private fun CatalogSetEntity.toSuggestion() = SetSuggestion(
         id = id,
         language = lang,
-        name = name,
+        name = SetNames.latin(id, name, latinNames) ?: name,
         printedCode = printedCode,
         printedTotal = printedTotal,
     )
@@ -138,6 +158,12 @@ class RoomManualCardLookup @Inject constructor(
                 typedNumber.all { it.isDigit() } && typedNumber.trimStart('0') == localId.trimStart('0') &&
                     typedNumber.length >= localId.length -> typedNumber
                 else -> localId
+            }
+            // PokéWallet: o total da coleção foi aprendido de uma leitura do rodapé e pode estar
+            // errado (o OCR leu "071" como "070"); o total digitado pelo usuário vale mais.
+            val typed = typedTotal?.trimStart('0')?.toIntOrNull()?.takeIf { it > 0 }
+            if (pokeWallet && typed != null && numeric) {
+                return CardIdentity.fullNumber(number, typed, padNumberToTotal = true)!!
             }
             if (printedTotal != null && printedTotal > 0 && numeric) {
                 return CardIdentity.fullNumber(number, printedTotal, padNumberToTotal = pokeWallet)!!

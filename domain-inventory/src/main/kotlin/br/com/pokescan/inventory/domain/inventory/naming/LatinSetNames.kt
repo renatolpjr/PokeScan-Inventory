@@ -22,6 +22,12 @@ object LatinSetNames {
         }
     }
 
+    /** Nome em inglês pelo id (qualquer caixa), ou null. Usado por [SetNames] como tabela principal. */
+    fun englishName(setId: String?): String? =
+        setId?.trim()?.takeIf { it.isNotEmpty() }?.let { ENGLISH[it] ?: ENGLISH[it.lowercase()] }
+
+    internal fun allEnglish(): Map<String, String> = ENGLISH
+
     /** Ids da TCGdex (ja/zh-tw) → nome em inglês usado pela comunidade (Bulbapedia). */
     internal val ENGLISH: Map<String, String> = buildMap {
         put("ADV1", "Expansion Pack (ADV)")

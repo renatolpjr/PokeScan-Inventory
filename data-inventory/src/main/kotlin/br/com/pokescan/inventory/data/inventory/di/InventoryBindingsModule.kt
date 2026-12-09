@@ -21,6 +21,8 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import br.com.pokescan.inventory.data.inventory.photo.ExifCardPhotoRotator
+import br.com.pokescan.inventory.domain.inventory.photo.CardPhotoRotator
 import javax.inject.Singleton
 
 @Module
@@ -61,4 +63,7 @@ abstract class InventoryBindingsModule {
 
     @Binds
     abstract fun bindAppLogger(impl: RoomAppLogRepository): AppLogger
+
+    @Binds
+    abstract fun bindCardPhotoRotator(impl: ExifCardPhotoRotator): CardPhotoRotator
 }

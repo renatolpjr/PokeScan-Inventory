@@ -11,3 +11,8 @@ replay_pid*.log
 
 # Backups locais do projeto
 backup-pokescan-*/
+
+# Dados financeiros e ambiente Python local
+carteira_necton.csv
+carteira_necton*.csv
+.claude/.venv/
