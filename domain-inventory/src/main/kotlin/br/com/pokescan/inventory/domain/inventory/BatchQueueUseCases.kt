@@ -7,6 +7,7 @@ import br.com.pokescan.inventory.core.model.ReviewStatus
 import br.com.pokescan.inventory.core.model.SourceType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import br.com.pokescan.inventory.domain.inventory.photos.ImportedPhotoStager
 import java.util.UUID
 import javax.inject.Inject
 
@@ -14,6 +15,7 @@ class EnqueueBatchUseCase @Inject constructor(
     private val repository: BatchQueueRepository,
     private val scheduler: BatchWorkScheduler,
     private val clockProvider: ClockProvider,
+    private val importedPhotoStager: ImportedPhotoStager = ImportedPhotoStager.NONE,
 ) {
     suspend fun execute(
         batchName: String,
@@ -27,7 +29,10 @@ class EnqueueBatchUseCase @Inject constructor(
             createdAt = now,
         )
 
-        val entries = uris.mapIndexed { index, uri ->
+        // Fotos do seletor da galeria perdem a permissão de leitura (revisão e organização rodam
+        // depois): guarda uma cópia do app já agora, enquanto o link ainda abre.
+        val durableUris = if (sourceType == SourceType.GALLERY) importedPhotoStager.stage(batchId, uris) else uris
+        val entries = durableUris.mapIndexed { index, uri ->
             QueueEntryInput(batchId = batchId, uri = uri, orderIndex = index)
         }
         if (entries.isNotEmpty()) {

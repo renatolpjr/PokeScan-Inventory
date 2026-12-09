@@ -115,3 +115,30 @@ private class FakeBatchWorkScheduler : BatchWorkScheduler {
 
     override fun observeBatchWork(batchId: String): Flow<BatchWorkState> = workState
 }
+
+class EnqueueBatchStagingTest {
+    private val stager = br.com.pokescan.inventory.domain.inventory.photos.ImportedPhotoStager { batchId, uris ->
+        uris.map { if (it.endsWith("falha")) it else "file:///scans/$batchId/${it.substringAfterLast('/')}" }
+    }
+
+    @Test
+    fun `galeria entra na fila com a copia duravel e mantem a original se a copia falhar`() = runTest {
+        val repo = FakeBatchQueueRepository()
+        val useCase = EnqueueBatchUseCase(repo, FakeBatchWorkScheduler(), ClockProvider { 1L }, stager)
+
+        useCase.execute("Galeria", SourceType.GALLERY, listOf("content://media/picker/1", "content://media/picker/falha"))
+
+        assertThat(repo.insertedEntries.map { it.uri })
+            .containsExactly("file:///scans/batch-1/1", "content://media/picker/falha").inOrder()
+    }
+
+    @Test
+    fun `pasta e camera nao passam pela copia`() = runTest {
+        val repo = FakeBatchQueueRepository()
+        val useCase = EnqueueBatchUseCase(repo, FakeBatchWorkScheduler(), ClockProvider { 1L }, stager)
+
+        useCase.execute("Pasta", SourceType.FOLDER, listOf("content://tree/a"))
+
+        assertThat(repo.insertedEntries.map { it.uri }).containsExactly("content://tree/a")
+    }
+}

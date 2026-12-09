@@ -1,6 +1,8 @@
 package br.com.pokescan.inventory.data.inventory.di
 
+import br.com.pokescan.inventory.data.inventory.photos.AppStorageImportedPhotoStager
 import br.com.pokescan.inventory.data.inventory.photos.DataStorePhotoOrganizationPreference
+import br.com.pokescan.inventory.domain.inventory.photos.ImportedPhotoStager
 import br.com.pokescan.inventory.data.inventory.photos.MediaStoreBatchPhotoStore
 import br.com.pokescan.inventory.domain.inventory.photos.BatchPhotoStore
 import br.com.pokescan.inventory.domain.inventory.photos.DefaultItemPhotoOrganizer
@@ -26,4 +28,7 @@ abstract class PhotoOrganizationModule {
 
     @Binds
     abstract fun bindPhotoOrganizationPreference(impl: DataStorePhotoOrganizationPreference): PhotoOrganizationPreference
+
+    @Binds
+    abstract fun bindImportedPhotoStager(impl: AppStorageImportedPhotoStager): ImportedPhotoStager
 }
