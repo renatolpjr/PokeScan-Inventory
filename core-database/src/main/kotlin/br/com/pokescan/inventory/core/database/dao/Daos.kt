@@ -31,6 +31,12 @@ data class BatchWithCount(
     val itemCount: Int,
 )
 
+/** Id e numeração de um item (correção do total impresso da coleção). */
+data class ItemCardNumber(
+    val id: String,
+    val cardNumber: String,
+)
+
 data class QueueStatsRow(
     val total: Int,
     val pending: Int,
@@ -121,6 +127,18 @@ interface ScannedCardItemDao {
     /** Numeração completa ("246/208") já gravada em algum item desta carta. */
     @Query("SELECT cardNumber FROM scanned_card_items WHERE tcgdexId = :tcgdexId AND cardNumber LIKE '%/%' ORDER BY updatedAt DESC LIMIT 1")
     suspend fun findFullCardNumber(tcgdexId: String): String?
+
+    /** Itens com numeração completa de qualquer carta da coleção (para corrigir o total). */
+    @Query(
+        """
+        SELECT id, cardNumber FROM scanned_card_items
+        WHERE tcgdexId IN (SELECT id FROM catalog_cards WHERE setId = :setId) AND cardNumber LIKE '%/%'
+        """,
+    )
+    suspend fun findFullNumbersInSet(setId: String): List<ItemCardNumber>
+
+    @Query("UPDATE scanned_card_items SET cardNumber = :cardNumber, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateCardNumber(id: String, cardNumber: String, updatedAt: Long)
 
     @Query("SELECT * FROM scanned_card_items ORDER BY createdAt DESC")
     fun observeAllItems(): Flow<List<ScannedCardItemEntity>>
@@ -232,6 +250,10 @@ interface ScannedCardItemDao {
     /** Backfill do nome latino (v6): só os dois campos de nome. */
     @Query("UPDATE scanned_card_items SET name = :name, originalName = :originalName WHERE id = :id")
     suspend fun updateNames(id: String, name: String, originalName: String?)
+
+    /** Backfill da coleção em letras latinas (sem migração: mesma coluna). */
+    @Query("UPDATE scanned_card_items SET expansion = :expansion WHERE id = :id")
+    suspend fun updateExpansion(id: String, expansion: String?)
 }
 
 @Dao
@@ -298,6 +320,13 @@ interface CatalogDao {
     )
     suspend fun findCardsByNameAndLocalIds(lang: String, name: String, localIds: List<String>): List<CatalogCardEntity>
 
+    /**
+     * Cartas de um idioma com um destes números (todas as coleções). O nome é comparado no código
+     * (`CardNameMatch`): o LIKE do SQLite não entende ゛/゜ trocados pelo OCR (パ × バ).
+     */
+    @Query("SELECT * FROM catalog_cards WHERE lang = :lang AND localId IN (:localIds)")
+    suspend fun findCardsByLocalIds(lang: String, localIds: List<String>): List<CatalogCardEntity>
+
     /** "065/103" sem sigla: cartas com esse número em coleções de 103 cartas impressas. */
     @Query(
         """
@@ -326,6 +355,10 @@ interface CatalogDao {
     /** Total impresso aprendido pelo rodapé (coleções da PokéWallet vêm sem ele). Só grava se vazio. */
     @Query("UPDATE catalog_sets SET printedTotal = :printedTotal WHERE id = :setId AND lang = :lang AND printedTotal IS NULL")
     suspend fun fillPrintedTotal(setId: String, lang: String, printedTotal: Int): Int
+
+    /** Correção manual do total aprendido (o usuário digitou a numeração certa no detalhe). */
+    @Query("UPDATE catalog_sets SET printedTotal = :printedTotal WHERE id = :setId AND lang = :lang")
+    suspend fun replacePrintedTotal(setId: String, lang: String, printedTotal: Int): Int
 
     /** Raridade lida no rodapé; só grava se a carta ainda não tem. */
     @Query("UPDATE catalog_cards SET rarity = :rarity WHERE id = :cardId AND lang = :lang AND (rarity IS NULL OR rarity = '')")
@@ -526,6 +559,10 @@ interface MarketPriceDao {
 
     @Query("SELECT mypProductId FROM market_prices WHERE tcgdexId = :tcgdexId AND mypProductId IS NOT NULL LIMIT 1")
     suspend fun getKnownProductId(tcgdexId: String): Long?
+
+    /** Esquece o produto/link do MYP da carta (a numeração mudou: o código precisa ser refeito). */
+    @Query("DELETE FROM market_prices WHERE tcgdexId = :tcgdexId")
+    suspend fun deletePrices(tcgdexId: String): Int
 
     @Upsert
     suspend fun upsertPrice(entity: MarketPriceEntity)

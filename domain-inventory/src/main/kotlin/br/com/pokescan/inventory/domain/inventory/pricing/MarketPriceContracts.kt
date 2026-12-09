@@ -58,6 +58,13 @@ interface MarketPriceRepository {
      * item com o campo escolhido. Devolve o preço aplicado (null se não houver).
      */
     suspend fun refreshForItem(itemId: String): Double? = null
+
+    /**
+     * A identificação do item mudou (outra carta, ou a numeração corrigida): esquece o produto e o
+     * link do MYP guardados para [tcgdexId] e busca de novo com os dados atuais.
+     */
+    suspend fun refreshAfterCorrection(tcgdexId: String, languageCode: String): MarketPrice? =
+        refresh(tcgdexId, languageCode)
 }
 
 interface PriceUpdateScheduler {

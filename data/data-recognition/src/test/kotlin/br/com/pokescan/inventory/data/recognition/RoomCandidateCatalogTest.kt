@@ -93,6 +93,128 @@ class RoomCandidateCatalogTest {
         assertThat(mapped.findCandidates(fields, zh).map { it.tcgdexId }).contains("pw-pikachu")
     }
 
+    @Test
+    fun `total 070 lido tambem traz a colecao de 71 cartas e a do total exato vem primeiro`() = runTest {
+        // Caso real: "012/071" com o 1 lido como 0. Antes só a coleção de 70 cartas era candidata.
+        val extraSets = sets + listOf(set("sv2p", null, total = 101, printedTotal = 71), set("dm", null, total = 70, printedTotal = 70))
+        val extraCards = cards + listOf(card("sv2p-012", "012", "Lechonk", "sv2p"), card("dm-012", "012", "Charmander", "dm"))
+        val withNeighbours = RoomCandidateCatalog(fakeDao(extraCards, extraSets), PrintedCodeResolver(emptyMap()))
+
+        val fields = OcrFields(cardNumber = "012", cardTotal = "070")
+        assertThat(withNeighbours.findCandidates(fields, zh).map { it.tcgdexId }).containsExactly("dm-012", "sv2p-012").inOrder()
+
+        // Só a de 71 no catálogo: ela é achada mesmo com o total lido errado.
+        val only71 = RoomCandidateCatalog(
+            fakeDao(cards + card("sv2p-012", "012", "Lechonk", "sv2p"), sets + set("sv2p", null, total = 101, printedTotal = 71)),
+            PrintedCodeResolver(emptyMap()),
+        )
+        assertThat(only71.findCandidates(fields, zh).map { it.tcgdexId }).containsExactly("sv2p-012")
+    }
+
+    @Test
+    fun `numero 017 lido tambem traz a 117 da colecao do total`() = runTest {
+        val pcg4 = RoomCandidateCatalog(
+            fakeDao(
+                cards + listOf(card("PCG4-17", "17", "Pidgeot", "PCG4"), card("PCG4-117", "117", "Charizard", "PCG4")),
+                sets + set("PCG4", null, total = 120, printedTotal = 106),
+            ),
+            PrintedCodeResolver(emptyMap()),
+        )
+        val fields = OcrFields(cardNumber = "017", cardTotal = "106")
+        assertThat(pcg4.findCandidates(fields, zh).map { it.tcgdexId }).containsExactly("PCG4-17", "PCG4-117").inOrder()
+    }
+
+    @Test
+    fun `japones SV8 com o 1 do 117 lido como letra traz a carta do nome lido`() = runTest {
+        // Caso real (07/12/2026): rodapé "HSV8 D17/106 AR", nome "「ナマケロ"; a carta é SV8 117/106.
+        val ja = "ja"
+        fun jaCard(id: String, localId: String, name: String, setId: String) =
+            CatalogCardEntity(id = id, lang = ja, localId = localId, name = name, setId = setId, syncedAt = 1L)
+        val jaSets = listOf(
+            CatalogSetEntity(id = "SV8", lang = ja, name = "超電ブレイカー", printedTotal = 106, total = 138, printedCode = null, syncedAt = 1L),
+            CatalogSetEntity(id = "PCG4", lang = ja, name = "金の空、銀の海", printedTotal = 106, total = 106, printedCode = null, syncedAt = 1L),
+        )
+        val jaCards = listOf(
+            jaCard("SV8-017", "017", "ホゲータ", "SV8"),
+            jaCard("SV8-117", "117", "ナマケロ", "SV8"),
+            jaCard("PCG4-017", "017", "猟犬", "PCG4"),
+        )
+        val catalog = RoomCandidateCatalog(fakeDao(jaCards, jaSets), PrintedCodeResolver(emptyMap()))
+        val lines = listOf(
+            br.com.pokescan.inventory.domain.recognition.model.OcrLine("「ナマケロ", 0.40f, 0.06f, 0.04f),
+            br.com.pokescan.inventory.domain.recognition.model.OcrLine("HSV8 D17/106 AR Xのはおあに", 0.30f, 0.95f, 0.015f),
+        )
+        val fields = CardTextParser.parse(lines)
+
+        // Com a sigla (id da coleção japonesa): a carta do nome lido vem antes da do número lido.
+        assertThat(catalog.resolveSetIdFor(fields, ja)).isEqualTo("SV8")
+        assertThat(catalog.findCandidates(fields, ja).map { it.tcgdexId }.first()).isEqualTo("SV8-117")
+        // Sem a sigla: nome + número "vizinho".
+        assertThat(catalog.findCandidates(fields.copy(setCode = null), ja).map { it.tcgdexId }).containsExactly("SV8-117")
+    }
+
+    /** Catálogo japonês como está no aparelho (07/12/2026), só com as cartas dos casos reais. */
+    private fun japaneseCatalog(): RoomCandidateCatalog {
+        val ja = "ja"
+        fun s(id: String, printedTotal: Int) =
+            CatalogSetEntity(id = id, lang = ja, name = id, printedTotal = printedTotal, total = printedTotal + 30, printedCode = null, syncedAt = 1L)
+        fun c(setId: String, localId: String, name: String) =
+            CatalogCardEntity(id = "$setId-$localId", lang = ja, localId = localId, name = name, setId = setId, syncedAt = 1L)
+        val sets = listOf(s("SV8", 106), s("SV9a", 63), s("M1L", 63), s("M1S", 63), s("M5", 81), s("SV1S", 78), s("SV1V", 78), s("SV2D", 71), s("SV2P", 71))
+        val cards = listOf(
+            c("SV8", "075", "モモワロウ"), c("SV9a", "075", "ペパーのヨクバリス"), c("M1L", "075", "デカグース"),
+            c("M1S", "075", "ヌイコグマ"), c("M1L", "073", "ハガネール"), c("M1L", "078", "メガルカリオex"),
+            c("SV9a", "078", "ヘイラッシャex"), c("M5", "092", "ドデカバシ"), c("M5", "090", "ザルード"),
+            c("SV1S", "088", "ガケガニ"), c("SV1V", "088", "マフィティフ"), c("SV1S", "083", "ラルトス"),
+            c("SV1V", "083", "ウデッポウ"), c("SV2D", "082", "ハッサム"), c("SV2P", "082", "ゴースト"),
+        )
+        return RoomCandidateCatalog(fakeDao(cards, sets), PrintedCodeResolver(emptyMap()))
+    }
+
+    private fun footer(text: String, name: String? = null) = CardTextParser.parse(
+        listOfNotNull(
+            name?.let { br.com.pokescan.inventory.domain.recognition.model.OcrLine(it, 0.40f, 0.06f, 0.04f) },
+            br.com.pokescan.inventory.domain.recognition.model.OcrLine(text, 0.40f, 0.95f, 0.015f),
+            // Texto da carta com kana (o rodapé sozinho às vezes não tem).
+            br.com.pokescan.inventory.domain.recognition.model.OcrLine("にげる", 0.20f, 0.80f, 0.015f),
+        ),
+    )
+
+    @Test
+    fun `075 barra 06 cortado com nome sujo acha a ペパーのヨクバリス da SV9a e nao a SV8`() = runTest {
+        // Foto 20261207_114803: "0svfaの75/06AR", nome "のヨクパリス" (パ no lugar de バ).
+        val fields = footer("0svfaの75/06AR 62025 Pokémon/Nintendo/Creatures/GAME FREAK.", "のヨクパリス")
+        assertThat(japaneseCatalog().findCandidates(fields, "ja").map { it.tcgdexId }).containsExactly("SV9a-075")
+    }
+
+    @Test
+    fun `M5 com zero lido o e parentese no total acha a 092 barra 081`() = runTest {
+        // Foto 20261205_132311: "JM5o92/08)", nome "ドテカパシ" (ドデカバシ).
+        val fields = footer("lvg mf始kudb JM5o92/08) AR TRnカ)=30 にる 02026 Pokémon/Nintendo/Creatures/GAME FREAK.", "ドテカパシ")
+        assertThat(japaneseCatalog().findCandidates(fields, "ja").map { it.tcgdexId }).containsExactly("M5-092")
+    }
+
+    @Test
+    fun `ultimo digito lido como letra e o nome desempata`() = runTest {
+        // Foto 20261205_132335: "DIL07B/063", nome "カネール、" → ハガネール M1L 073/063.
+        val fields = footer("3品x2 |カの-30) DIL07B/063 AR 2025 Pokémon/Nintendo/Creatures/GAME FREAK", "カネール、")
+        assertThat(japaneseCatalog().findCandidates(fields, "ja").map { it.tcgdexId }).containsExactly("M1L-073")
+    }
+
+    @Test
+    fun `088 barra 079 sem nome traz tambem a 083 barra 078`() = runTest {
+        // Foto 20261205_130741: "GvlV 088/079AR" (SV1V 083/078); sem nome, a imagem decide.
+        val fields = footer("A10 2023 Pokémon/Nintendo/Creatures/GAME FREAK. GvlV 088/079AR")
+        assertThat(japaneseCatalog().findCandidates(fields, "ja").map { it.tcgdexId }).contains("SV1V-083")
+    }
+
+    @Test
+    fun `sigla japonesa torta casa pela semelhanca entre as colecoes com o numero`() = runTest {
+        // Foto 20261207_115035: "GSV20o82/070" = SV2D 082/071.
+        val fields = footer("GSV20o82/070 AR 110 aaの-30")
+        assertThat(japaneseCatalog().resolveSetIdFor(fields, "ja")).isEqualTo("SV2D")
+    }
+
     // ------------------------------------------------------------------ catálogo falso
 
     private fun set(id: String, code: String?, total: Int, printedTotal: Int? = null) = CatalogSetEntity(
@@ -105,7 +227,10 @@ class RoomCandidateCatalogTest {
 
     /** CatalogDao só com as consultas que o RoomCandidateCatalog usa (as funções suspend respondem na hora). */
     @Suppress("UNCHECKED_CAST")
-    private fun fakeDao(cards: List<CatalogCardEntity> = this.cards): CatalogDao =
+    private fun fakeDao(
+        cards: List<CatalogCardEntity> = this.cards,
+        sets: List<CatalogSetEntity> = this.sets,
+    ): CatalogDao =
         Proxy.newProxyInstance(CatalogDao::class.java.classLoader, arrayOf(CatalogDao::class.java)) { _, method, args ->
             val a = args.orEmpty()
             when (method.name) {
@@ -113,6 +238,7 @@ class RoomCandidateCatalogTest {
                 "findSetIdByLoosePrintedCode" -> sets.firstOrNull { it.printedCode?.replace(".", "") == a[0] }?.id
                 "countCardsByLang" -> cards.size
                 "findCardsBySet" -> cards.filter { it.setId == a[0] && it.lang == a[1] }
+            "findCardsByLocalIds" -> cards.filter { it.lang == a[0] && it.localId in (a[1] as List<String>) }
                 "findCardsByNameAndLocalIds" -> cards.filter { it.lang == a[0] && it.name.contains(a[1] as String) && it.localId in (a[2] as List<String>) }
                 "findCardsByLocalIdsAndPrintedTotal" -> cards.filter { c ->
                     c.lang == a[2] && c.localId in (a[0] as List<String>) && sets.any { it.id == c.setId && it.printedTotal == a[1] }

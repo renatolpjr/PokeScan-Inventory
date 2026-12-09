@@ -33,13 +33,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,9 +56,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
 
 import br.com.pokescan.inventory.core.designsystem.ObserveAsEvents
+import br.com.pokescan.inventory.core.model.ReviewStatus
+import br.com.pokescan.inventory.domain.inventory.naming.ItemNames
 import br.com.pokescan.inventory.core.designsystem.PokeScanTheme
 import br.com.pokescan.inventory.core.designsystem.ThemePreviews
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateState
@@ -65,6 +70,8 @@ fun CardDetailRoute(
     onDeleted: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenCatalog: () -> Unit = {},
+    /** Reprocessada: abre o item novo no lugar deste (id, mensagem do resultado). */
+    onReprocessed: (String, String) -> Unit = { _, _ -> onDeleted() },
     viewModel: CardDetailViewModel = hiltViewModel(),
     priceViewModel: CardPriceViewModel = hiltViewModel(),
 ) {
@@ -82,8 +89,28 @@ fun CardDetailRoute(
     }
 
     ObserveAsEvents(viewModel.eventos) { evento ->
+        if (evento is InventoryEvent.CartaRevisada) {
+            // Revisada: volta na hora (sem esperar o snackbar sumir); o status já muda na lista.
+            onBack()
+            return@ObserveAsEvents
+        }
+        if (evento is InventoryEvent.FotoGirada) {
+            // Foto girada: oferece reconhecer de novo com a foto na posição certa.
+            val resposta = snackbarHostState.showSnackbar(
+                message = evento.mensagem,
+                actionLabel = ACAO_REPROCESSAR,
+                duration = SnackbarDuration.Long,
+            )
+            if (resposta == SnackbarResult.ActionPerformed) viewModel.onAction(CardDetailAction.Reprocessar)
+            return@ObserveAsEvents
+        }
+        if (evento is InventoryEvent.CartaReprocessada) {
+            // Reprocessada: fica na edição, agora com o item novo (o snackbar aparece na tela nova).
+            onReprocessed(evento.novoItemId, evento.mensagem)
+            return@ObserveAsEvents
+        }
         snackbarHostState.showSnackbar(evento.mensagem)
-        // Excluída, somada a outro item ou substituída pelo reprocessamento: volta para a lista.
+        // Excluída ou somada a outro item: volta para a lista.
         if (evento is InventoryEvent.CartaRemovida) onDeleted()
     }
 
@@ -120,7 +147,11 @@ internal fun CardDetailScreen(
         modifier = modifier,
         topBar = {
             TopAppBar(
-                title = { Text("Detalhe da carta", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = {
+                    // "Excadrill (079/071)"; o campo Nome abaixo continua só o nome.
+                    val titulo = ItemNames.displayName(state.nome, state.numero).ifBlank { "Detalhe da carta" }
+                    Text(titulo, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Voltar")
@@ -135,7 +166,16 @@ internal fun CardDetailScreen(
             return@Scaffold
         }
 
+        // As opções aparecem acima de "Dados da carta", longe do campo do número: rola até elas.
+        val listState = rememberLazyListState()
+        LaunchedEffect(state.opcoesCarta) {
+            if (state.opcoesCarta.isNotEmpty()) {
+                val indice = 2 + (if (state.sugestao != null) 1 else 0) + (if (state.identidade != null) 1 else 0)
+                listState.animateScrollToItem(indice)
+            }
+        }
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -146,15 +186,17 @@ internal fun CardDetailScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
             item {
-                AsyncImage(
+                FotoComAmpliar(
                     model = state.imagemUri,
-                    contentDescription = "Imagem ampliada da carta ${state.nome}",
+                    descricao = "Imagem ampliada da carta ${state.nome}",
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(300.dp)
                         .clip(MaterialTheme.shapes.extraLarge)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(Spacing.m),
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    imagemModifier = Modifier.padding(Spacing.m),
+                    // Só a foto tirada/importada é girada no arquivo (a imagem da TCGdex não).
+                    onSalvarGiro = if (state.temFoto) { graus -> onAction(CardDetailAction.GirarFoto(graus)) } else null,
                 )
             }
             item {
@@ -164,6 +206,9 @@ internal fun CardDetailScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        if (state.reviewStatus == ReviewStatus.CONFIRMED) {
+                            BadgeConfianca(IndicadorConfianca.REVISADA)
+                        }
                         Text(
                             "Confiança do reconhecimento: ${state.confianca}%",
                             style = MaterialTheme.typography.bodyMedium.tabular,
@@ -189,6 +234,17 @@ internal fun CardDetailScreen(
                 }
             }
             state.identidade?.let { identidade -> item { IdentidadeCard(identidade, state.fonteDados) } }
+            // Mais de uma carta com o número digitado: escolha em carrossel, logo acima de "Dados da carta".
+            if (state.opcoesCarta.isNotEmpty()) {
+                item(key = ESCOLHA_DE_CARTA_TAG) {
+                    EscolhaDeCartaCard(
+                        opcoes = state.opcoesCarta,
+                        onEscolher = { onAction(CardDetailAction.EscolherCarta(it)) },
+                        onDispensar = { onAction(CardDetailAction.DescartarOpcoesCarta) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
             item {
                 SectionHeader(
                     title = "Dados da carta",
@@ -201,6 +257,10 @@ internal fun CardDetailScreen(
                     label = "Nome da carta",
                     value = state.nome,
                     supportingText = state.nomeOriginal?.let { "Nome impresso: $it" },
+                    // "Excadrill (079/071)": a numeração aparece no campo (e acompanha o Número,
+                    // inclusive depois do preenchimento automático), mas só o nome é editado e gravado.
+                    sufixo = sufixoNumeracao(state.nome, state.numero),
+                    testTag = CAMPO_NOME_TAG,
                 ) { onAction(CardDetailAction.AtualizarNome(it)) }
             }
             item {
@@ -270,14 +330,6 @@ internal fun CardDetailScreen(
                 }
             }
         }
-    }
-
-    if (state.opcoesCarta.isNotEmpty()) {
-        EscolherCartaDialog(
-            opcoes = state.opcoesCarta,
-            onEscolher = { onAction(CardDetailAction.EscolherCarta(it)) },
-            onCancelar = { onAction(CardDetailAction.DescartarOpcoesCarta) },
-        )
     }
 
     state.substituicao?.let { pendente ->
@@ -350,3 +402,15 @@ private fun CardDetailScreenPreview() {
         )
     }
 }
+
+/**
+ * Numeração mostrada no fim do campo Nome ("(079/071)"), seguindo a regra Nome + numeração de
+ * [ItemNames.displayName]. Nada se o número estiver vazio ou se o nome já terminar com ele.
+ */
+internal fun sufixoNumeracao(nome: String, numero: String): String? {
+    val n = numero.trim()
+    if (n.isEmpty() || nome.trim().endsWith("($n)")) return null
+    return "($n)"
+}
+
+internal const val CAMPO_NOME_TAG = "campo_nome"

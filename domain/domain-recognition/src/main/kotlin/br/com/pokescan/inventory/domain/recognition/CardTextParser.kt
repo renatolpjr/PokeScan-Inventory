@@ -22,9 +22,11 @@ object CardTextParser {
 
         // "o36/103" → "036/103": o OCR troca zero por "o" no número.
         val footerSources = listOf(bottomText, fullText).map(::fixNumberDigits)
+        // Carta japonesa (kana em qualquer parte): o rodapé pode não ter kana nenhum.
+        val japanese = KANA.containsMatchIn(fullText) && !isMostlyChinese(fullText)
         var fields = OcrFields()
         for (text in footerSources) {
-            fields = parseFooter(text) ?: continue
+            fields = parseFooter(text, japanese) ?: continue
             break
         }
         if (fields.cardNumber == null) {
@@ -35,6 +37,7 @@ object CardTextParser {
                 break
             }
         }
+        fields = dropTruncatedTotal(fields)
         // Raridade impressa logo depois da numeração ("246/208 SAR").
         if (fields.cardNumber != null) {
             fields = fields.copy(rarityCode = footerSources.firstNotNullOfOrNull(::printedRarity))
@@ -61,9 +64,13 @@ object CardTextParser {
     fun parseText(text: String): OcrFields =
         parse(text.lines().filter { it.isNotBlank() }.map { OcrLine(it, 0.5f, 0.5f, 0f) })
 
-    internal fun parseFooter(text: String): OcrFields? {
+    internal fun parseFooter(text: String, japanese: Boolean = KANA.containsMatchIn(text)): OcrFields? {
+        if (japanese) parseJapaneseFooter(text)?.let { return it }
         FOOTER_SV.find(text)?.let { m ->
             val (code, lang, regulation, number, total) = m.destructured
+            // Carta japonesa não tem "CRI EN": sem idioma, 3 letras antes do número são sujeira do
+            // OCR ("DIL 078/063") e não podem confirmar uma coleção.
+            if (japanese && lang.isEmpty()) return@let
             return OcrFields(
                 setCode = code,
                 cardNumber = number,
@@ -110,6 +117,37 @@ object CardTextParser {
     }
 
     /**
+     * Japonês: marca de regulação + sigla da coleção (= id da TCGdex) antes do número, sem
+     * idioma — `H SV8 117/106 AR`, com a marca às vezes grudada (`HSV8`).
+     */
+    private fun parseJapaneseFooter(text: String): OcrFields? {
+        FOOTER_JA.find(text)?.let { m ->
+            val (code, rawNumber, total) = m.destructured
+            val (number, _) = numberAndTotal(rawNumber, total)
+            return OcrFields(
+                setCode = japaneseSetCode(code),
+                cardNumber = number,
+                cardTotal = total,
+                languageCode = JAPANESE_CATALOG,
+                // Letra no lugar de um dígito do número ("D17" de "117") ou da sigla ("svSM"): não confirma.
+                footerMatched = number == rawNumber && !setCodeHadLetterDigit(code),
+            )
+        }
+        // Barra perdida pelo OCR: "HSV8 101106", "GSV3112108" (= 112/108).
+        FOOTER_JA_NO_SLASH.find(text)?.let { m ->
+            val (code, number, total) = m.destructured
+            return OcrFields(
+                setCode = japaneseSetCode(code),
+                cardNumber = number,
+                cardTotal = total,
+                languageCode = JAPANESE_CATALOG,
+                footerMatched = false,
+            )
+        }
+        return null
+    }
+
+    /**
      * Texto de carta chinesa: ideogramas e quase nenhum kana. O OCR inventa um kana aqui e ali
      * (o ícone do Pikachu virou "ゾ"), por isso a proporção e não a ausência.
      */
@@ -119,14 +157,77 @@ object CardTextParser {
         return han >= MIN_HAN && han > kana * 3
     }
 
-    /** Zero lido como "o"/"O" no começo de um número com total (`o36/103`, `O12/198`). */
-    internal fun fixNumberDigits(text: String): String = OCR_ZERO.replace(text, "0")
+    /**
+     * Letras que o OCR põe no lugar de dígitos da numeração: zero lido como "o"/"O" no começo do
+     * número (`o36/103`, `O12/198`) e, dentro do número ou do total, "I"/"l" no lugar do "1" e
+     * "O"/"o" no lugar do "0" (`012/07l` → `012/071`, `04l/086` → `041/086`). Só mexe em
+     * trechos com dígito colados à barra; prefixos de subcoleção (`TG05/TG30`) ficam como estão.
+     */
+    internal fun fixNumberDigits(text: String): String {
+        // Rodapés japoneses (fotos reais de 05–07/12/2026): "JM5o92/08)" = "J M5 092/081",
+        // "DIL07B/063" = "…073/063" (o nome desempata o último dígito), "sw7a 07A/064" = "074/064".
+        val glued = OCR_GLUED_ZERO.replace(text, " 0")
+            .let { t -> OCR_LETTER_DIGIT.replace(t) { m -> m.groupValues[1] + (LETTER_AS_DIGIT[m.groupValues[2][0]] ?: m.groupValues[2]) } }
+            .let { t -> OCR_GLUED_NUMBER.replace(t, " ") }
+            .let { t -> OCR_TOTAL_PAREN.replace(t) { m -> m.groupValues[1] + "1" } }
+        val zeroFixed = OCR_ZERO.replace(glued, "0")
+        val totalFixed = OCR_TOTAL.replace(zeroFixed) { m -> m.groupValues[1] + digitsOnly(m.groupValues[2]) }
+        return OCR_NUMBER.replace(totalFixed) { m -> digitsOnly(m.groupValues[1]) + m.groupValues[2] }
+    }
+
+    private fun digitsOnly(token: String): String {
+        if (token.none { it.isDigit() }) return token
+        return token.map { c ->
+            when (c) {
+                'O', 'o' -> '0'
+                'I', 'l' -> '1'
+                else -> c
+            }
+        }.joinToString("")
+    }
 
     internal fun cleanName(raw: String): String? {
-        var name = raw.trim()
+        // Bordas da caixa do nome lidas como colchetes ("「ナマケロ") atrapalham a busca por nome.
+        var name = raw.trim().trim(*NAME_BRACKETS)
         repeat(3) { name = STAGE_PREFIX.replace(name, "").trim(' ', '-', ':') }
         name = name.replace(LEADING_DIGITS, "").replace(HP_LABEL, "").replace(TRAILING_HP, "").trim()
+        // Linha do copyright ("©2023 Pokémon/Nintendo/Creatures/GAME FREAK.") não é nome.
+        if (COPYRIGHT.containsMatchIn(name)) return null
         return name.takeIf { it.length >= 3 && !it.all { c -> c.isDigit() || c.isWhitespace() } }
+    }
+
+    /**
+     * "sw7a" → "SV7a", "sv8" → "SV8", "m5" → "M5": a letra final fica como lida (SV8a × SV4K).
+     * Depois de "SV", o dígito lido como letra parecida volta a ser dígito: "svSM" → "SV5M".
+     */
+    private fun japaneseSetCode(raw: String): String {
+        val upper = raw.uppercase()
+        val prefix = when {
+            upper.startsWith("SV") || upper.startsWith("SW") -> "SV"
+            upper.startsWith("SM") -> "SM"
+            upper.startsWith("S") -> "S"
+            else -> "M"
+        }
+        val rest = raw.drop(prefix.length)
+        val fixedRest = if (prefix == "SV" && rest.isNotEmpty() && !rest[0].isDigit()) {
+            (SET_CODE_LETTER_AS_DIGIT[rest[0]] ?: rest[0].toString()) + rest.drop(1)
+        } else {
+            rest
+        }
+        return prefix + fixedRest
+    }
+
+    /** A sigla veio com um dígito lido como letra ("svSM"): a coleção é palpite, não confirma sozinha. */
+    private fun setCodeHadLetterDigit(raw: String): Boolean =
+        raw.length > 2 && raw.substring(0, 2).uppercase().let { it == "SV" || it == "SW" } && !raw[2].isDigit()
+
+    /**
+     * Total de 2 dígitos começando por zero ("75/06AR" de "075/063") foi cortado pelo OCR: não
+     * existe total impresso assim. Melhor sem total do que com um errado.
+     */
+    private fun dropTruncatedTotal(fields: OcrFields): OcrFields {
+        val total = fields.cardTotal ?: return fields
+        return if (total.length == 2 && total[0] == '0') fields.copy(cardTotal = null) else fields
     }
 
     private const val FOOTER_START = 0.84f
@@ -157,6 +258,46 @@ object CardTextParser {
     private const val MIN_HAN = 4
     private val KANA = Regex("[\\p{IsHiragana}\\p{IsKatakana}]")
     private val OCR_ZERO = Regex("(?<![A-Za-z0-9])[oO](?=\\d{1,2}\\s*[/|]\\s*\\d)")
+
+    /** Total depois da barra com "I"/"l"/"O" entre os dígitos: `/07l`, `/O71`, `/1O3`. */
+    private val OCR_TOTAL = Regex("(/\\s*)([0-9OoIl]{2,3})(?![A-Za-z0-9])")
+
+    /** Número antes da barra começando por dígito, com "I"/"l"/"O" no meio ou no fim: `04l/`, `1O/`. */
+    private val OCR_NUMBER = Regex("(?<![0-9])([0-9][0-9OoIl]{0,2})(\\s*/)")
+
+    /**
+     * Rodapé japonês: `[REG] SIGLA NNN/TTT` com sigla no formato da TCGdex `ja` (`SV8`, `SV8a`,
+     * `SV4K`, `S12a`, `SM12a`). O número pode trazer uma letra no lugar do primeiro dígito (`D17`).
+     */
+    private val FOOTER_JA = Regex(
+        "(?<![A-Za-z0-9])(?:[A-Z]\\s*)?($JA_SET_CODE)\\s+([A-Z]?\\d{1,3})\\s*[/|]\\s*(\\d{2,3})(?!\\d)",
+    )
+    private val FOOTER_JA_NO_SLASH = Regex(
+        "(?<![A-Za-z0-9])(?:[A-Z]\\s*)?($JA_SET_CODE)\\s*(\\d{3})(\\d{3})(?![\\d/])",
+    )
+
+    /** "0" lido "o" grudado no fim da sigla: "M5o92/" → "M5 092/". */
+    private val OCR_GLUED_ZERO = Regex("(?<=\\d)[oO](?=\\d{2}\\s*[/|]\\s*\\d)")
+
+    /** Último dígito do número lido como letra parecida: "07A/" → "074/", "07B/" → "078/". */
+    private val OCR_LETTER_DIGIT = Regex("(?<![0-9])(\\d{2})([ABSZG])(?=\\s*[/|]\\s*\\d)")
+    private val LETTER_AS_DIGIT = mapOf('A' to "4", 'B' to "8", 'S' to "5", 'Z' to "2", 'G' to "6")
+
+    /** Número de 3 dígitos grudado em letras: "DIL078/063" → "DIL 078/063". */
+    private val OCR_GLUED_NUMBER = Regex("(?<=[A-Za-z])(?=\\d{3}\\s*[/|]\\s*\\d)")
+
+    /** "1" final do total lido como parêntese: "/08)" → "/081". */
+    private val OCR_TOTAL_PAREN = Regex("(/\\s*\\d{2})[)\\]](?![0-9A-Za-z])")
+
+    private val COPYRIGHT = Regex("Pok[eé]mon\\s*/|Nintendo|GAME\\s*FREAK|Creatures", RegexOption.IGNORE_CASE)
+    private const val JAPANESE_CATALOG = "ja"
+
+    /** Siglas japonesas (`SV8`, `SV8a`, `S12a`, `SM12a`, `M1L`, `M5`), com sv/sw minúsculos do OCR. */
+    private const val JA_SET_CODE =
+        "(?:[Ss][VvWw](?:\\d|[SOIlZB](?=\\d|[A-Za-z]?\\s))\\d?[a-zA-Z]?|(?:[Ss][Mm]|[Ss]|M)\\d{1,2}[a-zA-Z]?)"
+
+    /** Dígito da sigla lido como letra ("svSM" = SV5M). */
+    private val SET_CODE_LETTER_AS_DIGIT = mapOf('S' to "5", 'O' to "0", 'I' to "1", 'l' to "1", 'Z' to "2", 'B' to "8")
 
     /** Catálogo do app que recebe as coleções chinesas (TCGdex `zh-tw` e PokéWallet `chn`). */
     private const val CHINESE_CATALOG = "zh-tw"
@@ -209,6 +350,7 @@ object CardTextParser {
             "ENERGIA|ENERGY|ITEM|APOIADOR|SUPPORTER|EST[AÁ]DIO|STADIUM|基本|基礎|たね|[12]\\s*進化|[12]\\s*階進化)\\s*",
         RegexOption.IGNORE_CASE,
     )
+    private val NAME_BRACKETS = charArrayOf('「', '」', '『', '』', '【', '】', '[', ']', '(', ')', '|', ' ')
     private val LEADING_DIGITS = Regex("^\\d+\\s*")
     private val HP_LABEL = Regex("\\b(?:HP|PS)\\b", RegexOption.IGNORE_CASE)
     private val TRAILING_HP = Regex("\\s+\\d{2,3}$")

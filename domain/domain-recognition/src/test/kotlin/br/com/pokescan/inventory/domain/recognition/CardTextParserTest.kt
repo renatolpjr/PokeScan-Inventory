@@ -7,6 +7,87 @@ import org.junit.Test
 class CardTextParserTest {
 
     @Test
+    fun `rodape japones com marca grudada HSV8 e o 1 do numero lido como letra`() {
+        // Foto real 20261207_121405 (ナマケロ SV8 117/106 AR).
+        val fields = CardTextParser.parse(
+            listOf(
+                OcrLine("「ナマケロ", 0.40f, 0.06f, 0.04f),
+                OcrLine("lus, Mokayo HSV8 D17/106 AR Xのはおあに放す3のR。", 0.40f, 0.95f, 0.015f),
+            ),
+        )
+
+        assertThat(fields.setCode).isEqualTo("SV8")
+        assertThat(fields.cardNumber).isEqualTo("17")
+        assertThat(fields.cardTotal).isEqualTo("106")
+        assertThat(fields.languageCode).isEqualTo("ja")
+        // A letra no lugar do dígito tira a confirmação direta do rodapé.
+        assertThat(fields.footerMatched).isFalse()
+        assertThat(fields.cardName).isEqualTo("ナマケロ")
+    }
+
+    private fun jaFooter(text: String) = CardTextParser.parse(
+        listOf(OcrLine("にげる", 0.2f, 0.8f, 0.015f), OcrLine(text, 0.4f, 0.95f, 0.015f)),
+    )
+
+    @Test
+    fun `rodapes japoneses reais com digitos trocados`() {
+        // 05–07/12/2026, Cartas jp: texto exato que o ML Kit leu.
+        jaFooter("lvg mf始kudb JM5o92/08) AR TRnカ)=30").let {
+            assertThat(it.setCode).isEqualTo("M5")
+            assertThat(it.cardNumber).isEqualTo("092")
+            assertThat(it.cardTotal).isEqualTo("081")
+        }
+        jaFooter("3品x2 |カの-30) DIL07B/063 AR 2025").let {
+            assertThat(it.cardNumber).isEqualTo("078")
+            assertThat(it.cardTotal).isEqualTo("063")
+        }
+        // Excadrill SV5M 079/071 (07/12): o "5" da sigla lido "S" e o "1" do total lido ")".
+        jaFooter("llus, Saboteri H svSM o79/07) AR 2024 Pokémon/Nintendo/Creatures/GAME FREAK").let {
+            assertThat(it.setCode).isEqualTo("SV5M")
+            assertThat(it.cardNumber).isEqualTo("079")
+            assertThat(it.cardTotal).isEqualTo("071")
+            assertThat(it.footerMatched).isFalse() // sigla consertada: vai para revisão
+        }
+        // Rabsca SV2P 079/071 de verdade continua SV2P.
+        jaFooter("GSv2P O79/070 AR tの希にいるとむをBれている。 02023 Pokémon/Nintendo/Creatures/GAME FREAK").let {
+            assertThat(it.setCode).isEqualTo("SV2P")
+            assertThat(it.cardNumber).isEqualTo("079")
+        }
+        jaFooter("H sw7a 07A/064 AR 62024").let {
+            assertThat(it.setCode).isEqualTo("SV7a")
+            assertThat(it.cardNumber).isEqualTo("074")
+            assertThat(it.cardTotal).isEqualTo("064")
+        }
+        jaFooter("0svfaの75/06AR 62025").let {
+            assertThat(it.cardNumber).isEqualTo("75")
+            assertThat(it.cardTotal).isNull() // "06" é o "063" cortado
+        }
+        jaFooter("こなゆき HSV8 101106 AR 高じぼう").let {
+            assertThat(it.setCode).isEqualTo("SV8")
+            assertThat(it.cardNumber).isEqualTo("101")
+            assertThat(it.cardTotal).isEqualTo("106")
+        }
+        jaFooter("GSV20o82/070 AR 110").let {
+            assertThat(it.setCode).isEqualTo("SV20")
+            assertThat(it.cardNumber).isEqualTo("082")
+        }
+    }
+
+    @Test
+    fun `linha do copyright nao vira nome`() {
+        assertThat(CardTextParser.cleanName("Pokémon/Nintendo/Creatures/GAME FREAK.")).isNull()
+    }
+
+    @Test
+    fun `rodape japones limpo confirma`() {
+        val fields = CardTextParser.parse(listOf(OcrLine("H SV8a 117/187 AR ポケモン", 0.40f, 0.95f, 0.015f)))
+
+        assertThat(fields.setCode).isEqualTo("SV8a")
+        assertThat(fields.cardNumber).isEqualTo("117")
+        assertThat(fields.footerMatched).isTrue()
+    }
+
+    @Test
     fun `gourgeist ex com rodape grudado CRIEN041 barra 086`() {
         // Linhas lidas pelo OCR na foto real (posições aproximadas na carta recortada).
         val fields = CardTextParser.parse(
@@ -150,6 +231,27 @@ class CardTextParserTest {
         assertThat(CardTextParser.isMostlyChinese("ピカチュウ でんき")).isFalse()
         assertThat(CardTextParser.fixNumberDigits("J301C o36/103")).isEqualTo("J301C 036/103")
         assertThat(CardTextParser.fixNumberDigits("Pikachu 60")).isEqualTo("Pikachu 60")
+    }
+
+    @Test
+    fun `I e l no lugar do 1 e O no lugar do 0 na numeracao`() {
+        // "071" com o 1 lido como "l"/"I": antes o total virava "07" (ou o número sumia).
+        assertThat(CardTextParser.parseText("H SV2P 012/07l C").cardTotal).isEqualTo("071")
+        assertThat(CardTextParser.parseText("012/07I").cardTotal).isEqualTo("071")
+        assertThat(CardTextParser.parseText("CRI EN 04l/086").cardNumber).isEqualTo("041")
+        assertThat(CardTextParser.parseText("DLR PT 065/1O3").cardTotal).isEqualTo("103")
+        assertThat(CardTextParser.parseText("SVI EN 0l2/198").cardNumber).isEqualTo("012")
+    }
+
+    @Test
+    fun `correcao de digitos nao mexe em siglas nem em prefixos de subcolecao`() {
+        assertThat(CardTextParser.fixNumberDigits("TG05/TG30")).isEqualTo("TG05/TG30")
+        assertThat(CardTextParser.fixNumberDigits("SVI EN 041/086")).isEqualTo("SVI EN 041/086")
+        assertThat(CardTextParser.fixNumberDigits("DLR PI 065/103")).isEqualTo("DLR PI 065/103")
+        assertThat(CardTextParser.fixNumberDigits("Pokemon/Nintendo")).isEqualTo("Pokemon/Nintendo")
+        val glued = CardTextParser.parseText("CRIEN04l/086")
+        assertThat(glued.setCode).isEqualTo("CRI")
+        assertThat(glued.cardNumber).isEqualTo("041")
     }
 
     @Test

@@ -59,4 +59,28 @@ class ItemNamesTest {
         assertThat(out.name).isEqualTo("Eevee ex")
         assertThat(out.originalName).isNull()
     }
+
+    @Test
+    fun `nome mostrado e exportado e nome mais a numeracao`() {
+        assertThat(ItemNames.displayName("Excadrill", "079/071")).isEqualTo("Excadrill (079/071)")
+        assertThat(ItemNames.displayName("Pikachu", "036")).isEqualTo("Pikachu (036)") // sem total
+        assertThat(ItemNames.displayName("Carta não identificada", null)).isEqualTo("Carta não identificada")
+        assertThat(ItemNames.displayName("Pikachu", "  ")).isEqualTo("Pikachu")
+        assertThat(ItemNames.displayName("", "079/071")).isEqualTo("(079/071)")
+        // Numeração já digitada no nome não se repete.
+        assertThat(ItemNames.displayName("Excadrill (079/071)", "079/071")).isEqualTo("Excadrill (079/071)")
+        assertThat(ItemNames.displayName(" Gourgeist ex ", " 041/086 ")).isEqualTo("Gourgeist ex (041/086)")
+    }
+
+    @Test
+    fun `nome sem a numeracao no fim`() {
+        assertThat(ItemNames.nameWithoutNumber("Excadrill (079/071)", "079/071")).isEqualTo("Excadrill")
+        assertThat(ItemNames.nameWithoutNumber("Excadrill", "079/071")).isEqualTo("Excadrill")
+        // Numeração antiga (o número mudou depois) também sai.
+        assertThat(ItemNames.nameWithoutNumber("Excadrill (079/070)", "079/071")).isEqualTo("Excadrill")
+        assertThat(ItemNames.nameWithoutNumber("Pikachu (TG05/TG30)", null)).isEqualTo("Pikachu")
+        // Outros parênteses ficam.
+        assertThat(ItemNames.nameWithoutNumber("Charizard ex (151)", "006/165")).isEqualTo("Charizard ex (151)")
+        assertThat(ItemNames.nameWithoutNumber("(079/071)", "079/071")).isEqualTo("(079/071)")
+    }
 }

@@ -15,6 +15,7 @@ import br.com.pokescan.inventory.domain.inventory.logging.NoOpAppLogger
 import br.com.pokescan.inventory.domain.inventory.naming.ItemNames
 import br.com.pokescan.inventory.domain.inventory.naming.LatinNameResolver
 import br.com.pokescan.inventory.domain.inventory.naming.LatinScript
+import br.com.pokescan.inventory.domain.inventory.naming.SetNames
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -92,10 +93,18 @@ class LatinNameBackfill @Inject constructor(
                 else -> card.latinName?.takeIf(String::isNotBlank)
             }
             val normalized = ItemNames.normalize(entity.toNameOnlyItem(), card?.name, catalogLatin, latinNames)
+            var mudou = false
             if (normalized.name != entity.name || normalized.originalName != entity.originalName) {
                 itemDao.updateNames(entity.id, normalized.name, normalized.originalName)
-                changed++
+                mudou = true
             }
+            // Coleção gravada em ideogramas (reconhecimento antes desta regra) → nome em letras.
+            val colecao = SetNames.latin(card?.setId, entity.expansion, latinNames)
+            if (colecao != entity.expansion) {
+                itemDao.updateExpansion(entity.id, colecao)
+                mudou = true
+            }
+            if (mudou) changed++
         }
         return changed
     }

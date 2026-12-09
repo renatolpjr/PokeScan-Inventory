@@ -32,11 +32,16 @@ class DocumentTreeImageCollector @Inject constructor(
                     .take(persisted.size - MAX_PERSISTED_GRANTS + 1)
                     .forEach { old ->
                         runCatching {
-                            resolver.releasePersistableUriPermission(old.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            resolver.releasePersistableUriPermission(old.uri, old.flags())
                         }
                     }
             }
-            resolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // Escrita: girar a foto no Inventário grava o giro no próprio arquivo.
+            try {
+                resolver.takePersistableUriPermission(treeUri, READ_WRITE)
+            } catch (e: SecurityException) {
+                resolver.takePersistableUriPermission(treeUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             true
         } catch (e: SecurityException) {
             false
@@ -77,5 +82,10 @@ class DocumentTreeImageCollector @Inject constructor(
 
     private companion object {
         const val MAX_PERSISTED_GRANTS = 100
+        const val READ_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+
+        fun android.content.UriPermission.flags(): Int =
+            (if (isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                (if (isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
     }
 }

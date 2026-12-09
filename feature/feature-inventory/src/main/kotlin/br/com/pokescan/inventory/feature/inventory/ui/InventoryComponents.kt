@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import br.com.pokescan.inventory.core.designsystem.PokeScanTheme
 import br.com.pokescan.inventory.core.designsystem.SectionCard
@@ -311,7 +312,7 @@ internal fun InventoryItemRow(
             }
             // Miniatura na proporção da carta (63×88), com cantos suaves e fundo enquanto carrega.
             AsyncImage(
-                model = item.imagemUri,
+                model = rememberFotoModel(item.imagemUri),
                 contentDescription = "Miniatura da carta ${item.nome}",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -415,6 +416,7 @@ internal fun ReviewCarousel(
     onDelete: () -> Unit,
     onOpenCatalog: () -> Unit,
     onReprocess: () -> Unit,
+    onRotatePhoto: (itemId: String, graus: Int) -> Unit = { _, _ -> },
 ) {
     val pagerState = rememberPagerState(initialPage = state.posicaoFila) { state.fila.size }
     var confirmarExclusao by remember { mutableStateOf(false) }
@@ -515,11 +517,15 @@ internal fun ReviewCarousel(
                     .clickable { scope.launch { pagerState.animateScrollToPage(page) } },
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    AsyncImage(
+                    // Carta da frente: tocar amplia (zoom/giro); as do lado só centralizam (clique do Card).
+                    FotoComAmpliar(
                         model = item.imagemUri,
-                        contentDescription = "Foto da carta ${item.nome}",
+                        descricao = "Foto da carta ${item.nome}",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
+                        habilitado = page == pagerState.currentPage,
+                        // Foto local: o giro é gravado no arquivo ao fechar o visualizador.
+                        onSalvarGiro = if (item.imagemUri.ehFotoLocal()) { graus -> onRotatePhoto(item.id, graus) } else null,
                     )
                     Surface(
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
@@ -561,41 +567,11 @@ internal fun ReviewCarousel(
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                items(state.candidatos, key = { it.tcgdexId }) { candidato ->
-                    Card(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        modifier = Modifier
-                            .width(120.dp)
-                            .clip(MaterialTheme.shapes.large)
-                            .clickable { onConfirm(candidato) },
-                    ) {
-                        Column(modifier = Modifier.padding(Spacing.s), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            AsyncImage(
-                                model = candidato.imagemUrl,
-                                contentDescription = "Candidata ${candidato.nome}",
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(63f / 88f)
-                                    .clip(MaterialTheme.shapes.small)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                            )
-                            Text(candidato.nome, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                listOfNotNull(candidato.numeroColecao.ifBlank { null }, candidato.colecao).joinToString(" · "),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
+            // Todas as candidatas (até 12) num carrossel; com mais de 3, um aviso diz quantas são.
+            CarrosselCartas(
+                opcoes = state.candidatos.map { it.toOpcao() },
+                onEscolher = { id -> state.candidatos.firstOrNull { it.tcgdexId == id }?.let(onConfirm) },
+            )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -616,6 +592,12 @@ internal fun BadgeConfianca(indicador: IndicadorConfianca) {
     val status = PokeScanTheme.statusColors
     val (texto, fundo, cor) = when (indicador) {
         IndicadorConfianca.ALTA -> Triple("Alta", status.successContainer, status.onSuccessContainer)
+        IndicadorConfianca.REVISADA -> Triple("Revisada ✓", status.successContainer, status.onSuccessContainer)
+        IndicadorConfianca.MEDIA -> Triple(
+            "Média",
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
+        )
         IndicadorConfianca.REVISAR -> Triple("Revisar", status.warningContainer, status.onWarningContainer)
         IndicadorConfianca.BAIXA -> Triple(
             "Baixa",
@@ -631,13 +613,17 @@ internal fun CampoTexto(
     label: String,
     value: String,
     supportingText: String? = null,
+    /** Texto fixo no fim do campo, fora do que se edita (a numeração no campo Nome). */
+    sufixo: String? = null,
+    testTag: String? = null,
     onValueChange: (String) -> Unit,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         label = { Text(label) },
+        suffix = sufixo?.let { { Text(it) } },
         supportingText = supportingText?.let { { Text(it) } },
         singleLine = true,
         shape = MaterialTheme.shapes.medium,

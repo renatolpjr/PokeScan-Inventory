@@ -76,6 +76,15 @@ class DefaultCardRecognitionEngine @Inject constructor(
         val cardLanguageSynced = cardLanguage == null ||
             runCatchingCancellable { catalog.hasCatalog(cardLanguage) }.getOrDefault(true)
         val resolvedSetId = runCatchingCancellable { catalog.resolveSetIdFor(fields, language) }.getOrNull()
+        // Japonês: a sigla impressa é o próprio id da coleção. Casada só por semelhança ("SV20" →
+        // SV2D) serve para achar candidatas, mas não confirma a carta.
+        val trustedSetId = if (language == JAPANESE && resolvedSetId != null && fields.setCode != null &&
+            !fields.setCode.equals(resolvedSetId, ignoreCase = true)
+        ) {
+            null
+        } else {
+            resolvedSetId
+        }
 
         val candidatesStart = clockProvider.now()
         var rawCandidates = if (cardLanguageSynced) catalog.findCandidates(fields, language) else emptyList()
@@ -98,7 +107,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
         }
         // Total impresso lido e diferente do da coleção da candidata: é outra carta com o mesmo
         // número. Só se mantém quando a sigla confirma a coleção (OCR pode errar um dígito do total).
-        rawCandidates = rawCandidates.filterNot { totalConflicts(it, fields, resolvedSetId) }
+        rawCandidates = rawCandidates.filterNot { totalConflicts(it, fields, trustedSetId) }
         timings["candidate_lookup"] = clockProvider.now() - candidatesStart
 
         if (rawCandidates.isEmpty()) {
@@ -121,7 +130,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
         val ranked = rankCandidates(
             candidates = rawCandidates,
             fields = fields,
-            resolvedSetId = resolvedSetId,
+            resolvedSetId = trustedSetId,
             croppedBytes = cropped.bytes,
             language = language,
         )
@@ -135,9 +144,20 @@ class DefaultCardRecognitionEngine @Inject constructor(
         var evidenceConfirmed = true
         best?.let { top ->
             val candidate = rawCandidates.first { it.tcgdexId == top.tcgdexId }
-            val cap = maxConfidenceForEvidence(candidate, fields, resolvedSetId)
+            val cap = maxConfidenceForEvidence(candidate, fields, trustedSetId)
             evidenceConfirmed = cap >= 100
             confidence = confidence.coerceAtMost(cap)
+            // A carta de número "vizinho" (117 × 017 lido) parece bem mais com a foto: o número lido
+            // pode estar errado; não aprova sozinho.
+            val topVisual = top.visualScore
+            if (topVisual != null && ranked.any { other ->
+                    other.tcgdexId != top.tcgdexId && (other.visualScore ?: 0.0) > topVisual + VISUAL_DOUBT_MARGIN &&
+                        rawCandidates.firstOrNull { it.tcgdexId == other.tcgdexId }
+                            ?.let { OcrDigitConfusion.similarNumber(fields.cardNumber, it.localId) } == true
+                }
+            ) {
+                evidenceConfirmed = false
+            }
         }
         val threshold = input.autoApproveThreshold.coerceIn(MIN_THRESHOLD, 100)
         fun approved() = confidence >= threshold && evidenceConfirmed
@@ -177,7 +197,8 @@ class DefaultCardRecognitionEngine @Inject constructor(
         return RecognitionResult(
             confidenceScore = confidence,
             bestTcgdexId = best?.tcgdexId,
-            topCandidates = finalRanked.take(3),
+            // Todas as candidatas (até 12) vão para a revisão rápida, que mostra em carrossel.
+            topCandidates = finalRanked.take(MAX_REVIEW_CANDIDATES),
             ocrFields = fields,
             reviewStatus = status,
             stageTimingsMs = timings,
@@ -224,18 +245,32 @@ class DefaultCardRecognitionEngine @Inject constructor(
         (resolvedSetId != null && resolvedSetId.equals(candidate.setId, ignoreCase = true)) ||
             (fields.setCode != null && fields.setCode.equals(candidate.setId, ignoreCase = true))
 
-    private fun nameMatches(candidate: CatalogCardCandidate, fields: OcrFields): Boolean {
-        val read = normalizeText(fields.cardName).takeIf { it.length >= 3 } ?: return false
-        val name = normalizeText(candidate.name)
-        return name == read || name.contains(read)
+    private fun nameMatches(candidate: CatalogCardCandidate, fields: OcrFields): Boolean =
+        CardNameMatch.matches(candidate.name, fields.cardName)
+
+    /** Número lido diferente do da carta (mesmo que só por um dígito parecido: 17 × 117). */
+    private fun numberDiffers(candidate: CatalogCardCandidate, fields: OcrFields): Boolean {
+        val read = fields.cardNumber?.takeIf { it.isNotBlank() } ?: return false
+        return stripZeros(normalizeCardNumber(read)) != stripZeros(normalizeCardNumber(candidate.localId))
     }
 
     private fun printedTotalRead(fields: OcrFields): Int? = fields.cardTotal?.trimStart('0')?.toIntOrNull()
 
+    /**
+     * O total lido descarta a candidata só quando não pode ser ela com um dígito lido errado:
+     * "070" não descarta a coleção de 71 cartas (o OCR troca 1 por 0), "086" descarta a de 103.
+     */
     private fun totalConflicts(candidate: CatalogCardCandidate, fields: OcrFields, resolvedSetId: String?): Boolean {
         val total = printedTotalRead(fields) ?: return false
         val printed = candidate.printedTotal ?: return false
-        return total != printed && !setConfirmed(candidate, fields, resolvedSetId)
+        return !OcrDigitConfusion.compatible(total, printed) && !setConfirmed(candidate, fields, resolvedSetId)
+    }
+
+    /** Total lido diferente do impresso da candidata, mas explicável por um dígito trocado. */
+    private fun totalOnlySimilar(candidate: CatalogCardCandidate, fields: OcrFields): Boolean {
+        val total = printedTotalRead(fields) ?: return false
+        val printed = candidate.printedTotal ?: return false
+        return total != printed && OcrDigitConfusion.compatible(total, printed)
     }
 
     /**
@@ -247,7 +282,10 @@ class DefaultCardRecognitionEngine @Inject constructor(
         fields: OcrFields,
         resolvedSetId: String?,
     ): Int {
-        if (setConfirmed(candidate, fields, resolvedSetId) || nameMatches(candidate, fields)) return 100
+        val confirmed = setConfirmed(candidate, fields, resolvedSetId) || nameMatches(candidate, fields)
+        // Sigla/nome confirmam, mas o número lido é outro (dígito trocado pelo OCR): revisão.
+        if (confirmed) return if (numberDiffers(candidate, fields)) NUMBER_AND_TOTAL_CAP else 100
+        // Total com um dígito trocado (070 × 71) não confirma: fica como "só o número".
         val totalMatches = printedTotalRead(fields)?.let { it == candidate.printedTotal } == true
         return if (totalMatches) NUMBER_AND_TOTAL_CAP else NUMBER_ONLY_CAP
     }
@@ -272,11 +310,15 @@ class DefaultCardRecognitionEngine @Inject constructor(
                 tcgdexId = candidate.tcgdexId,
                 language = language,
             )
-            val finalScore = if (visualScore != null) {
+            val blended = if (visualScore != null) {
                 (ocrScore * 0.60) + (visualScore * 0.40)
             } else {
                 ocrScore
             }
+            // Empate entre a coleção do total lido e a "vizinha" (070 × 071): a do total exato na frente.
+            var finalScore = blended
+            if (totalOnlySimilar(candidate, fields)) finalScore -= SIMILAR_TOTAL_PENALTY
+            if (OcrDigitConfusion.similarNumber(fields.cardNumber, candidate.localId)) finalScore -= SIMILAR_TOTAL_PENALTY
             Candidate(
                 tcgdexId = candidate.tcgdexId,
                 score = finalScore.coerceIn(0.0, 1.0),
@@ -322,6 +364,8 @@ class DefaultCardRecognitionEngine @Inject constructor(
         val numberScore = when {
             fields.cardNumber.isNullOrBlank() -> 0.4
             stripZeros(normalizeCardNumber(fields.cardNumber)) == stripZeros(normalizeCardNumber(candidate.localId)) -> 1.0
+            // Um dígito parecido trocado (o "1" de 117 lido como letra/zero): crédito parcial.
+            OcrDigitConfusion.similarNumber(fields.cardNumber, candidate.localId) -> SIMILAR_NUMBER_SCORE
             else -> 0.0
         }
         val setScore = when {
@@ -348,7 +392,8 @@ class DefaultCardRecognitionEngine @Inject constructor(
         val number = fields.cardNumber ?: return false
         if (stripZeros(normalizeCardNumber(number)) != stripZeros(normalizeCardNumber(candidate.localId))) return false
         val total = fields.cardTotal?.toIntOrNull()
-        return total == null || candidate.printedTotal == null || total == candidate.printedTotal
+        // Sigla e número batem: um dígito do total lido errado (071 → 070) não desfaz a identificação.
+        return total == null || candidate.printedTotal == null || OcrDigitConfusion.compatible(total, candidate.printedTotal)
     }
 
     /**
@@ -362,8 +407,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
     private fun normalizeCardNumber(value: String?): String =
         value.orEmpty().uppercase().replace(" ", "").replace("-", "")
 
-    private fun normalizeText(value: String?): String =
-        value.orEmpty().uppercase().replace("[^A-Z0-9]".toRegex(), "")
+    private fun normalizeText(value: String?): String = CardNameMatch.normalize(value)
 
     private fun cosineSimilarity(a: FloatArray, b: FloatArray): Double {
         if (a.isEmpty() || b.isEmpty() || a.size != b.size) return -1.0
@@ -382,6 +426,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
     }
 
     private companion object {
+        const val MAX_REVIEW_CANDIDATES = 12
         /** Limite mínimo aceito para a aprovação automática (Ajustes vai de 40 a 100). */
         const val MIN_THRESHOLD = 40
 
@@ -392,5 +437,19 @@ class DefaultCardRecognitionEngine @Inject constructor(
         const val NUMBER_ONLY_CAP = 60
 
         const val DETAIL_PHOTO_UNREADABLE = "foto"
+
+        const val JAPANESE = "ja"
+
+        /** Desconto da candidata cujo total só bate com um dígito trocado. */
+        const val SIMILAR_TOTAL_PENALTY = 0.01
+
+        /**
+         * Nota do número quando só difere do lido por um dígito parecido (17 × 117): conta como o
+         * número; o desconto no ranking põe o exato na frente no empate e o nome/imagem decidem.
+         */
+        const val SIMILAR_NUMBER_SCORE = 1.0
+
+        /** Quanto a carta de número "vizinho" precisa parecer mais com a foto para pôr a leitura em dúvida. */
+        const val VISUAL_DOUBT_MARGIN = 0.05
     }
 }

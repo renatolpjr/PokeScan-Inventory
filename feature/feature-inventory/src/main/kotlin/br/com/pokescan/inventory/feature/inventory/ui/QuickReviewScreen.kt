@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,7 +47,19 @@ fun QuickReviewRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    ObserveAsEvents(viewModel.eventos) { evento -> snackbarHostState.showSnackbar(evento.mensagem) }
+    ObserveAsEvents(viewModel.eventos) { evento ->
+        if (evento is InventoryEvent.FotoGirada) {
+            // Foto girada: oferece reconhecer de novo a carta da frente com a foto na posição certa.
+            val resposta = snackbarHostState.showSnackbar(
+                message = evento.mensagem,
+                actionLabel = ACAO_REPROCESSAR,
+                duration = SnackbarDuration.Long,
+            )
+            if (resposta == SnackbarResult.ActionPerformed) viewModel.onAction(QuickReviewAction.ReprocessarAtual)
+        } else {
+            snackbarHostState.showSnackbar(evento.mensagem)
+        }
+    }
 
     QuickReviewScreen(
         state = state,
@@ -120,6 +134,7 @@ internal fun QuickReviewScreen(
                 onDelete = { onAction(QuickReviewAction.ExcluirAtual) },
                 onOpenCatalog = onOpenCatalog,
                 onReprocess = { onAction(QuickReviewAction.ReprocessarAtual) },
+                onRotatePhoto = { itemId, graus -> onAction(QuickReviewAction.GirarFoto(itemId, graus)) },
             )
         }
     }

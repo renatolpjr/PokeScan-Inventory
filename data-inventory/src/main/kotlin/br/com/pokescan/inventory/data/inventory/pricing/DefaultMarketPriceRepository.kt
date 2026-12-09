@@ -145,6 +145,15 @@ class DefaultMarketPriceRepository(
         value
     }
 
+    override suspend fun refreshAfterCorrection(tcgdexId: String, languageCode: String): MarketPrice? =
+        withContext(ioDispatcher) {
+            if (tcgdexId.isBlank() || tcgdexId == UNIDENTIFIED_ID) return@withContext null
+            // O produto já conhecido (id interno) foi achado com a numeração antiga: sem apagar,
+            // o resolver o reutilizaria e o link continuaria apontando para a carta errada.
+            dao.deletePrices(tcgdexId)
+            refresh(tcgdexId, languageCode)
+        }
+
     /** Campo do MYP usado como preço de venda (Configurações → Preços). */
     private suspend fun salePriceField(): MarketPriceField = settingsDataStore.exportSettings.first().csvMarketPrice
 
@@ -267,9 +276,12 @@ class DefaultMarketPriceRepository(
             .plus(cards.mapNotNull { card -> latinNames?.resolve(card.name)?.takeIf { it.source in MYP_SEARCHABLE }?.value })
             .distinct()
         // Total impresso: o da coleção (TCGdex, ou aprendido pelo rodapé nas da PokéWallet); senão
-        // o de um item desta carta com a numeração completa ("246/208").
-        val printedTotal = sets.firstNotNullOfOrNull { it.printedTotal }
-            ?: itemDao.findFullCardNumber(tcgdexId)?.substringAfter('/')?.trim()?.trimStart('0')?.toIntOrNull()
+        // o de um item desta carta com a numeração completa ("246/208"). Na PokéWallet o item
+        // (corrigido à mão por último) vale mais que o total aprendido de uma leitura do rodapé,
+        // que pode ter errado um dígito (071 lido 070).
+        val itemTotal = itemDao.findFullCardNumber(tcgdexId)?.substringAfter('/')?.trim()?.trimStart('0')?.toIntOrNull()
+        val setTotal = sets.firstNotNullOfOrNull { it.printedTotal }
+        val printedTotal = if (pokeWallet) itemTotal ?: setTotal else setTotal ?: itemTotal
         return PriceTarget(
             tcgdexId = tcgdexId,
             setId = setId,

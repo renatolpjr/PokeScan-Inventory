@@ -41,8 +41,10 @@ interface InventoryRepository {
     /**
      * Total impresso lido no rodapé de uma carta de coleção sem total no catálogo (PokéWallet):
      * grava na coleção, para a numeração completa e o código do MYP. true se gravou.
+     * [replace] = correção manual: troca o total já aprendido (e o dos itens já gravados com ele).
      */
-    suspend fun learnPrintedTotal(tcgdexId: String, language: String, printedTotal: Int): Boolean = false
+    suspend fun learnPrintedTotal(tcgdexId: String, language: String, printedTotal: Int, replace: Boolean = false): Boolean =
+        false
 
     /** Raridade impressa lida no rodapé, gravada no catálogo se ele não tiver. */
     suspend fun learnRarity(tcgdexId: String, language: String, rarity: String): Boolean = false
@@ -69,8 +71,8 @@ class UpsertScannedCardUseCase @Inject constructor(
         repository.saveRecognitionCandidates(batchId, sku, candidateIds)
     }
 
-    suspend fun learnPrintedTotal(tcgdexId: String, language: String, printedTotal: Int): Boolean =
-        repository.learnPrintedTotal(tcgdexId, language, printedTotal)
+    suspend fun learnPrintedTotal(tcgdexId: String, language: String, printedTotal: Int, replace: Boolean = false): Boolean =
+        repository.learnPrintedTotal(tcgdexId, language, printedTotal, replace)
 
     suspend fun learnRarity(tcgdexId: String, language: String, rarity: String): Boolean =
         repository.learnRarity(tcgdexId, language, rarity)

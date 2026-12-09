@@ -122,11 +122,48 @@ class InventoryViewModelTest {
         assertThat(counts[InventoryTab.REVISAR]).isEqualTo(1)
         assertThat(counts[InventoryTab.NAO_IDENTIFICADAS]).isEqualTo(1)
         assertThat(counts[InventoryTab.TODAS]).isEqualTo(4)
+        // Abre em "Todas".
+        assertThat(vm.uiState.value.filtros.tab).isEqualTo(InventoryTab.TODAS)
+        assertThat(vm.uiState.value.idsVisiveis).containsExactly("a", "c", "r", "u")
+
+        vm.selecionarAba(InventoryTab.PRONTAS)
+        dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.idsVisiveis).containsExactly("a", "c")
 
         vm.selecionarAba(InventoryTab.NAO_IDENTIFICADAS)
         dispatcher.scheduler.advanceUntilIdle()
         assertThat(vm.uiState.value.idsVisiveis).containsExactly("u")
+    }
+
+    @Test
+    fun `selo Revisar so aparece nas cartas da aba Revisar`() = runTest {
+        // Como no S24: aprovada automaticamente com 72% (limite padrão 60%) mostrava "Revisar"
+        // estando em Prontas, e a aba Revisar ficava vazia.
+        val (_, vm) = vmWith(
+            fakeItem("auto72", "b1", 1, ReviewStatus.AUTO_APPROVED).copy(confidenceScore = 72),
+            fakeItem("auto95", "b1", 1, ReviewStatus.AUTO_APPROVED).copy(confidenceScore = 95),
+            fakeItem("conf", "b1", 1, ReviewStatus.CONFIRMED).copy(confidenceScore = 70),
+            fakeItem("rev", "b1", 1, ReviewStatus.NEEDS_REVIEW).copy(confidenceScore = 90),
+            fakeItem("unid", "b1", 1, ReviewStatus.UNIDENTIFIED).copy(confidenceScore = 10),
+        )
+        dispatcher.scheduler.advanceUntilIdle()
+
+        val selos = vm.uiState.value.secoes.flatMap { it.itens }.associate { it.id to it.indicador }
+        assertThat(selos).containsExactly(
+            "auto72", IndicadorConfianca.MEDIA,
+            "auto95", IndicadorConfianca.ALTA,
+            "conf", IndicadorConfianca.REVISADA,
+            "rev", IndicadorConfianca.REVISAR,
+            "unid", IndicadorConfianca.BAIXA,
+        )
+        val comSeloRevisar = selos.filterValues { it == IndicadorConfianca.REVISAR }.keys
+        assertThat(vm.uiState.value.contagemPorAba[InventoryTab.REVISAR]).isEqualTo(comSeloRevisar.size)
+
+        vm.selecionarAba(InventoryTab.REVISAR)
+        dispatcher.scheduler.advanceUntilIdle()
+        assertThat(vm.uiState.value.idsVisiveis).containsExactlyElementsIn(comSeloRevisar)
+        // Aviso "pendentes de revisão" e fila da revisão rápida: a revisar + não identificadas.
+        assertThat(vm.uiState.value.totalPendentesRevisao).isEqualTo(2)
     }
 
     @Test

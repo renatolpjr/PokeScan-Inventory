@@ -27,7 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import br.com.pokescan.inventory.domain.inventory.GetInventoryItemByIdUseCase
+import br.com.pokescan.inventory.core.model.ScannedCardItem
+import br.com.pokescan.inventory.domain.inventory.ObserveInventoryItemsUseCase
 import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPrice
 import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceRepository
@@ -35,12 +36,15 @@ import br.com.pokescan.inventory.domain.inventory.pricing.MarketPriceStatus
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateScheduler
 import br.com.pokescan.inventory.domain.inventory.pricing.PriceUpdateState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -60,7 +64,7 @@ data class CardPriceUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CardPriceViewModel @Inject constructor(
-    private val getInventoryItemByIdUseCase: GetInventoryItemByIdUseCase,
+    observeInventoryItemsUseCase: ObserveInventoryItemsUseCase,
     private val marketPriceRepository: MarketPriceRepository,
     private val scheduler: PriceUpdateScheduler,
     savedStateHandle: SavedStateHandle,
@@ -86,10 +90,34 @@ class CardPriceViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CardPriceUiState())
 
     init {
+        // Acompanha o item, e não só o estado de quando o detalhe abriu: depois de corrigir a carta
+        // (outra carta do catálogo ou a numeração), o preço e o link do MYP passam a ser os dela.
         viewModelScope.launch {
-            val item = getInventoryItemByIdUseCase.execute(itemId) ?: return@launch
-            if (item.tcgdexId.isBlank() || item.tcgdexId == UNIDENTIFIED_ID) return@launch
-            chave.value = item.tcgdexId to item.languageCode
+            var anterior: IdentidadePreco? = null
+            observeInventoryItemsUseCase.execute()
+                .map { itens -> itens.firstOrNull { it.id == itemId }?.let(::identidadePreco) }
+                .distinctUntilChanged()
+                .collect { atual ->
+                    // Item mesclado/excluído: o detalhe vai fechar; mantém o que está na tela.
+                    if (atual == null) return@collect
+                    chave.value = atual.chave
+                    val corrigido = anterior != null && atual != anterior
+                    anterior = atual
+                    if (corrigido) atual.chave?.let { buscarAposCorrecao(it) }
+                }
+        }
+    }
+
+    /** Preço e link do MYP refeitos com a carta/numeração corrigida (o antigo apontava para outra). */
+    private fun buscarAposCorrecao(k: Pair<String, String>) {
+        viewModelScope.launch {
+            buscando.value = true
+            try {
+                runCatching { marketPriceRepository.refreshAfterCorrection(k.first, k.second) }
+                    .onFailure { if (it is CancellationException) throw it }
+            } finally {
+                buscando.value = false
+            }
         }
     }
 
@@ -108,6 +136,16 @@ class CardPriceViewModel @Inject constructor(
         }
     }
 }
+
+/** O que define a carta no MYP: id do catálogo, idioma e a numeração (o total entra no código). */
+internal data class IdentidadePreco(val tcgdexId: String, val languageCode: String, val numero: String?) {
+    /** Chave do preço salvo; null = carta não identificada (sem preço). */
+    val chave: Pair<String, String>?
+        get() = (tcgdexId to languageCode).takeIf { tcgdexId.isNotBlank() && !tcgdexId.startsWith(UNIDENTIFIED_ID) }
+}
+
+internal fun identidadePreco(item: ScannedCardItem) =
+    IdentidadePreco(item.tcgdexId, item.languageCode, item.cardNumber?.trim())
 
 /** Só o progresso da atualização de preços (separado do InventoryViewModel). */
 @HiltViewModel

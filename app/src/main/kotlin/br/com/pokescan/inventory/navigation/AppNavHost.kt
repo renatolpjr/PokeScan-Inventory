@@ -75,7 +75,7 @@ data class ColecaoRoute(val language: String, val setId: String)
 
 /** O nome `itemId` é lido pelo `CardDetailViewModel` via `SavedStateHandle`. */
 @Serializable
-data class DetalheRoute(val itemId: String)
+data class DetalheRoute(val itemId: String, val aviso: String? = null)
 
 private data class BottomItem(
     val route: Any,
@@ -168,6 +168,12 @@ fun PokeScanAppRoot() {
                         onBack = { navController.popBackStack() },
                         onDeleted = { navController.popBackStack() },
                         onOpenCatalog = { navController.navigateToTab(CatalogoRoute) },
+                        onReprocessed = { novoId, mensagem ->
+                            // Troca o detalhe pelo item novo: voltar leva para onde estava antes.
+                            navController.navigate(DetalheRoute(itemId = novoId, aviso = mensagem)) {
+                                popUpTo<DetalheRoute> { inclusive = true }
+                            }
+                        },
                     )
                 }
             }

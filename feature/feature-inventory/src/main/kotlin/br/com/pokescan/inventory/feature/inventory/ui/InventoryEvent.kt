@@ -17,6 +17,18 @@ sealed interface InventoryEvent {
      * SKU ou substituída pelo resultado do reprocessamento. O detalhe volta para a lista.
      */
     data class CartaRemovida(override val mensagem: String) : InventoryEvent
+
+    /**
+     * Reprocessada no detalhe: o resultado é um item novo ([novoItemId]) da mesma foto. O detalhe
+     * troca para ele em vez de fechar.
+     */
+    data class CartaReprocessada(override val mensagem: String, val novoItemId: String) : InventoryEvent
+
+    /** Carta marcada como revisada no detalhe: volta na hora para a tela anterior. */
+    data class CartaRevisada(override val mensagem: String) : InventoryEvent
+
+    /** A foto foi girada e gravada: o snackbar oferece reprocessar com a foto nova. */
+    data class FotoGirada(override val mensagem: String) : InventoryEvent
 }
 
 /** Fila de eventos com buffer: o evento espera a tela voltar em vez de se perder. */

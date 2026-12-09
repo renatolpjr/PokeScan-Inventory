@@ -21,9 +21,12 @@ import br.com.pokescan.inventory.domain.inventory.SetSuggestion
 import br.com.pokescan.inventory.domain.inventory.UNIDENTIFIED_ID
 import br.com.pokescan.inventory.domain.inventory.UpdateInventoryItemUseCase
 import br.com.pokescan.inventory.domain.inventory.UpsertScannedCardUseCase
+import br.com.pokescan.inventory.domain.inventory.naming.ItemNames
 import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRepository
 import br.com.pokescan.inventory.domain.inventory.carddata.CardDataRequest
 import br.com.pokescan.inventory.domain.inventory.carddata.CardDataResult
+import br.com.pokescan.inventory.domain.inventory.photo.PhotoRotationResult
+import br.com.pokescan.inventory.domain.inventory.photo.RotateItemPhotoUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -47,10 +50,14 @@ class CardDetailViewModel @Inject constructor(
     private val bulkActions: InventoryBulkActionsUseCase,
     private val observeInventoryItemsUseCase: ObserveInventoryItemsUseCase,
     private val upsertScannedCardUseCase: UpsertScannedCardUseCase,
+    private val rotateItemPhotoUseCase: RotateItemPhotoUseCase,
     savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
     private val itemId: String = checkNotNull(savedStateHandle["itemId"])
+
+    /** Resultado do reprocessamento que abriu esta tela (mostrado uma vez no snackbar). */
+    private val avisoInicial: String? = savedStateHandle["aviso"]
     private var itemOriginal: ScannedCardItem? = null
 
     /** Idioma do catálogo da carta ("zh" do item → "zh-tw"). */
@@ -73,6 +80,7 @@ class CardDetailViewModel @Inject constructor(
 
     init {
         carregar()
+        avisoInicial?.let { _eventos.trySend(InventoryEvent.Mensagem(it)) }
     }
 
     fun onAction(action: CardDetailAction) {
@@ -92,6 +100,7 @@ class CardDetailViewModel @Inject constructor(
             CardDetailAction.DescartarOpcoesCarta -> descartarOpcoesCarta()
             is CardDetailAction.ResponderSubstituicao -> responderSubstituicao(action.substituir)
             CardDetailAction.Reprocessar -> reprocessar()
+            is CardDetailAction.GirarFoto -> girarFoto(action.graus)
             CardDetailAction.Salvar -> salvarEdicao()
             CardDetailAction.MarcarRevisado -> marcarRevisado()
             CardDetailAction.Excluir -> excluirCarta()
@@ -164,14 +173,26 @@ class CardDetailViewModel @Inject constructor(
         preencher(pendente.carta, manterDigitados = !substituir)
     }
 
+    /**
+     * Busca a carta pelo número depois de uma pausa na digitação. Total pela metade ("079/07") não
+     * busca: com ele a busca acharia a carta errada e trocaria o campo no meio da digitação.
+     * Sem total e sem coleção escolhida espera mais e só mostra as opções (não preenche sozinho).
+     */
     private fun agendarBuscaCarta(esperaMs: Long = ESPERA_DIGITACAO_NUMERO_MS) {
         buscaCarta?.cancel()
-        if (!CardNumberInput.isSearchable(_uiState.value.numero)) {
+        val estado = _uiState.value
+        val digitacao = numeroDigitado(estado.numero)
+        if (digitacao == NumeroDigitado.INVALIDO || digitacao == NumeroDigitado.TOTAL_INCOMPLETO) {
             _uiState.update { it.copy(avisoBusca = null, buscandoCarta = false) }
             return
         }
+        val espera = if (digitacao == NumeroDigitado.SEM_TOTAL && estado.colecaoId == null) {
+            maxOf(esperaMs, ESPERA_DIGITACAO_SEM_TOTAL_MS)
+        } else {
+            esperaMs
+        }
         buscaCarta = viewModelScope.launch {
-            delay(esperaMs)
+            delay(espera)
             buscarCarta()
         }
     }
@@ -189,11 +210,15 @@ class CardDetailViewModel @Inject constructor(
             )
         }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
         _uiState.update { it.copy(buscandoCarta = false) }
+        // O usuário continuou digitando: o resultado é de um número que já mudou.
+        if (_uiState.value.numero != estado.numero) return
+        // Só preenche sozinho com número completo (total inteiro ou coleção escolhida na lista).
+        val completo = estado.colecaoId != null || numeroDigitado(estado.numero) == NumeroDigitado.COMPLETO
         when {
             cartas.isEmpty() -> _uiState.update {
                 it.copy(avisoBusca = avisoSemCarta(estado.numero, estado.colecao.takeIf { c -> c.isNotBlank() }))
             }
-            cartas.size == 1 -> aplicar(cartas.single())
+            cartas.size == 1 && completo -> aplicar(cartas.single())
             // Impressões diferentes (normal/holo) ou coleções que o texto não separou.
             else -> _uiState.update { it.copy(opcoesCarta = cartas) }
         }
@@ -242,6 +267,32 @@ class CardDetailViewModel @Inject constructor(
         }
     }
 
+    // ------------------------------------------------------------------ girar a foto
+
+    /** Grava o giro no arquivo da foto (ou numa cópia, sem permissão de escrita) e oferece reprocessar. */
+    fun girarFoto(graus: Int) {
+        val item = itemOriginal ?: return
+        viewModelScope.launch {
+            val resultado = runCatching { rotateItemPhotoUseCase.execute(item.id, graus) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrElse { PhotoRotationResult.Failed(it.message ?: "erro desconhecido") }
+            when (resultado) {
+                is PhotoRotationResult.Saved -> {
+                    FotoRevisoes.marcarAlterada(resultado.uri)
+                    _eventos.send(InventoryEvent.FotoGirada(MENSAGEM_FOTO_GIRADA))
+                }
+                is PhotoRotationResult.SavedCopy -> {
+                    FotoRevisoes.marcarAlterada(resultado.uri)
+                    itemOriginal = itemOriginal?.copy(localPhotoUri = resultado.uri)
+                    _uiState.update { it.copy(imagemUri = resultado.uri, temFoto = true) }
+                    _eventos.send(InventoryEvent.FotoGirada(MENSAGEM_FOTO_GIRADA_COPIA))
+                }
+                is PhotoRotationResult.Failed ->
+                    _eventos.send(InventoryEvent.Mensagem("Não foi possível girar a foto: ${resultado.reason}"))
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ reprocessar
 
     /** Devolve a foto à fila de reconhecimento e mostra o resultado quando ele chegar. */
@@ -265,7 +316,14 @@ class CardDetailViewModel @Inject constructor(
                 return@launch
             }
             val novo = aguardarReprocessamento(observeInventoryItemsUseCase, foto, desde)
-            _eventos.send(InventoryEvent.CartaRemovida(MENSAGEM_REPROCESSADA + descreverReprocessamento(novo)))
+            val mensagem = MENSAGEM_REPROCESSADA + descreverReprocessamento(novo)
+            if (novo != null) {
+                // O reprocessamento cria um item novo da mesma foto: a tela abre ele no lugar (não fecha).
+                _eventos.send(InventoryEvent.CartaReprocessada(mensagem, novo.id))
+            } else {
+                // Ainda na fila ou somada a um item igual: o item desta tela não existe mais.
+                _eventos.send(InventoryEvent.CartaRemovida(mensagem))
+            }
         }
     }
 
@@ -296,14 +354,21 @@ class CardDetailViewModel @Inject constructor(
     }
 
     fun salvarEdicao() {
-        val original = itemOriginal ?: return
         viewModelScope.launch {
+            if (salvar() == ResultadoSalvar.SALVO) _eventos.send(InventoryEvent.Mensagem("Alterações salvas com sucesso"))
+        }
+    }
+
+    /** Grava o formulário. Erros e a mescla por SKU já mandam o evento; o sucesso fica com quem chamou. */
+    private suspend fun salvar(marcarRevisada: Boolean = false): ResultadoSalvar {
+        val original = itemOriginal ?: return ResultadoSalvar.FALHOU
+        run {
             val estado = _uiState.value
             val quantidade = estado.quantidade.toIntOrNull()?.coerceAtLeast(1) ?: 1
             val preco = parsePreco(estado.preco)
             if (estado.preco.isNotBlank() && preco == null) {
                 _eventos.send(InventoryEvent.Mensagem("Preço inválido: use o formato 12,50 ou 1.234,56"))
-                return@launch
+                return ResultadoSalvar.FALHOU
             }
             val skuEditado = original.skuManuallyEdited || estado.sku.trim() != original.sku
             val escolhida = cartaEscolhida
@@ -315,7 +380,8 @@ class CardDetailViewModel @Inject constructor(
                 tcgdexImageUrl = escolhida?.imageUrl ?: original.tcgdexImageUrl,
                 reviewStatus = if (escolhida != null) ReviewStatus.CONFIRMED else original.reviewStatus,
                 recognitionIssue = if (escolhida != null) null else original.recognitionIssue,
-                name = estado.nome,
+                // O campo mostra "Nome (000/000)", mas o banco guarda só o nome (sem repetir a numeração).
+                name = ItemNames.nameWithoutNumber(estado.nome, estado.numero),
                 expansion = estado.colecao.ifBlank { null },
                 cardNumber = estado.numero.trim().ifBlank { null },
                 rarity = estado.raridade.ifBlank { null },
@@ -328,19 +394,36 @@ class CardDetailViewModel @Inject constructor(
                 // Preço digitado à mão deixa de acompanhar o MYP Cards.
                 priceFromMarket = original.priceFromMarket && preco == original.price,
             )
-            val resultado = runCatching { updateInventoryItemUseCase.execute(atualizado) }
-            resultado.onSuccess { idFinal ->
+            val idFinal = try {
+                updateInventoryItemUseCase.execute(atualizado)
+            } catch (erro: CancellationException) {
+                throw erro
+            } catch (erro: Exception) {
+                _eventos.send(InventoryEvent.Mensagem("Não foi possível salvar: ${erro.message ?: "erro desconhecido"}"))
+                return ResultadoSalvar.FALHOU
+            }
+            run {
                 if (idFinal != original.id) {
                     // SKU igual a outro item do lote: o estoque foi somado nele e este item deixou de existir.
+                    // "Marcar revisado" marca o item que ficou (antes de sair da tela).
+                    if (marcarRevisada) {
+                        runCatching { markItemReviewedUseCase.execute(idFinal) }
+                            .onFailure { if (it is CancellationException) throw it }
+                    }
                     _eventos.send(InventoryEvent.CartaRemovida(MENSAGEM_MESCLADA))
-                    return@launch
+                    return ResultadoSalvar.MESCLADO
                 }
                 // Total digitado ("036/103") numa coleção sem total no catálogo (PokéWallet):
-                // a coleção aprende, para as próximas cartas e para o código do MYP.
-                escolhida?.let { carta ->
+                // a coleção aprende, para as próximas cartas e para o código do MYP. É correção
+                // manual: troca também um total aprendido errado de uma leitura (071 lido 070).
+                val numeroMudou = estado.numero.trim() != original.cardNumber?.trim().orEmpty()
+                val idCatalogo = escolhida?.tcgdexId
+                    ?: original.tcgdexId.takeIf { numeroMudou && it.isNotBlank() && !it.startsWith(UNIDENTIFIED_ID) }
+                idCatalogo?.let { id ->
                     CardNumberInput.parse(estado.numero)?.second?.trimStart('0')?.toIntOrNull()?.let { total ->
-                        runCatching { upsertScannedCardUseCase.learnPrintedTotal(carta.tcgdexId, carta.language, total) }
-                            .onFailure { if (it is CancellationException) throw it }
+                        runCatching {
+                            upsertScannedCardUseCase.learnPrintedTotal(id, escolhida?.language ?: idiomaCatalogo, total, replace = true)
+                        }.onFailure { if (it is CancellationException) throw it }
                     }
                 }
                 val salvo = getInventoryItemByIdUseCase.execute(idFinal) ?: atualizado
@@ -355,19 +438,37 @@ class CardDetailViewModel @Inject constructor(
                         sugestao = if (salvo.reviewStatus == ReviewStatus.CONFIRMED) null else it.sugestao,
                     )
                 }
-                _eventos.send(InventoryEvent.Mensagem("Alterações salvas com sucesso"))
-            }.onFailure { erro ->
-                if (erro is CancellationException) throw erro
-                _eventos.send(InventoryEvent.Mensagem("Não foi possível salvar: ${erro.message ?: "erro desconhecido"}"))
             }
         }
+        return ResultadoSalvar.SALVO
     }
 
+    /**
+     * Marca como revisada e volta para a tela anterior ([InventoryEvent.CartaRevisada]). Alterações
+     * ainda não salvas no formulário são salvas antes, para não se perderem ao sair; se o salvamento
+     * falhar (ex.: preço inválido), a tela fica aberta com o aviso.
+     */
     fun marcarRevisado() {
         viewModelScope.launch {
-            markItemReviewedUseCase.execute(itemId)
-            _uiState.update { it.copy(reviewStatus = ReviewStatus.CONFIRMED, sugestao = null) }
-            _eventos.send(InventoryEvent.Mensagem("Carta marcada como revisada"))
+            if (_uiState.value.podeSalvar) {
+                when (salvar(marcarRevisada = true)) {
+                    ResultadoSalvar.SALVO -> Unit
+                    // Mesclada em outro item: o salvar já marcou o item que ficou e voltou para a lista.
+                    // Falhou (aviso na tela): não marca e fica na tela.
+                    ResultadoSalvar.MESCLADO, ResultadoSalvar.FALHOU -> return@launch
+                }
+            }
+            val resultado = runCatching { markItemReviewedUseCase.execute(itemId) }
+                .onFailure { if (it is CancellationException) throw it }
+            if (resultado.isFailure) {
+                _eventos.send(InventoryEvent.Mensagem("Não foi possível marcar como revisada."))
+                return@launch
+            }
+            // Revisar troca o SKU provisório pelo dos dados da carta; cópia igual do lote soma o estoque.
+            val ficou = resultado.getOrNull() ?: itemId
+            val sku = getInventoryItemByIdUseCase.execute(ficou)?.sku ?: _uiState.value.sku
+            _uiState.update { it.copy(reviewStatus = ReviewStatus.CONFIRMED, sugestao = null, podeSalvar = false, sku = sku) }
+            _eventos.send(InventoryEvent.CartaRevisada(if (ficou == itemId) MENSAGEM_REVISADA else MENSAGEM_REVISADA_SOMADA))
         }
     }
 
@@ -443,10 +544,13 @@ class CardDetailViewModel @Inject constructor(
         }
     }
 
+    private enum class ResultadoSalvar { SALVO, MESCLADO, FALHOU }
+
     private companion object {
         const val MIN_CARACTERES_COLECAO = 3
         const val ESPERA_DIGITACAO_COLECAO_MS = 250L
         const val ESPERA_DIGITACAO_NUMERO_MS = 700L
+        const val ESPERA_DIGITACAO_SEM_TOTAL_MS = 1_500L
         const val MARGEM_RELOGIO_MS = 2_000L
     }
 }
@@ -480,6 +584,24 @@ internal fun conflitosComDigitados(estado: CardDetailUiState, carta: CardMatch, 
             add("Raridade: \"${estado.raridade.trim()}\" → \"$raridade\"")
         }
     }
+
+/** Situação do número enquanto é digitado no detalhe. */
+internal enum class NumeroDigitado { INVALIDO, SEM_TOTAL, TOTAL_INCOMPLETO, COMPLETO }
+
+/**
+ * "079/071" e "41/86" = completo; "079/07" e "079/" = total pela metade (o total impresso tem pelo
+ * menos tantos dígitos quanto o número); "79" = sem total; "TG05/TG30" = completo.
+ */
+internal fun numeroDigitado(texto: String): NumeroDigitado {
+    if (texto.trim().endsWith("/") || texto.trim().endsWith("|")) {
+        return if (CardNumberInput.isSearchable(texto.trim().dropLast(1))) NumeroDigitado.TOTAL_INCOMPLETO else NumeroDigitado.INVALIDO
+    }
+    val (numero, total) = CardNumberInput.parse(texto) ?: return NumeroDigitado.INVALIDO
+    if (total == null) return NumeroDigitado.SEM_TOTAL
+    val digitosNumero = numero.count { it.isDigit() }
+    val digitosTotal = total.count { it.isDigit() }
+    return if (digitosTotal >= digitosNumero) NumeroDigitado.COMPLETO else NumeroDigitado.TOTAL_INCOMPLETO
+}
 
 /**
  * Preenche nome, coleção, número completo e raridade com a carta do catálogo. Preço, quantidade,

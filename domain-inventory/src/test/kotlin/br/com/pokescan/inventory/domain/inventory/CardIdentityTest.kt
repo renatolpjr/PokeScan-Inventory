@@ -33,4 +33,13 @@ class CardIdentityTest {
         assertThat(CardIdentity.fullNumber("246", 208, padNumberToTotal = true)).isEqualTo("246/208")
         assertThat(CardIdentity.fullNumber("36", 103)).isEqualTo("36/103")
     }
+
+    @Test
+    fun `troca o total aprendido errado mantendo a largura impressa`() {
+        assertThat(CardIdentity.replaceTotal("012/070", 70, 71)).isEqualTo("012/071")
+        assertThat(CardIdentity.replaceTotal("12/70", 70, 71)).isEqualTo("12/71")
+        // Outro total ou sem total: não mexe.
+        assertThat(CardIdentity.replaceTotal("012/086", 70, 71)).isNull()
+        assertThat(CardIdentity.replaceTotal("012", 70, 71)).isNull()
+    }
 }

@@ -18,6 +18,8 @@ class RoomManualCardLookupTest {
         set("sv10", "pt", "Rivais Predestinados", "DRI", printedTotal = 182, total = 244),
         set("pw--245", "zh-tw", "30th Celebration", "30THC", printedTotal = null, total = 165),
         set("pw--1", "zh-tw", "151C", "151C", printedTotal = null, total = 192),
+        set("SV2P", "ja", "スノーハザード", null, printedTotal = 71, total = 99),
+        set("SV5M", "ja", "サイバージャッジ", null, printedTotal = 71, total = 100),
     )
     private val cards = listOf(
         card("me04-041", "pt", "041", "Gourgeist ex", "me04", rarity = "Dupla Rara"),
@@ -27,6 +29,8 @@ class RoomManualCardLookupTest {
         card("sv10-036-holo", "pt", "036", "Pikachu", "sv10"),
         card("pw-pikachu", "zh-tw", "36", "Pikachu", "pw--245"),
         card("pw-151-36", "zh-tw", "36", "Kakuna", "pw--1"),
+        card("SV2P-079", "ja", "079", "ベラカス", "SV2P", rarity = "AR"),
+        card("SV5M-079", "ja", "079", "ドリュウズ", "SV5M", rarity = "AR"),
     )
 
     private val dao = fakeDao()
@@ -77,6 +81,17 @@ class RoomManualCardLookupTest {
     }
 
     @Test
+    fun `colecao errada no campo ainda oferece as cartas de mesmo numero e total de outras colecoes`() = runTest {
+        // Item reconhecido como Rabsca (Snow Hazard, SV2P 079/071); a carta é a Excadrill SV5M 079/071.
+        val cartas = lookup.findCards("ja", "079/071", setText = "スノーハザード", name = "Rabsca")
+        assertThat(cartas.map { it.tcgdexId }).containsExactly("SV2P-079", "SV5M-079").inOrder()
+        assertThat(cartas.map { it.fullNumber }.distinct()).containsExactly("079/071")
+
+        // Coleção escolhida na lista continua filtrando só por ela.
+        assertThat(lookup.findCards("ja", "079/071", setId = "SV5M").map { it.tcgdexId }).containsExactly("SV5M-079")
+    }
+
+    @Test
     fun `numero que nao existe na colecao nao inventa carta`() = runTest {
         assertThat(lookup.findCards("pt", "999", setId = "me04")).isEmpty()
         assertThat(lookup.findCards("pt", "abc")).isEmpty()
@@ -90,6 +105,15 @@ class RoomManualCardLookupTest {
         assertThat(RoomManualCardLookup.fullNumber("36", null, "036", "103")).isEqualTo("036/103")
         assertThat(RoomManualCardLookup.fullNumber("TG05", null, "TG05", "TG30")).isEqualTo("TG05/TG30")
         assertThat(RoomManualCardLookup.fullNumber("36", null, "36", null)).isEqualTo("36")
+    }
+
+    @Test
+    fun `total digitado corrige o aprendido errado so na PokeWallet`() {
+        // Coleção da PokéWallet aprendeu 70 de uma leitura "012/070"; o usuário digita 071.
+        assertThat(RoomManualCardLookup.fullNumber("12", 70, "012", "071", pokeWallet = true)).isEqualTo("012/071")
+        assertThat(RoomManualCardLookup.fullNumber("12", 70, "012", null, pokeWallet = true)).isEqualTo("012/070")
+        // TCGdex: o total oficial da coleção vale.
+        assertThat(RoomManualCardLookup.fullNumber("041", 86, "041", "088")).isEqualTo("041/086")
     }
 
     // ------------------------------------------------------------------ catálogo falso
