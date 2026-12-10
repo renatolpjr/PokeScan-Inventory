@@ -162,7 +162,7 @@ class ItemPhotoOrganizerTest {
     @Test
     fun `marcar como revisada organiza a foto`() = runTest {
         repo.put(item("1", status = ReviewStatus.NEEDS_REVIEW))
-        MarkItemReviewedUseCase(repo, ClockProvider { 5L }, organizer).execute("1")
+        MarkItemReviewedUseCase(repo, ClockProvider { 5L }, photoOrganizer = organizer).execute("1")
 
         assertThat(store.placements).hasSize(1)
     }
