@@ -38,7 +38,13 @@ object SetNames {
     fun idsMatching(query: String): List<String> {
         val q = query.trim()
         if (q.length < 3) return emptyList()
-        return (ENGLISH + LatinSetNames.allEnglish()).filterValues { it.contains(q, ignoreCase = true) }.keys.toList()
+        // Os dois mapas podem trazer o mesmo id com caixa diferente (SV5M × sv5m): um id só, com a
+        // grafia de ENGLISH quando existir.
+        val porId = LinkedHashMap<String, Pair<String, String>>()
+        (LatinSetNames.allEnglish().asSequence() + ENGLISH.asSequence()).forEach { (id, nome) ->
+            porId[id.uppercase()] = id to nome
+        }
+        return porId.values.filter { it.second.contains(q, ignoreCase = true) }.map { it.first }
     }
 
     private val byUpperId: Map<String, String> by lazy { ENGLISH.mapKeys { it.key.uppercase() } }
