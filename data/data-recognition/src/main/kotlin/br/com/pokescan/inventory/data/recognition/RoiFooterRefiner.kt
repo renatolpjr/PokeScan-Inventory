@@ -19,6 +19,7 @@ import br.com.pokescan.inventory.domain.recognition.model.CroppedCardImage
 import br.com.pokescan.inventory.domain.recognition.model.OcrFields
 import br.com.pokescan.inventory.domain.recognition.model.SourceGeometry
 import br.com.pokescan.inventory.vision.opencv.ImageOrientation
+import br.com.pokescan.inventory.vision.opencv.OcrImageFilters
 import br.com.pokescan.inventory.vision.opencv.OcrRoiEnhancer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -29,8 +30,8 @@ import kotlin.math.roundToInt
 
 /**
  * Relê o rodapé na foto original, em resolução máxima: decodifica só a região em volta da linha
- * da numeração (`BitmapRegionDecoder`, sem carregar a foto inteira), deixa em pé, ajusta as letras
- * para ~40 px por linha e roda o OCR. Se o rodapé ainda não casar, tenta variantes de contraste
+ * da numeração (`BitmapRegionDecoder`, sem carregar a foto inteira), deixa em pé, amplia as letras
+ * para ~40 px por linha, aplica nitidez e roda o OCR (o motor chama sempre, não só sem rodapé). Se o rodapé ainda não casar, tenta variantes de contraste
  * (CLAHE, invertida, binarizada) e para na primeira que confirmar o rodapé.
  */
 class RoiFooterRefiner @Inject constructor(
@@ -48,7 +49,13 @@ class RoiFooterRefiner @Inject constructor(
         var bestText: String? = null
         try {
             val original: (Bitmap) -> Bitmap? = { it }
-            val passes = listOf("original" to original) + OcrRoiEnhancer.variants()
+            // 1ª passada: a região já ampliada (~40 px por linha) com nitidez; depois a original e
+            // as variantes de contraste.
+            val sharpened: (Bitmap) -> Bitmap? = { OcrImageFilters.sharpen(it) }
+            val all = listOf("nitida" to sharpened, "original" to original) + OcrRoiEnhancer.variants()
+            // Rodapé já lido na carta inteira (sigla fora do catálogo): só a passada com nitidez, e
+            // só vale se confirmar o rodapé. Variantes de contraste trocavam leituras certas.
+            val passes = if (fields.footerMatched) all.take(1) else all
             for ((name, make) in passes) {
                 val variant = make(region) ?: continue
                 val read = try {
@@ -66,6 +73,7 @@ class RoiFooterRefiner @Inject constructor(
         } finally {
             region.recycle()
         }
+        if (fields.footerMatched) return null
         // Nada confirmou nem achou número: devolve só o texto lido (o motor não usa como sigla/número).
         return best ?: bestText?.let { FooterReading(OcrFields(footerText = it), "texto") }
     }
