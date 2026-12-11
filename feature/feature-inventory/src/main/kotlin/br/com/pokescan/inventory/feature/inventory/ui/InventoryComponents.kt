@@ -267,6 +267,13 @@ internal fun SugestaoCard(
                 fontWeight = FontWeight.SemiBold,
             )
             Text(sugestao.texto, style = MaterialTheme.typography.bodySmall)
+            sugestao.lido?.let { lido ->
+                Text(
+                    "O que li: $lido",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
             when (sugestao.acao) {
                 AcaoSugerida.ABRIR_CATALOGO -> TextButton(onClick = onOpenCatalog) { Text(sugestao.acao.rotulo) }
                 AcaoSugerida.EDITAR_MANUALMENTE -> if (onEdit != null) {

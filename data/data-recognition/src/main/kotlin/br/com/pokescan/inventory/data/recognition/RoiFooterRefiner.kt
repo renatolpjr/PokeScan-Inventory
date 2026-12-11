@@ -45,6 +45,7 @@ class RoiFooterRefiner @Inject constructor(
         val region = withContext(ioDispatcher) { decodeUpright(source, plan) } ?: return null
 
         var best: FooterReading? = null
+        var bestText: String? = null
         try {
             val original: (Bitmap) -> Bitmap? = { it }
             val passes = listOf("original" to original) + OcrRoiEnhancer.variants()
@@ -58,11 +59,15 @@ class RoiFooterRefiner @Inject constructor(
                 Log.d(TAG, "rodape_roi variante=$name ancora=${plan.anchored} ok=${read.footerMatched} texto=\"${read.footerText}\"")
                 if (read.footerMatched) return FooterReading(read, name)
                 if (best == null && read.cardNumber != null) best = FooterReading(read, name)
+                // Sem número: guarda o texto com mais dígitos só para mostrar o que foi lido.
+                val text = read.footerText
+                if (text != null && text.count { it.isDigit() } > (bestText?.count { it.isDigit() } ?: -1)) bestText = text
             }
         } finally {
             region.recycle()
         }
-        return best
+        // Nada confirmou nem achou número: devolve só o texto lido (o motor não usa como sigla/número).
+        return best ?: bestText?.let { FooterReading(OcrFields(footerText = it), "texto") }
     }
 
     /** Região da foto original na resolução do plano, já em pé e com ~40 px por linha. */

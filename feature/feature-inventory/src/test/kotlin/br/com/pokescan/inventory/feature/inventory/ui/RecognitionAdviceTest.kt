@@ -25,6 +25,16 @@ class RecognitionAdviceTest {
     }
 
     @Test
+    fun `texto ilegivel leva o que foi lido para a tela`() {
+        val lido = "coleção S120 · número 76/72 · releitura do rodapé \"S120 E TOIT2 AR\""
+        val sugestao = RecognitionAdvice.para(RecognitionDiagnosis(RecognitionIssue.TEXTO_ILEGIVEL, lido))
+        assertThat(sugestao.lido).isEqualTo(lido)
+        // O resumo agrupa por motivo, sem o texto lido de cada foto.
+        val itens = listOf(item("a", sugestao), item("b", sugestao.copy(lido = "outro")))
+        assertThat(resumirMotivos(itens).single().second).isEqualTo(2)
+    }
+
+    @Test
     fun `catalogo ausente cita o idioma e leva ao catalogo`() {
         val sugestao = RecognitionAdvice.para(RecognitionDiagnosis(RecognitionIssue.CATALOGO_IDIOMA_AUSENTE, "zh-tw"))
         assertThat(sugestao.titulo).contains("zh-tw")

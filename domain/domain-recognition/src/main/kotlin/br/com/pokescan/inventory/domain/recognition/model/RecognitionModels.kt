@@ -52,6 +52,8 @@ data class OcrFields(
      * numeração como âncora para recortar a região certa da foto original.
      */
     val lines: List<OcrLine> = emptyList(),
+    /** Texto lido na releitura do rodapé em alta resolução quando ela não confirmou o rodapé (só diagnóstico). */
+    val roiFooterText: String? = null,
 ) {
     /**
      * Leitura sem nada que identifique a carta: nem rodapé, nem número, nem nome, ou quase
