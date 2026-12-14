@@ -19,8 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Em PR, usa o commit da branch: a ref de merge nem sempre existe quando o job começa.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Em PR, usa a branch: a ref de merge não existia quando o job começava e o checkout
+          # por SHA (64 caracteres neste repositório) também falhou.
+          ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,8 +42,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Em PR, usa o commit da branch: a ref de merge nem sempre existe quando o job começa.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Em PR, usa a branch: a ref de merge não existia quando o job começava e o checkout
+          # por SHA (64 caracteres neste repositório) também falhou.
+          ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -67,8 +69,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Em PR, usa o commit da branch: a ref de merge nem sempre existe quando o job começa.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Em PR, usa a branch: a ref de merge não existia quando o job começava e o checkout
+          # por SHA (64 caracteres neste repositório) também falhou.
+          ref: ${{ github.head_ref || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
