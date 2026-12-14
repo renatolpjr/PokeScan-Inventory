@@ -335,4 +335,27 @@ class CardTextParserTest {
         val year = CardTextParser.parseFooterRegion(listOf(OcrLine("A4x2 lus.Tomokazo Komiyg 2022 Pokémon/Nintendo", 0.5f, 0.5f, 0.3f)))
         assertThat(year.cardNumber).isNull()
     }
+
+    @Test
+    fun `faixa do nome recortada le nome e PS mesmo fora do topo da imagem`() {
+        // Na ROI do nome as linhas ficam no meio da faixa (centerY ~0.5), fora da regra "topo < 0.14".
+        val fields = CardTextParser.parseNameRegion(
+            listOf(
+                OcrLine("Basic", 0.08f, 0.3f, 0.2f),
+                OcrLine("Gourgeist ex", 0.35f, 0.5f, 0.45f),
+                OcrLine("HP 310", 0.85f, 0.5f, 0.4f),
+            ),
+        )
+        assertThat(fields.cardName).isEqualTo("Gourgeist ex")
+        assertThat(fields.hp).isEqualTo("310")
+        assertThat(fields.cardNumber).isNull()
+    }
+
+    @Test
+    fun `faixa do nome vazia ou so com numeros nao inventa nome`() {
+        assertThat(CardTextParser.parseNameRegion(emptyList()).cardName).isNull()
+        val digits = CardTextParser.parseNameRegion(listOf(OcrLine("120", 0.4f, 0.5f, 0.4f)))
+        assertThat(digits.cardName).isNull()
+        assertThat(digits.footerMatched).isFalse()
+    }
 }

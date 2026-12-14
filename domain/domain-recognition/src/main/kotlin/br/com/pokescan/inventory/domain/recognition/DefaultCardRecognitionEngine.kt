@@ -28,6 +28,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
     private val clockProvider: ClockProvider,
     private val embeddingCache: CandidateEmbeddingCache = NoOpCandidateEmbeddingCache,
     private val footerRefiner: FooterRefiner = NoOpFooterRefiner,
+    private val nameRegionReader: NameRegionReader = NoOpNameRegionReader,
 ) : CardRecognitionEngine {
 
     override suspend fun recognize(input: RecognitionInput): RecognitionResult {
@@ -65,10 +66,14 @@ class DefaultCardRecognitionEngine @Inject constructor(
         }
         timings["ocr"] = clockProvider.now() - ocrStart
 
-        // Rodapé não confirmado: relê a região da numeração na foto original, em resolução máxima
-        // e com variantes de contraste (reflexo, pouca luz, texto sobre textura).
+        // OCR por ROI do rodapé: relê a região da numeração na foto original, em resolução máxima,
+        // ampliada e com nitidez (depois variantes de contraste), quando o rodapé não foi
+        // confirmado OU foi "confirmado" com uma sigla que não existe no catálogo (avaliação no
+        // emulador: M1L lido "OMI"). Rodapé confirmado com sigla conhecida não é relido: reler
+        // sempre trocou leituras certas por erradas (total 101 → 100) e dobrou o tempo por carta.
         var footerRoiVariant: String? = null
-        if (!fields.footerMatched) {
+        val footerTrusted = fields.footerMatched && runCatchingCancellable { isKnownSetCode(fields, input) }.getOrDefault(false)
+        if (!footerTrusted) {
             val roiStart = clockProvider.now()
             val reading = runCatchingCancellable { footerRefiner.refine(cropped, fields, input.language) }.getOrNull()
             if (reading != null) {
@@ -83,6 +88,19 @@ class DefaultCardRecognitionEngine @Inject constructor(
                 }
             }
             timings["footer_roi"] = clockProvider.now() - roiStart
+        }
+
+        // OCR por ROI do nome: sem nome na carta inteira (texto sobre a arte, letras pequenas),
+        // relê a faixa fixa do topo da carta endireitada, ampliada e com nitidez.
+        var nameFromRoi = false
+        if (fields.cardName == null) {
+            val nameStart = clockProvider.now()
+            val read = runCatchingCancellable { nameRegionReader.read(cropped, input.language) }.getOrNull()
+            if (read?.cardName != null) {
+                fields = fields.copy(cardName = read.cardName, hp = fields.hp ?: read.hp)
+                nameFromRoi = true
+            }
+            timings["name_roi"] = clockProvider.now() - nameStart
         }
 
         // Idioma que a própria carta indica: o impresso no rodapé ("CRI EN 041/086") ou, sem ele,
@@ -145,6 +163,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
                 cropAreaRatio = cropped.areaRatio,
                 usedAlternativeCrop = usedAlternative,
                 footerRoiVariant = footerRoiVariant,
+                nameFromRoi = nameFromRoi,
             )
         }
 
@@ -235,6 +254,7 @@ class DefaultCardRecognitionEngine @Inject constructor(
             cropAreaRatio = cropped.areaRatio,
             usedAlternativeCrop = usedAlternative,
             footerRoiVariant = footerRoiVariant,
+            nameFromRoi = nameFromRoi,
         )
     }
 
@@ -448,6 +468,30 @@ class DefaultCardRecognitionEngine @Inject constructor(
      * Carta chinesa: não procura em outros idiomas. O número+total dela casa por acaso com coleções
      * de outros idiomas (Pikachu 036/103 → Pincurchin DLR 036/103 em português).
      */
+    /**
+     * A sigla lida é de uma coleção do catálogo: sigla impressa exata, ou o id da coleção (japonês)
+     * igual à sigla, aceitando a marca de regulamentação grudada na frente ("HSV6" → SV6). Sigla
+     * casada só por semelhança ("OMI" → SV9a pelo total) não conta.
+     */
+    private suspend fun isKnownSetCode(fields: OcrFields, input: RecognitionInput): Boolean {
+        val code = fields.setCode?.let(::compactCode)?.takeIf { it.isNotEmpty() } ?: return false
+        if (catalog.resolveSetId(fields.setCode) != null) return true
+        val resolved = catalog.resolveSetIdFor(fields, provisionalLanguage(fields, input))?.let(::compactCode) ?: return false
+        return code == resolved || (code.endsWith(resolved) && code.length - resolved.length <= 1)
+    }
+
+    private fun compactCode(code: String): String = code.uppercase().filter { it.isLetterOrDigit() }
+
+    /** Idioma provável antes da releitura do rodapé (mesma regra usada depois para o catálogo). */
+    private fun provisionalLanguage(fields: OcrFields, input: RecognitionInput): String {
+        val script = when (fields.detectedScript) {
+            "ja" -> "ja"
+            "zh" -> "zh-tw"
+            else -> null
+        }
+        return (fields.languageCode ?: script)?.takeIf { it in input.availableLanguages } ?: input.language
+    }
+
     private fun isChinese(language: String): Boolean = language.startsWith("zh")
 
     private fun stripZeros(value: String): String = value.trimStart('0').ifEmpty { "0" }

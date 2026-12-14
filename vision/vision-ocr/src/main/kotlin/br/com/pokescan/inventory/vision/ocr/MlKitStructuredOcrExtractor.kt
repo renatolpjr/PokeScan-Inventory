@@ -56,8 +56,24 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
                 recognize(
                     bitmap,
                     if (language.startsWith("ja", ignoreCase = true)) japaneseRecognizer else latinRecognizer,
-                    footerOnly = true,
+                    region = Region.FOOTER,
                 )
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+    /**
+     * Faixa do nome (topo da carta, ampliada): japonês/chinês leem kana e ideogramas (e também
+     * letras latinas); os outros idiomas usam o reconhecedor latino.
+     */
+    override suspend fun extractName(image: CroppedCardImage, language: String): OcrFields =
+        withContext(Dispatchers.IO) {
+            val bitmap = BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size)
+                ?: return@withContext OcrFields(ocrError = "BitmapFactory: região do nome não decodificou")
+            try {
+                val cjk = language.startsWith("ja", ignoreCase = true) || language.startsWith("zh", ignoreCase = true)
+                recognize(bitmap, if (cjk) japaneseRecognizer else latinRecognizer, region = Region.NAME)
             } finally {
                 bitmap.recycle()
             }
@@ -109,7 +125,7 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
         }
     }
 
-    private fun recognize(bitmap: Bitmap, recognizer: TextRecognizer, footerOnly: Boolean = false): OcrFields {
+    private fun recognize(bitmap: Bitmap, recognizer: TextRecognizer, region: Region = Region.CARD): OcrFields {
         // Tasks.await bloqueia: por isso extract() roda em Dispatchers.IO.
         val result = try {
             Tasks.await(recognizer.process(InputImage.fromBitmap(bitmap, 0)))
@@ -136,7 +152,9 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
         val parsed = when {
             lines.isEmpty() -> CardTextParser.parseText(result.text)
             // Faixa recortada do rodapé: todas as linhas são rodapé, qualquer que seja a posição.
-            footerOnly -> CardTextParser.parseFooterRegion(lines)
+            region == Region.FOOTER -> CardTextParser.parseFooterRegion(lines)
+            // Faixa recortada do nome: todas as linhas são do topo da carta.
+            region == Region.NAME -> CardTextParser.parseNameRegion(lines)
             else -> CardTextParser.parse(lines)
         }
         return parsed.copy(
@@ -146,6 +164,9 @@ class MlKitStructuredOcrExtractor @Inject constructor() : OcrExtractor, Closeabl
             lines = lines,
         )
     }
+
+    /** Região lida: a carta inteira ou uma faixa recortada (ROI). */
+    private enum class Region { CARD, FOOTER, NAME }
 
     private companion object {
         const val TAG = "PokeScanOcr"

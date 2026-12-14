@@ -560,7 +560,35 @@ class DefaultCardRecognitionEngineTest {
     }
 
     @Test
-    fun `rodape ja confirmado nao rele em alta resolucao`() = runTest {
+    fun `rodape confirmado com sigla fora do catalogo e relido e a ROI corrige a sigla`() = runTest {
+        var calls = 0
+        val refiner = object : FooterRefiner {
+            override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading {
+                calls++
+                // Caso real do emulador: carta inteira leu "OMI 074/063"; a ROI ampliada leu "M1L".
+                return FooterReading(
+                    OcrFields(setCode = "M1L", cardNumber = "074", cardTotal = "063", footerMatched = true),
+                    variant = "nitida",
+                )
+            }
+        }
+        val engine = buildEngine(
+            ocrFields = OcrFields(setCode = "OMI", cardNumber = "074", cardTotal = "063", footerMatched = true, charCount = 80),
+            catalogCandidates = listOf(CatalogCardCandidate("M1L-074", "Pikachu", "074", "M1L", null, null, 63)),
+            visualScores = mapOf("M1L-074" to 0.9f),
+            footerRefiner = refiner,
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b1"))
+
+        assertThat(calls).isEqualTo(1)
+        assertThat(result.footerRoiVariant).isEqualTo("nitida")
+        assertThat(result.ocrFields.setCode).isEqualTo("M1L")
+        assertThat(result.stageTimingsMs).containsKey("footer_roi")
+    }
+
+    @Test
+    fun `rodape confirmado com sigla conhecida nao e relido`() = runTest {
         var calls = 0
         val refiner = object : FooterRefiner {
             override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading? {
@@ -580,6 +608,107 @@ class DefaultCardRecognitionEngineTest {
 
         assertThat(calls).isEqualTo(0)
         assertThat(result.footerRoiVariant).isNull()
+        assertThat(result.stageTimingsMs).doesNotContainKey("footer_roi")
+    }
+
+    @Test
+    fun `sigla com marca de regulamentacao grudada conta como conhecida`() = runTest {
+        var calls = 0
+        val refiner = object : FooterRefiner {
+            override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading? {
+                calls++
+                return null
+            }
+        }
+        val engine = buildEngine(
+            ocrFields = OcrFields(setCode = "HSV6", cardNumber = "104", cardTotal = "101", footerMatched = true, charCount = 80),
+            catalogCandidates = listOf(CatalogCardCandidate("SV6-104", "Pikachu", "104", "SV6", null, null, 101)),
+            visualScores = mapOf("SV6-104" to 0.9f),
+            printedCodeMap = mapOf("SV6" to "SV6"),
+            footerRefiner = refiner,
+            resolveFor = { "SV6" },
+        )
+
+        engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b1"))
+
+        assertThat(calls).isEqualTo(0)
+    }
+
+    @Test
+    fun `ROI do rodape sem confirmacao nao apaga o rodape lido na carta inteira`() = runTest {
+        val refiner = object : FooterRefiner {
+            override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading =
+                FooterReading(OcrFields(cardNumber = "7", cardTotal = "063"), variant = "original")
+        }
+        val engine = buildEngine(
+            ocrFields = OcrFields(setCode = "XYZ", cardNumber = "041", cardTotal = "086", footerMatched = true, charCount = 80),
+            catalogCandidates = listOf(CatalogCardCandidate("me04-041", "Gourgeist ex", "041", "me04", null, null, 86)),
+            visualScores = mapOf("me04-041" to 0.9f),
+            footerRefiner = refiner,
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b1"))
+
+        assertThat(result.ocrFields.setCode).isEqualTo("XYZ")
+        assertThat(result.ocrFields.cardNumber).isEqualTo("041")
+        assertThat(result.footerRoiVariant).isNull()
+    }
+
+    @Test
+    fun `sem nome na carta inteira le a faixa do nome`() = runTest {
+        var calls = 0
+        val reader = object : NameRegionReader {
+            override suspend fun read(image: CroppedCardImage, language: String): OcrFields {
+                calls++
+                return OcrFields(cardName = "Gourgeist ex", hp = "300")
+            }
+        }
+        val engine = buildEngine(
+            ocrFields = OcrFields(setCode = "CRI", cardNumber = "041", cardTotal = "086", footerMatched = true, hp = "310", charCount = 80),
+            catalogCandidates = listOf(CatalogCardCandidate("me04-041", "Gourgeist ex", "041", "me04", null, null, 86)),
+            visualScores = mapOf("me04-041" to 0.9f),
+            printedCodeMap = mapOf("CRI" to "me04"),
+            nameRegionReader = reader,
+        )
+
+        val result = engine.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b1"))
+
+        assertThat(calls).isEqualTo(1)
+        assertThat(result.nameFromRoi).isTrue()
+        assertThat(result.ocrFields.cardName).isEqualTo("Gourgeist ex")
+        // PS/HP já lido na carta inteira não é trocado.
+        assertThat(result.ocrFields.hp).isEqualTo("310")
+        assertThat(result.stageTimingsMs).containsKey("name_roi")
+    }
+
+    @Test
+    fun `nome ja lido nao rele a faixa do nome e falha da ROI nao derruba`() = runTest {
+        var calls = 0
+        val reader = object : NameRegionReader {
+            override suspend fun read(image: CroppedCardImage, language: String): OcrFields? {
+                calls++
+                error("não deveria ler")
+            }
+        }
+        val withName = buildEngine(
+            ocrFields = OcrFields(setCode = "sv01", cardNumber = "125", cardName = "Pikachu", charCount = 80),
+            catalogCandidates = listOf(CatalogCardCandidate("sv01-125", "Pikachu", "125", "sv01", null, null)),
+            visualScores = mapOf("sv01-125" to 0.98f),
+            nameRegionReader = reader,
+        )
+        assertThat(withName.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b1")).nameFromRoi).isFalse()
+        assertThat(calls).isEqualTo(0)
+
+        val withoutName = buildEngine(
+            ocrFields = OcrFields(setCode = "sv01", cardNumber = "125", charCount = 80),
+            catalogCandidates = listOf(CatalogCardCandidate("sv01-125", "Pikachu", "125", "sv01", null, null)),
+            visualScores = mapOf("sv01-125" to 0.98f),
+            nameRegionReader = reader,
+        )
+        val result = withoutName.recognize(RecognitionInput(uri = "file:///tmp/a.jpg", batchId = "b1"))
+        assertThat(calls).isEqualTo(1)
+        assertThat(result.bestTcgdexId).isEqualTo("sv01-125")
+        assertThat(result.nameFromRoi).isFalse()
     }
 
     @Test
@@ -615,6 +744,8 @@ class DefaultCardRecognitionEngineTest {
         preprocessed: CroppedCardImage = CroppedCardImage(byteArrayOf(1, 2, 3), 100, 100),
         ocrByImage: ((CroppedCardImage) -> OcrFields)? = null,
         footerRefiner: FooterRefiner = NoOpFooterRefiner,
+        nameRegionReader: NameRegionReader = NoOpNameRegionReader,
+        resolveFor: ((OcrFields) -> String?)? = null,
     ): DefaultCardRecognitionEngine {
         val provider = object : VisionFallbackProvider {
             override val id: String = "test"
@@ -647,6 +778,9 @@ class DefaultCardRecognitionEngineTest {
 
                 override suspend fun resolveSetId(printedCode: String?): String? = printedCodeMap[printedCode]
 
+                override suspend fun resolveSetIdFor(fields: OcrFields, language: String): String? =
+                    resolveFor?.invoke(fields) ?: resolveSetId(fields.setCode)
+
                 override suspend fun hasCatalog(language: String): Boolean =
                     syncedLanguages?.contains(language) ?: true
             },
@@ -674,6 +808,7 @@ class DefaultCardRecognitionEngineTest {
                 override fun now(): Long = now++
             },
             footerRefiner = footerRefiner,
+            nameRegionReader = nameRegionReader,
         )
     }
 

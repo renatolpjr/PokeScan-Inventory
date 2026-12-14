@@ -105,6 +105,8 @@ data class RecognitionResult(
     val usedAlternativeCrop: Boolean = false,
     /** Como o rodapé foi completado pela leitura em alta resolução (ex.: "clahe"); null = não usada. */
     val footerRoiVariant: String? = null,
+    /** O nome veio da releitura da faixa do nome (ROI do topo), não da carta inteira. */
+    val nameFromRoi: Boolean = false,
 )
 
 enum class PreprocessPath {

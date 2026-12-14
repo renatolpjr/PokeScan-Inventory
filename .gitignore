@@ -16,3 +16,7 @@ backup-pokescan-*/
 carteira_necton.csv
 carteira_necton*.csv
 .claude/.venv/
+
+# Avaliacao no aparelho: fotos e resultados nao vao para o Git
+tools/device-eval/data/
+tmp/

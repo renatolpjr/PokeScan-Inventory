@@ -19,6 +19,9 @@ interface OcrExtractor {
      * um reconhecedor, sem a segunda tentativa de escrita do [extract].
      */
     suspend fun extractFooter(image: CroppedCardImage, language: String): OcrFields = extract(image, language)
+
+    /** Leitura da faixa do nome (topo da carta, recortada e ampliada): só nome e PS/HP. */
+    suspend fun extractName(image: CroppedCardImage, language: String): OcrFields = extract(image, language)
 }
 
 /**
@@ -34,6 +37,18 @@ data class FooterReading(val fields: OcrFields, val variant: String)
 
 object NoOpFooterRefiner : FooterRefiner {
     override suspend fun refine(image: CroppedCardImage, fields: OcrFields, language: String): FooterReading? = null
+}
+
+/**
+ * Relê a faixa do nome (região fixa no topo da carta endireitada), ampliada e com nitidez, quando a
+ * leitura da carta inteira não achou o nome. Devolve os campos lidos (nome, PS/HP) ou null.
+ */
+interface NameRegionReader {
+    suspend fun read(image: CroppedCardImage, language: String): OcrFields?
+}
+
+object NoOpNameRegionReader : NameRegionReader {
+    override suspend fun read(image: CroppedCardImage, language: String): OcrFields? = null
 }
 
 interface CandidateCatalog {

@@ -87,6 +87,10 @@ abstract class RecognitionBindsModule {
     @Binds
     @Singleton
     abstract fun bindFooterRefiner(impl: br.com.pokescan.inventory.data.recognition.RoiFooterRefiner): br.com.pokescan.inventory.domain.recognition.FooterRefiner
+
+    @Binds
+    @Singleton
+    abstract fun bindNameRegionReader(impl: br.com.pokescan.inventory.data.recognition.RoiNameReader): br.com.pokescan.inventory.domain.recognition.NameRegionReader
 }
 
 @Module

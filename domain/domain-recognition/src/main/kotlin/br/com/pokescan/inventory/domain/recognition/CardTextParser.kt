@@ -84,6 +84,17 @@ object CardTextParser {
         )
     }
 
+    /**
+     * Leitura da faixa do nome recortada do topo da carta (ROI ampliada): todas as linhas são do
+     * topo; as posições horizontais continuam valendo (nome à esquerda/centro, PS/HP à direita).
+     * Devolve só nome e PS/HP: numa faixa do topo não há rodapé.
+     */
+    fun parseNameRegion(lines: List<OcrLine>): OcrFields {
+        if (lines.isEmpty()) return OcrFields()
+        val fields = parse(lines.map { it.copy(centerY = NAME_REGION_Y) })
+        return OcrFields(cardName = fields.cardName, hp = fields.hp)
+    }
+
     /** Versão sem posições (texto corrido), para quando o OCR não devolve linhas. */
     fun parseText(text: String): OcrFields =
         parse(text.lines().filter { it.isNotBlank() }.map { OcrLine(it, 0.5f, 0.5f, 0f) })
@@ -270,6 +281,7 @@ object CardTextParser {
 
     private const val FOOTER_START = 0.84f
     private const val TOP_END = 0.14f
+    private const val NAME_REGION_Y = 0.06f
 
     /** `CRI EN 041/086`, `CRIEN041/086`, `SVI EN G 012/198`, `DLR PI 065/103`, `TWM EN 167/167`. */
     private val FOOTER_SV = Regex(

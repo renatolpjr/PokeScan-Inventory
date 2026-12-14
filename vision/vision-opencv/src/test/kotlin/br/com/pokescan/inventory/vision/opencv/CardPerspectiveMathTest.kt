@@ -64,4 +64,52 @@ class CardPerspectiveMathTest {
         assertThat(OpenCvPreprocessDecision.choosePath(opencvReady = false, hasWarp = true))
             .isEqualTo(br.com.pokescan.inventory.domain.recognition.model.PreprocessPath.CENTER_CROP_FALLBACK)
     }
+
+    private val ratio = 63.0 / 88.0
+
+    /** Carta 630×880 em pé numa foto 1500×2000, cantos no sentido do contorno. */
+    private val card = listOf(QuadPoint(400.0, 500.0), QuadPoint(1030.0, 500.0), QuadPoint(1030.0, 1380.0), QuadPoint(400.0, 1380.0))
+
+    @Test
+    fun `proporcao do quadrilatero independe da orientacao`() {
+        assertThat(CardPerspectiveMath.quadAspectRatio(card)).isWithin(1e-9).of(ratio)
+        val deitada = listOf(QuadPoint(0.0, 0.0), QuadPoint(880.0, 0.0), QuadPoint(880.0, 630.0), QuadPoint(0.0, 630.0))
+        assertThat(CardPerspectiveMath.quadAspectRatio(deitada)).isWithin(1e-9).of(ratio)
+        assertThat(CardPerspectiveMath.quadAspectRatio(card.take(3))).isEqualTo(0.0)
+    }
+
+    @Test
+    fun `aceita carta e prefere a maior com proporcao certa`() {
+        val area = 630.0 * 880.0
+        val score = CardPerspectiveMath.cardQuadScore(card, area, 1500, 2000, ratio)
+        assertThat(score).isNotNull()
+        val menor = card.map { QuadPoint(it.x * 0.8, it.y * 0.8) }
+        val scoreMenor = CardPerspectiveMath.cardQuadScore(menor, area * 0.64, 1500, 2000, ratio)
+        assertThat(scoreMenor).isNotNull()
+        assertThat(score!!).isGreaterThan(scoreMenor!!)
+    }
+
+    @Test
+    fun `rejeita proporcao errada, contorno vazado e area fora da faixa`() {
+        val quadrado = listOf(QuadPoint(0.0, 0.0), QuadPoint(900.0, 0.0), QuadPoint(900.0, 900.0), QuadPoint(0.0, 900.0))
+        assertThat(CardPerspectiveMath.cardQuadScore(quadrado, 900.0 * 900.0, 1500, 2000, ratio)).isNull()
+        // Contorno em "L" fechado pelo casco convexo: preenche só 60% do quadrilátero.
+        assertThat(CardPerspectiveMath.cardQuadScore(card, 0.6 * 630 * 880, 1500, 2000, ratio)).isNull()
+        // A foto inteira (moldura da imagem) e um recorte minúsculo.
+        assertThat(CardPerspectiveMath.cardQuadScore(card, 0.99 * 1500 * 2000, 1500, 2000, ratio)).isNull()
+        assertThat(CardPerspectiveMath.cardQuadScore(card, 1000.0, 1500, 2000, ratio)).isNull()
+    }
+
+    @Test
+    fun `limiares do Canny acompanham a mediana e a mediana do histograma`() {
+        val (lowClaro, highClaro) = CardPerspectiveMath.cannyThresholds(200.0)
+        assertThat(lowClaro).isWithin(1e-9).of(66.0)
+        assertThat(highClaro).isWithin(1e-9).of(173.0)
+        val (lowEscuro, _) = CardPerspectiveMath.cannyThresholds(5.0)
+        assertThat(lowEscuro).isEqualTo(10.0)
+
+        val histogram = LongArray(256).also { it[10] = 3; it[200] = 2 }
+        assertThat(CardPerspectiveMath.histogramMedian(histogram)).isEqualTo(10.0)
+        assertThat(CardPerspectiveMath.histogramMedian(LongArray(256))).isEqualTo(0.0)
+    }
 }

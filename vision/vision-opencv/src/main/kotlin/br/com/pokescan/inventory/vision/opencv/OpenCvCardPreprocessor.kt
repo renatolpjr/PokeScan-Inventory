@@ -87,6 +87,8 @@ class OpenCvCardPreprocessor : CardPreprocessor {
             }.getOrNull()
 
             if (warpedAttempt != null) {
+                // Sem nitidez na carta inteira: medido no emulador, o OCR leu 6% menos texto e marcou
+                // escrita japonesa em mais cartas EN/PT. A nitidez fica nas ROIs ampliadas.
                 val warped = warpedAttempt.warpedBitmap
                 val bytes = warped.toJpegBytes(quality = 90)
                 return CroppedCardImage(

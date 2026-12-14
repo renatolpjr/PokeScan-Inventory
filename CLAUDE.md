@@ -292,6 +292,16 @@ Harness Python que replica o pipeline sobre 3 cartas por coleção da TCGdex com
   `LatinNameBackfill` troca a coleção dos itens antigos (`updateExpansion`, sem migração). O impresso
   fica só no catálogo (`catalog_sets.name`). Coleção fora do mapa: acrescentar em `SetNames.ENGLISH`.
 
+## Avaliação real no emulador (dez/2026) — `tools/device-eval`, `docs/avaliacao/`
+- 305 imagens (173 fotos reais JP do dono + datasets EN/PT/JA/ZH da TCGdex) pelo fluxo real (Pasta SAF → fila).
+  Baseline 73,8% de carta certa → 76,4% após a Fase 4; fotos reais 87,3% → 91,3%.
+- Recorte: retângulo externo primeiro; o detector robusto (Canny adaptativo + Otsu + casco convexo) só substitui o
+  crop central. Quadrilátero colado à borda impressa cortava o rodapé (medido: piorou para 69,5%).
+- Rodapé em alta resolução roda também quando a sigla "confirmada" não existe no catálogo (`isKnownSetCode`), com
+  1 passada (`nitida`). Reler sempre trocava leituras certas e dobrava o tempo. Nitidez só nas ROIs, nunca na carta inteira.
+- ROI do nome (`RoiNameReader`) quando a carta inteira não achou o nome. Tesseract avaliado: 25% de número lido nas ROIs; ficou o ML Kit.
+- Pendências: idioma EN×PT sem código no rodapé; coleções ZH de Taiwan fora do catálogo PokéWallet; tempo no S24.
+
 ## Pendências conhecidas
 - Rodapé em alta resolução: medir com fotos reais do aparelho (`tools/recognition-eval/footer_eval.py
   --photos <pasta> --degrade none glare dark blur`); com 2 fotos e RapidOCR leu 1 rodapé a mais de 2.

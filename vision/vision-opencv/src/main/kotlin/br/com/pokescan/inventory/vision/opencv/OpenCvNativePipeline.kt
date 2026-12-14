@@ -6,6 +6,7 @@ import org.opencv.android.OpenCVLoader
 import org.opencv.android.Utils
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.MatOfInt
 import org.opencv.core.MatOfPoint
 import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
@@ -60,16 +61,27 @@ internal class DefaultOpenCvPerspectiveProcessor : OpenCvPerspectiveProcessor {
             Imgproc.findContours(edges, contours, hierarchy, Imgproc.RETR_LIST, Imgproc.CHAIN_APPROX_SIMPLE)
             hierarchy.release()
 
-            val quadrilateral = selectBestQuadrilateral(
-                contours = contours,
-                imageWidth = bitmap.width,
-                imageHeight = bitmap.height,
-                minAreaRatio = minAreaRatio,
-            )
-            val strategy = if (quadrilateral != null) PreprocessPath.PERSPECTIVE_WARP else PreprocessPath.MIN_AREA_RECT_WARP
-            val selected = quadrilateral
-                ?: selectMinAreaRect(edges, bitmap.width, bitmap.height, targetRatio)
-                ?: return null
+            // Ordem medida no emulador (305 imagens, ver docs/avaliacao): o retângulo mínimo do maior
+            // contorno externo (carta com a margem da capinha) preserva a linha do rodapé; o
+            // quadrilátero robusto, colado à borda impressa, às vezes cortava o rodapé ou, em
+            // imagens só da carta, escolhia a janela da ilustração. Por isso ele entra só quando o
+            // retângulo externo não existe (antes disso a foto caía no crop central).
+            val outer = selectMinAreaRect(edges, bitmap.width, bitmap.height, targetRatio)
+            val strategy: PreprocessPath
+            val selected = if (outer != null) {
+                strategy = PreprocessPath.MIN_AREA_RECT_WARP
+                outer
+            } else {
+                strategy = PreprocessPath.PERSPECTIVE_WARP
+                selectRobustQuadrilateral(blurred, bitmap.width, bitmap.height, targetRatio)
+                    ?: selectBestQuadrilateral(
+                        contours = contours,
+                        imageWidth = bitmap.width,
+                        imageHeight = bitmap.height,
+                        minAreaRatio = minAreaRatio,
+                    )
+                    ?: return null
+            }
 
             val ordered = CardPerspectiveMath.orderVertices(selected.second) ?: return null
             val destination = CardPerspectiveMath.computeWarpDestination(ordered, targetRatio)
@@ -156,9 +168,101 @@ internal class DefaultOpenCvPerspectiveProcessor : OpenCvPerspectiveProcessor {
         }
     }
 
+    /**
+     * Cinza desfocado → duas máscaras (bordas do Canny com limiares pela mediana, dilatadas e
+     * fechadas; e limiar de Otsu, a carta contra o fundo) → contornos externos → casco convexo →
+     * approxPolyDP com tolerância crescente até sobrarem 4 cantos → o maior com cara de carta
+     * ([CardPerspectiveMath.cardQuadScore]). Mesmo algoritmo do protótipo `proto/crop_proto.py`.
+     */
+    private fun selectRobustQuadrilateral(
+        blurredGray: Mat,
+        imageWidth: Int,
+        imageHeight: Int,
+        targetRatio: Double,
+    ): Pair<Double, List<QuadPoint>>? {
+        val masks = mutableListOf<Mat>()
+        try {
+            val (low, high) = CardPerspectiveMath.cannyThresholds(median(blurredGray))
+            val edges = Mat()
+            Imgproc.Canny(blurredGray, edges, low, high)
+            val dilateKernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(3.0, 3.0))
+            val closeKernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(9.0, 9.0))
+            Imgproc.dilate(edges, edges, dilateKernel)
+            Imgproc.morphologyEx(edges, edges, Imgproc.MORPH_CLOSE, closeKernel)
+            dilateKernel.release()
+            closeKernel.release()
+            masks += edges
+
+            val otsu = Mat()
+            Imgproc.threshold(blurredGray, otsu, 0.0, 255.0, Imgproc.THRESH_BINARY_INV + Imgproc.THRESH_OTSU)
+            val otsuKernel = Imgproc.getStructuringElement(Imgproc.MORPH_RECT, Size(15.0, 15.0))
+            Imgproc.morphologyEx(otsu, otsu, Imgproc.MORPH_CLOSE, otsuKernel)
+            otsuKernel.release()
+            masks += otsu
+
+            var best: Pair<Double, List<QuadPoint>>? = null
+            var bestScore = 0.0
+            for (mask in masks) {
+                val contours = mutableListOf<MatOfPoint>()
+                val hierarchy = Mat()
+                Imgproc.findContours(mask, contours, hierarchy, Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE)
+                hierarchy.release()
+                for (contour in contours) {
+                    val area = Imgproc.contourArea(contour)
+                    val corners = if (area > 0.0) fourCorners(contour) else null
+                    contour.release()
+                    corners ?: continue
+                    val score = CardPerspectiveMath.cardQuadScore(corners, area, imageWidth, imageHeight, targetRatio) ?: continue
+                    if (score > bestScore) {
+                        bestScore = score
+                        best = area to corners
+                    }
+                }
+            }
+            return best
+        } finally {
+            masks.forEach { it.release() }
+        }
+    }
+
+    /** Casco convexo do contorno simplificado até 4 cantos (cantos arredondados viram vértices). */
+    private fun fourCorners(contour: MatOfPoint): List<QuadPoint>? {
+        val hullIndices = MatOfInt()
+        val hull2f = MatOfPoint2f()
+        val approx = MatOfPoint2f()
+        try {
+            Imgproc.convexHull(contour, hullIndices)
+            val points = contour.toArray()
+            val hullPoints = hullIndices.toArray().map { points[it] }
+            if (hullPoints.size < 4) return null
+            hull2f.fromList(hullPoints)
+            val perimeter = Imgproc.arcLength(hull2f, true)
+            for (epsilon in HULL_EPSILONS) {
+                Imgproc.approxPolyDP(hull2f, approx, epsilon * perimeter, true)
+                val result = approx.toArray()
+                if (result.size == 4) return result.map { QuadPoint(it.x, it.y) }
+            }
+            return null
+        } finally {
+            hullIndices.release()
+            hull2f.release()
+            approx.release()
+        }
+    }
+
+    /** Mediana dos tons de cinza (histograma de 256 posições). */
+    private fun median(gray: Mat): Double {
+        val bytes = ByteArray((gray.total() * gray.channels()).toInt())
+        gray.get(0, 0, bytes)
+        val histogram = LongArray(256)
+        for (b in bytes) histogram[b.toInt() and 0xFF]++
+        return CardPerspectiveMath.histogramMedian(histogram)
+    }
+
     private companion object {
         const val MIN_RECT_AREA_RATIO = 0.25
         const val RATIO_TOLERANCE = 0.15
+        val HULL_EPSILONS = doubleArrayOf(0.02, 0.03, 0.04, 0.05, 0.06, 0.08)
     }
 
     private fun selectBestQuadrilateral(
