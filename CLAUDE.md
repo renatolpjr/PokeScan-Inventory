@@ -14,15 +14,16 @@ no aparelho com o catálogo da [TCGdex](https://tcgdex.dev) e exporta um CSV de 
   (APK ~85 MB) e o release assinado com a chave de debug abriu no S24 sem crash (dez/2026).
 
 ## Build, testes e execução
+CI em `.github/workflows/ci.yml` (testes, lint, `assembleDebug`, `check_16kb.py`, R8); Dependabot em `.github/dependabot.yml`.
 ```powershell
 .\gradlew testDebugUnitTest :domain-inventory:test :domain-recognition:test :core-common:test
 .\gradlew :app:assembleDebug
 .\gradlew :app:installDebug      # instala no aparelho conectado (USB ou Wi-Fi)
 python tools\scripts\check_16kb.py app\build\outputs\apk\debug\app-debug.apk
 ```
-- Qualquer JDK 17+ (o do Android Studio serve). **Não** reintroduza `jvmToolchain(17)` no
+- JDK 21 (o JBR do Android Studio serve; `gradle/gradle-daemon-jvm.properties` exige a versão 21, sem fabricante fixo). **Não** reintroduza `jvmToolchain(17)` no
   `build-logic`: o sync do Android Studio quebra.
-- AGP 8.13.2 / Gradle 8.13 / compileSdk 35 / minSdk 26. `gradle.properties` usa `-Xmx2g`
+- AGP 9.5.3 / Gradle 9.6.0 / compileSdk 35 / minSdk 26. `gradle.properties` usa `-Xmx2g`
   (máquina de 8 GB). Builds são lentos: rode em segundo plano.
 - Abrir no Android Studio a pasta `PokeScan-Inventory` (não a pasta acima). Run config em
   `.run/app.run.xml`. Guia de aparelho/logs: `docs/EXECUTAR_NO_DISPOSITIVO.md`.

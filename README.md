@@ -10,16 +10,16 @@ Descrição completa: [docs/VISAO_DO_PRODUTO.md](docs/VISAO_DO_PRODUTO.md)
 
 ## Situação atual
 
-**Momento atual (02/12/2026):** Fases 0 a 4 entregues em código. Fase 5 (motores reais de visão) em andamento: OpenCV com detecção de contorno/perspectiva implementado; MediaPipe e Gemini com correções de DI/segurança aplicadas, **aguardando execução de `./gradlew test` e `:app:assembleDebug`** para validar.
+**Estado atual:** fases 0 a 6 entregues e na `main`. Para o estado detalhado, versões de build e armadilhas, veja o [CLAUDE.md](CLAUDE.md).
 
 O projeto está sendo executado em **fases incrementais**.
 
 - ✅ **Fase 0 — Planejamento e arquitetura**: concluída
 - ✅ **Fase 1 — Core de dados, catálogo e CSV**: concluída
-- ✅ **Fase 2 — Captura e fila em lote**: concluída e verificada (37 testes unitários passando em 8 módulos, `app:assembleDebug` gerando o APK, sem warnings de índice do Room)
-- ✅ **Fase 3 — Motor de reconhecimento híbrido**: concluída (41 testes passando no ambiente do agente anterior)
-- ✅ **Fase 4 — UI Compose e revisão rápida**: concluída (83 testes passando no ambiente do agente anterior)
-- 🚧 **Fase 5 — Motores reais (OpenCV / MediaPipe / Gemini)**: em andamento, build pendente de validação
+- ✅ **Fase 2 — Captura e fila em lote**: concluída
+- ✅ **Fase 3 — Motor de reconhecimento híbrido**: concluída
+- ✅ **Fase 4 — UI Compose e revisão rápida**: concluída
+- ✅ **Fase 5 — Motores reais (OpenCV / MediaPipe / Gemini)**: concluída e testada em aparelho real
 
 ## Roadmap por fase
 
