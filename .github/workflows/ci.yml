@@ -43,7 +43,7 @@ jobs:
           # Grava o cache também nos PRs: o Maven Central devolveu 429 aos runners.
           cache-read-only: false
       - name: Cache do Robolectric (android-all)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -81,7 +81,7 @@ jobs:
           # Grava o cache também nos PRs: o Maven Central devolveu 429 aos runners.
           cache-read-only: false
       - name: Cache do Robolectric (android-all)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
@@ -123,7 +123,7 @@ jobs:
           # Grava o cache também nos PRs: o Maven Central devolveu 429 aos runners.
           cache-read-only: false
       - name: Cache do Robolectric (android-all)
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
