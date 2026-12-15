@@ -39,5 +39,8 @@ object IcuHanTransliterator : HanTransliterator {
         }
     }
 
-    override fun toLatin(text: String): String? = transliterator?.transliterate(text)
+    override fun toLatin(text: String): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        return transliterator?.transliterate(text)
+    }
 }

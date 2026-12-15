@@ -29,11 +29,8 @@ class BatchScanNotificationFactory @Inject constructor(
             .setProgress(total.coerceAtLeast(1), progress.coerceAtMost(total.coerceAtLeast(1)), total == 0)
             .build()
 
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(NOTIFICATION_ID, notification)
-        }
+        // O tipo é ignorado antes do Android 10 (Q); declará-lo sempre satisfaz o lint e o Android 14+.
+        return ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 
     /** Atualização de preços (MYP Cards) em segundo plano, com barra de progresso. */
@@ -51,11 +48,8 @@ class BatchScanNotificationFactory @Inject constructor(
             .setOnlyAlertOnce(true)
             .setProgress(total.coerceAtLeast(1), done.coerceAtMost(total.coerceAtLeast(1)), total == 0)
             .build()
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(PRICE_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        } else {
-            ForegroundInfo(PRICE_NOTIFICATION_ID, notification)
-        }
+        // O tipo é ignorado antes do Android 10 (Q); declará-lo sempre satisfaz o lint e o Android 14+.
+        return ForegroundInfo(PRICE_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
     }
 
     private fun createChannelIfNeeded() {

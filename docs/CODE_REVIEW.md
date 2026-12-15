@@ -96,4 +96,4 @@ Cada item tem um ID (C = Crítico, I = Importante, M = Melhoria) e a etapa do pl
 ## Pendências fora deste review
 - Executar `./gradlew :app:assembleRelease` numa máquina com mais memória e testar o APK minificado (MediaPipe/OpenCV são os pontos de risco do R8).
 - Validação em aparelho físico: câmera, iluminação, OCR japonês, foreground service no Android 14+ e app em Android 8–10 (C9).
-- Atualizar AGP/Kotlin/Compose BOM (versões de dez/2024 ainda funcionam, mas estão defasadas).
+- Atualizar AGP/Kotlin/Compose BOM (nota histórica de dez/2024; o AGP já foi migrado para 9.5.3. Veja `AUDITORIA.md` para o estado atual).
