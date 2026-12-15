@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # O Robolectric baixa o android-all em tempo de teste; o Maven Central limitou (429) os runners.
+  # Espelho do Maven Central mantido pelo Google.
+  JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -34,6 +39,14 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Grava o cache também nos PRs: o Maven Central devolveu 429 aos runners.
+          cache-read-only: false
+      - name: Cache do Robolectric (android-all)
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Testes unitários
         run: ./gradlew testDebugUnitTest :domain-inventory:test :domain-recognition:test :core-common:test --continue
       - name: Relatórios de teste (se falhar)
@@ -64,6 +77,14 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Grava o cache também nos PRs: o Maven Central devolveu 429 aos runners.
+          cache-read-only: false
+      - name: Cache do Robolectric (android-all)
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Lint e APK debug
         run: ./gradlew lintDebug :app:assembleDebug
       - name: Alinhamento 16 KB das .so
@@ -98,5 +119,13 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Grava o cache também nos PRs: o Maven Central devolveu 429 aos runners.
+          cache-read-only: false
+      - name: Cache do Robolectric (android-all)
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
       - name: Release com R8
         run: ./gradlew :app:assembleRelease
