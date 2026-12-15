@@ -38,7 +38,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           # Grava o cache também nos PRs: o Maven Central devolveu 429 aos runners.
           cache-read-only: false
@@ -76,7 +76,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           # Grava o cache também nos PRs: o Maven Central devolveu 429 aos runners.
           cache-read-only: false
@@ -118,7 +118,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
         with:
           # Grava o cache também nos PRs: o Maven Central devolveu 429 aos runners.
           cache-read-only: false
