@@ -51,7 +51,7 @@ jobs:
         run: ./gradlew testDebugUnitTest :domain-inventory:test :domain-recognition:test :core-common:test --continue
       - name: Relatórios de teste (se falhar)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports
           path: "**/build/reports/tests/"
@@ -91,7 +91,7 @@ jobs:
         run: python3 tools/scripts/check_16kb.py app/build/outputs/apk/debug/app-debug.apk
       - name: Relatórios de lint (se falhar)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: lint-reports
           path: "**/build/reports/lint-results-*.html"
