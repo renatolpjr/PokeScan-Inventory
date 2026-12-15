@@ -22,7 +22,7 @@ dependencies {
     compileOnly("com.android.tools.build:gradle:9.5.3")
     compileOnly("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10")
     compileOnly("com.google.dagger:hilt-android-gradle-plugin:2.59.2")
-    compileOnly("com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:2.3.6")
+    compileOnly("com.google.devtools.ksp:com.google.devtools.ksp.gradle.plugin:2.3.15")
 }
 
 gradlePlugin {
